@@ -9,7 +9,10 @@ from math import radians
 OUT = os.path.dirname(os.path.abspath(__file__))
 PREVIEW = '--preview' in sys.argv
 CLOSEUP = '--closeup' in sys.argv
-FONT = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
+# Inter SemiBold: $DMC_FONT, else blender/assets/fonts/ (e.g. on Windows; not in the repo), else the Linux system font
+FONT = next((p for p in (os.environ.get('DMC_FONT', ''), os.path.join(OUT, 'assets', 'fonts', 'Inter-SemiBold.otf'),
+                         '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf') if p and os.path.isfile(p)), None)
+print('font:', FONT or 'Inter SemiBold not found, using the Blender default font')
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
@@ -529,7 +532,22 @@ world = bpy.data.worlds.new('w'); S.world = world; world.use_nodes = True
 bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = hexc('#f3f5fc'); bg.inputs['Strength'].default_value = 1.25
 
 S.render.engine = 'CYCLES'
-S.cycles.device = 'CPU'
+def gpu_ready():
+    """Use the GPU when there is one (read_factory_settings reset the Cycles device prefs). --cpu forces the CPU."""
+    if '--cpu' in sys.argv: return False
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX', 'CUDA', 'HIP', 'ONEAPI', 'METAL'):
+            try: prefs.compute_device_type = kind
+            except TypeError: continue                    # not offered by this build / OS
+            gpus = [d for d in prefs.get_devices_for_type(kind) if d.type == kind]
+            if gpus:
+                for d in prefs.devices: d.use = d.type == kind
+                print('render device:', kind, ', '.join(d.name for d in gpus)); return True
+        prefs.compute_device_type = 'NONE'
+    except Exception as e: print('GPU check skipped:', e)
+    return False
+S.cycles.device = 'GPU' if gpu_ready() else 'CPU'
 S.cycles.samples = 24 if PREVIEW else 96
 S.cycles.use_denoising = True
 S.cycles.max_bounces = 6
