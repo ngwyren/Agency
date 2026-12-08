@@ -61,7 +61,7 @@ for marker in [o for o in bpy.data.objects if o.name.startswith(('SEAT_', 'STAND
     cx, cy = (lo.x + hi.x) / 2, (lo.y + hi.y) / 2
     rig.location.x += marker.location.x - cx
     rig.location.y += marker.location.y - cy
-    rig.location.z += -lo.z                          # feet on the floor
+    rig.location.z += .04 - lo.z                     # feet on the floor finish (its top is z = 0.04)
     if seated:                                       # push the figure back so the hips sit on the chair
         rz = marker.rotation_euler[2]
         depth = (hi - lo).y if abs(math.sin(rz)) < .5 else (hi - lo).x

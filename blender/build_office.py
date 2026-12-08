@@ -34,6 +34,8 @@ def mat(name, color, rough=.55, metal=0., emit=0., trans=0., ior=1.45, alpha=1.)
         b.inputs['Emission Color'].default_value = hexc(color)
         b.inputs['Emission Strength'].default_value = emit
     if alpha < 1: b.inputs['Alpha'].default_value = alpha
+    m.diffuse_color = hexc(color, alpha if alpha < 1 else (.4 if trans > .5 else 1.))   # same colour in Solid view
+    m.roughness = rough; m.metallic = metal
     _mats[name] = m; return m
 
 WHITE  = mat('white', '#f7f8fb', .45)
@@ -87,16 +89,17 @@ def text(body, x, y, z, size=.22, m=INK, rot=(radians(90), 0, 0), align='CENTER'
 # ---------- room (camera looks toward -x,+y; back walls at y=+8 and x=-11) ----------
 box(23, 17, .6, 0, 0, -.3, WHITE, bevel=.25)                 # floating slab
 box(22.4, 16.4, .04, 0, 0, .02, FLOOR, bevel=.02)            # floor finish
+FLOOR_Z = .04                                                 # top of the floor finish: furniture and plants stand on it
 for i in range(-10, 11, 2):                                   # subtle floor lines like ref
     box(.015, 16.2, .005, i, 0, .045, WHITE2, bevel=0)
-box(22.4, .35, 3.6, 0, 8.05, 1.8, WHITE, bevel=.06)           # back wall
-box(.35, 16.4, 3.6, -11.05, 0, 1.8, WHITE, bevel=.06)         # left wall
+box(22.425, .35, 3.6, -.0125, 8.05, 1.8, WHITE, bevel=.06)    # back wall  } both reach the shared outer corner
+box(.35, 16.425, 3.6, -11.05, .0125, 1.8, WHITE, bevel=.06)   # left wall  } (x -11.225, y 8.225): no gap at the top
 for x in (-6, -1.5, 6.5):                                     # windows in back wall
     box(3.0, .1, 2.0, x, 7.85, 2.0, WHITE, bevel=.03)
     box(2.7, .06, 1.75, x, 7.8, 2.0, mat('window', '#cfdcff', .1, emit=.6), bevel=.02)
 # brand wall
 box(5.2, .08, 1.3, 2.3, 7.85, 2.5, WHITE, bevel=.04)
-text('DMC Export Sales', 2.3, 7.8, 2.65, .42, INK)
+text('OVERSEA SALE', 2.3, 7.8, 2.65, .42, INK)
 text("BLACK ROUGE · CAT'S LAB · OEM/ODM", 2.3, 7.8, 2.2, .16, mat('mute', '#8b90a0', .5))
 
 # ---------- director glass office (back-left corner) ----------
@@ -212,7 +215,7 @@ def lib(name, path=None):
 def asset(name, x, y, rz=0., z=0., s=1., path=None):
     c, _ = lib(name, path)
     e = bpy.data.objects.new(name, None); e.instance_type = 'COLLECTION'; e.instance_collection = c
-    e.location = (x, y, z); e.rotation_euler[2] = rz; e.scale = (s, s, s)
+    e.location = (x, y, z + FLOOR_Z); e.rotation_euler[2] = rz; e.scale = (s, s, s)   # z counts from the floor finish
     S.collection.objects.link(e); return e
 def desk(x, y, rz, w=1.5, d=.8):
     """White top on a thin metal frame (minimal studio desk) + monitor and clutter."""
@@ -246,7 +249,7 @@ def seat_at(name, x, y, rz):
     chair(cx, cy, rz)
     mx, my = loc(-.15 + rnd.uniform(-.05, .05), -.1)
     macbook(mx, my, rz + rnd.uniform(-.1, .1))
-    bpy.ops.object.empty_add(type='ARROWS', location=(cx, cy, .46)); m = bpy.context.object
+    bpy.ops.object.empty_add(type='ARROWS', location=(cx, cy, .46 + FLOOR_Z)); m = bpy.context.object
     m.name = f'SEAT_{name}'; m.rotation_euler[2] = rz
     nameplate(f'{name} · {ROLE[name]}', cx, cy)
 
@@ -267,17 +270,15 @@ def clutter(x, y, rz, top):
 # each person gets a slightly different setup (desk, chair, computer, extras); dx, dy in desk-local metres
 LOOK = {
     'Mia':    dict(desk='Ikea Desk', chair='HM Embody Chair White/White',
-                   items=[('Apple MacBook Pro 14 M4 silver', -.1, -.1, 0, 1), ('E700 Wireless Bluetooth Headphones', .55, .1, .4, 1),
-                          ('Paper piles', .45, .15, .3, .35)]),
+                   items=[('Apple MacBook Pro 14 M4 silver', -.1, -.1, 0, 1), ('E700 Wireless Bluetooth Headphones', .55, .1, .4, 1)]),
     'Leo':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
                    items=[('Apple iMac 2024', 0, .1, 0, 1), ('Logitech MX4 White Ergonomic Mouse', .35, -.15, .2, 1)]),
     'Olivia': dict(desk='Ikea Desk With two Drawer', chair='Office Chair',
                    items=[('Apple MacBook Pro 14 M4 silver', -.05, -.08, -.1, 1), ('IPhone 17 Pro and MacBook M4 Pro Set', .4, .1, .5, .8)]),
     'Peter':  dict(desk='Desk', chair='Office Chair',
-                   items=[('Apple iMac 2024', -.2, .1, 0, 1), ('Paper piles', .55, 0, -.2, .35), ('Apple keyboard wireless', .5, -.25, .1, 1)]),
+                   items=[('Apple iMac 2024', -.2, .1, 0, 1), ('Apple keyboard wireless', .5, -.25, .1, 1)]),
     'Lucas':  dict(desk='IKEA EKEDALEN table 180 white', chair='HM Embody Chair White/White',
-                   items=[('Apple MacBook Pro 14 M4 silver', -.2, -.1, .1, 1), ('Apple Mac Mini M6', .45, .2, 0, 1),
-                          ('Paper piles', .55, -.1, .5, .4)]),
+                   items=[('Apple MacBook Pro 14 M4 silver', -.2, -.1, .1, 1), ('Apple Mac Mini M6', .45, .2, 0, 1)]),
     'Ava':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
                    items=[('Apple MacBook Pro 14 M4 silver', -.25, -.1, .15, 1), ('Apple iMac 2024', .35, .15, -.15, .85),
                           ('Razer Viper Mini Signature Edition', .65, -.2, .3, 1)]),
@@ -294,8 +295,8 @@ def workstation(name, x, y, rz):
     asset(L['chair'], cx, cy, rz + math.pi + rnd.uniform(-.3, .3))
     for item, dx, dy, r, sc in L['items']:
         asset(item, *loc(dx, dy), rz + r, top, sc)
-    clutter(x, y, rz, top)
-    bpy.ops.object.empty_add(type='ARROWS', location=(cx, cy, .46)); m = bpy.context.object
+    clutter(x, y, rz, top + FLOOR_Z)
+    bpy.ops.object.empty_add(type='ARROWS', location=(cx, cy, .46 + FLOOR_Z)); m = bpy.context.object
     m.name = f'SEAT_{name}'; m.rotation_euler[2] = rz
     nameplate(f'{name} · {ROLE[name]}', cx, cy)
 
@@ -311,14 +312,12 @@ if USE_ASSETS:
     top = lib('Desk')[1].z
     asset('Apple iMac 2024', DX - .1, DY + .1, math.pi / 2, top)
     asset('Apple MacBook Pro 14 M4 silver', DX + .1, DY - .55, math.pi / 2 + .25, top)
-    asset('Paper piles', DX - .05, DY - 1.0, .3, top, .8)
 else:
     desk(DX, DY, math.pi / 2, 1.8, .9)
     chair(DX + .65, DY - .15, math.pi / 2)
     macbook(DX + .1, DY - .15, math.pi / 2 + .1)
-bpy.ops.object.empty_add(type='ARROWS', location=(DX + .25, DY - 1.5, 0)); m = bpy.context.object
+bpy.ops.object.empty_add(type='ARROWS', location=(DX + .25, DY - 1.5, FLOOR_Z)); m = bpy.context.object
 m.name = 'STAND_Daniel'; m.rotation_euler[2] = math.pi / 2
-nameplate('Daniel · Director', DX + .25, DY - 1.5, 2.1)
 
 # ---------- approval desk (you) ----------
 if USE_ASSETS:
@@ -331,13 +330,14 @@ else:
     box(1.8, .9, .045, -8.0, -1.6, .73, WHITE, .015)
     for dx in (-.82, .82): box(.05, .8, .7, -8.0 + dx, -1.6, .35, WHITE, .01)
     chair(-8.0, -2.35, 0.); macbook(-8.0, -1.75, 0., z=.755)
-bpy.ops.object.empty_add(type='ARROWS', location=(-8.0, -2.35, .46)); bpy.context.object.name = 'SEAT_You'
-for k in range(5): box(.21, .297, .006, -7.4, -1.5, .755 + k * .007, WHITE if k % 2 else PINK_L, .002)
+bpy.ops.object.empty_add(type='ARROWS', location=(-8.0, -2.35, .46 + FLOOR_Z)); bpy.context.object.name = 'SEAT_You'
+base = top + FLOOR_Z if USE_ASSETS else .75                                       # desk top surface
+for k in range(5): box(.21, .297, .006, -7.4, -1.5, base + .003 + k * .007, WHITE if k % 2 else PINK_L, .002)
 nameplate('You · Approval Desk', -8.0, -2.35)
 
 # ---------- meeting room (glass room) ----------
 if USE_ASSETS:
-    asset('Modern White Conference Room Set', -8.2, 5.0, math.pi / 2)
+    asset('Modern White Conference Room Set', -8.2, 5.0, math.pi / 2, .03)        # stands on the carpet (top z .07)
 else:
     cyl(.95, .045, -8.2, 5.1, .74, WHITE, 64, .015); cyl(.08, .72, -8.2, 5.1, .36, GREY, 24)
     for k in range(6):
@@ -375,8 +375,6 @@ pallet(8.0, 1.2, 2, pink=True); pallet(8.0, -.4, 1); pallet(8.0, -2.0, 2)
 box(2.4, 5.0, 2.5, 9.8, 4.6, 1.29, BLUE, .05)
 for k in range(11): box(.02, .04, 2.2, 11.01, 2.6 + k * .4, 1.29, mat('blue_d', '#3e4cc4', .4), 0)
 box(2.2, .02, 2.2, 9.8, 2.09, 1.29, mat('blue_d', '#3e4cc4', .4), .01)
-text('EXPORT', 9.8, 2.06, 1.95, .38, WHITE)
-text('BUSAN → DUBAI', 9.8, 2.06, 1.5, .2, WHITE)
 
 # ---------- plants ----------
 def plant(x, y, s=1.):
@@ -391,10 +389,10 @@ def real_plant(kind, x, y, rz=0., z=0., s=1.):
 if USE_ASSETS and os.path.isdir(PLANTS):
     for kind, x, y, rz, s in [('tropical', -10.2, 7.3, .3, 1.0), ('snake', -4.9, 2.6, 1., 1.), ('tropical', 5.0, 7.3, 2., .9),
                               ('snake', -10.3, -7.2, .4, 1.1), ('monstera', -2.6, -2.2, .8, 1.3), ('monstera', 2.6, -5.0, 2.4, 1.2),
-                              ('snake', 5.2, -.6, 0., .9), ('tropical', -5.0, 7.5, 1.2, .85), ('potted', -4.0, -5.6, .5, 1.6)]:
+                              ('snake', 5.2, -.6, 0., .9), ('tropical', -5.0, 7.5, 1.2, .85), ('snake', -4.0, -5.6, .5, 1.0)]:
         real_plant(kind, x, y, rz, 0., s)
     # small plants on a few desks (desk-local positions near the back corner)
-    for who, kind in [('Mia', 'indoor'), ('Olivia', 'potted'), ('Lucas', 'indoor'), ('Ava', 'potted')]:
+    for who, kind in [('Mia', 'indoor'), ('Olivia', 'indoor'), ('Lucas', 'indoor'), ('Ava', 'indoor')]:
         x, y, rz = DESKS[who]
         real_plant(kind, x + .72, y + .25, rnd.uniform(0, 6), TOP_Z.get(LOOK[who]['desk'], lib(LOOK[who]['desk'])[1].z), .55)
 else:
@@ -403,7 +401,6 @@ else:
 if USE_ASSETS:
     asset('Esra Lounge Chair', .0, -4.3, -.5); asset('Esra Lounge Chair', 2.0, -4.3, .5)
     asset('Upholstered Accent Chair', 1.0, -6.3, math.pi)
-    asset('Office Move', 7.7, 3.4, -2.2)
 else:
     box(3, 1.1, .45, 1.0, -4.0, .35, mat('sofa', '#dde2fb', .8), .2)
     box(3, .3, .8, 1.0, -3.55, .7, mat('sofa', '#dde2fb', .8), .14)
@@ -424,8 +421,6 @@ def edge_rect(cx, cy, w, h, z=.075, t=.04, m=GLOW):
 edge_rect(1.0, 2.1, 12.4, 7.0)            # staff zone
 edge_rect(-8.2, 5.1, 5.4, 5.6)            # meeting room
 edge_rect(8.9, 2.6, 4.4, 10.4)            # export zone
-for (x, y) in [(9.8, 7.2), (9.8, 2.0), (6.9, 7.75), (-10.6, 7.6)]:
-    sph(.07, x, y, 2.65 if x > 9 else 2.75, GLOW_O)
 
 # ---------- data visualisation (ref: frosted-glass cards, blue data cubes, glass box with bars, donut on a plinth) ----------
 FROST  = mat('frost_glass', '#bfd2ff', .3, trans=1., ior=1.45)
@@ -473,7 +468,6 @@ for i, (lab, v) in enumerate(bars):
     box(.2, .2, hb, HX - .42 + i * .28, HY - .1, ph + hb / 2 + .02, CUBE_B if lab == 'A' else FROST_B, .02)
 text('UAE Pipeline', HX, HY - .96, ph * .55, .12, INK, rot=RY)
 text("BLACK ROUGE · A 11  B 7  C 1  Drafts 5", HX, HY - .96, ph * .2, .07, MUTE, rot=RY)
-sph(.07, HX + .95, HY + .6, ph + .02, GREEN_D)
 
 # 3) donut chart on a small plinth (lead mix by channel)
 DX0, DY0 = -3.55, 6.3

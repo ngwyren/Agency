@@ -33,3 +33,15 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 ## An toàn
 - Team chỉ **soạn nháp**: không tự gửi email, ký hợp đồng hay thanh toán.
 - Dữ liệu chưa xác minh được đánh dấu `[CẦN XÁC MINH]`.
+
+## Văn phòng 3D (Blender 5.3)
+Thư mục `blender/`:
+- `build_office.py`: dựng văn phòng và render `office-render.png`. Dùng nội thất, cây thật trong `blender/assets/` (Assets.blend + cây BlenderKit, không đưa lên repo vì có bản quyền); thiếu thư mục này thì dựng bằng khối đơn giản.
+- `make_delivery.py`: từ `office.blend` tạo `DMC-Office.blend` gọn nhẹ (texture tối đa 2048 px), mở ra là ở góc camera.
+- `open_rendered.py`: script nhúng trong file giao. Mở file, bấm **Allow Execution** là vào thẳng chế độ Rendered (Cycles); bấm **Continue Safely** thì nhấn Z → Rendered.
+- `daz_import.py`: ghép nhân vật xuất từ DAZ Studio (xem `daz/HUONG-DAN-DAZ.md`).
+
+```bash
+cd blender && python build_office.py && python make_delivery.py
+```
+File `.blend` không đưa lên repo (nặng và chứa asset có bản quyền).
