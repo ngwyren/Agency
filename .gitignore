@@ -4,3 +4,6 @@ blender/assets/
 *.blend1
 __pycache__/
 blender/DMC-Office.blend
+# 3D models usually hold licensed assets and this repo is public; zips are uploads/backups
+*.glb
+*.zip

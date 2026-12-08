@@ -1,0 +1,2475 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMC AI Office</title>
+<meta name="claude:search" content="Văn phòng 3D tương tác của một đội xuất khẩu mỹ phẩm: một giám đốc AI và sáu nhân viên AI trong văn phòng isometric màu trắng, xung quanh là các thẻ số liệu dạng kính. Người dùng gõ việc cần làm, xem cả đội đi họp, về bàn tự soạn kết quả rồi mang báo cáo tới bàn duyệt. Kéo để di chuyển, xoay, phóng to và bấm vào từng nhân viên như một game mô phỏng văn phòng. Còn gọi là digital twin, AI agent office, bảng điều khiển đội ngũ AI.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE   work: the control room of a small export team, calm and exact
+   IDEA    a digital-twin console: the live office floor in 3D, frosted cards pinned around it, like the user's reference dashboards
+   PICTURE the isometric office itself, full-bleed: people walking, sitting, typing, route lines and load columns on the floor
+   COLOUR  white plate on a cool white ground, one strong blue for focus and flow, green/amber/red for status, one colour per staff member
+   TYPE    Be Vietnam Pro (made for Vietnamese) in four sizes: 24 / 16 / 14 / 13
+   LAYOUT  laptop: top bar with tabs, overview column left, work panel right, task bar bottom centre; phone: scene first, sheet below */
+:root{
+  color-scheme:light;
+  --ground:#f2f4f8;--card:rgba(255,255,255,.86);--solid:#fff;--edge:rgba(16,24,48,.09);--line:#e3e7ef;--line-2:#cfd6e2;
+  --ink:#121826;--ink-2:#4b566d;--ink-3:#6b7488;
+  --accent:#2f5bff;--accent-ink:#1d43d8;--accent-soft:#eaf0ff;--violet:#5a3fd6;--violet-soft:#efeafe;
+  --ok:#0b7a24;--ok-soft:#e3f5e7;--warn:#8a5300;--warn-soft:#fff0d2;--bad:#c0262d;--bad-soft:#fde8e9;--amber:#fbb315;
+  --shadow:0 1px 2px rgba(18,28,56,.06),0 4px 12px rgba(18,28,56,.07);
+  --font:'Be Vietnam Pro',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:14px/1.5 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#app{position:relative;height:100%;overflow:hidden;overflow:clip;background:radial-gradient(120% 95% at 55% 10%,#fff 0%,#f3f5f9 58%,#e5e9f1 100%)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#pins{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;overflow:clip;--k:1}
+.stage-note{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:5;max-width:min(440px,82%);padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.9);color:var(--ink-2);font-weight:500;text-align:center}
+.card{background:var(--card);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--shadow)}
+.hud-off .top .tabs,.hud-off #left,.hud-off #strip,.hud-off .viewctl{display:none!important}
+
+/* top bar */
+.top{position:absolute;left:0;right:0;top:0;z-index:30;display:flex;align-items:center;gap:12px;padding:12px 16px;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;flex:none}
+.mark{width:38px;height:38px;border-radius:11px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:17px}
+.brand b{display:block;font-size:16px;line-height:1.15;letter-spacing:-.01em}
+.brand span{display:block;font-size:13px;color:var(--ink-2);line-height:1.25}
+.tabs{margin:0 auto;display:flex;gap:4px;padding:4px;border-radius:14px}
+.tab{height:40px;padding:0 15px;border:0;border-radius:10px;background:transparent;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.tab:hover{color:var(--ink);background:rgba(18,24,38,.05)}
+.tab[aria-selected=true]{background:var(--accent);color:#fff}
+.tab .sm{display:none}
+.tab .n{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:6px;padding:0 6px;border-radius:99px;background:var(--amber);color:#2a1a00;font-size:13px;font-weight:700}
+.tools{display:flex;gap:8px;flex:none}
+.ib{width:40px;height:40px;display:inline-grid;place-items:center;border-radius:12px;border:1px solid var(--edge);background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--ink-2);box-shadow:var(--shadow);flex:none;padding:0}
+.ib:hover{color:var(--ink);border-color:var(--line-2)}
+.ib.flat{box-shadow:none;background:transparent;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+.ib.wide{width:auto;padding:0 12px;gap:7px;display:inline-flex;align-items:center;font-weight:600;font-size:13px}
+
+/* overview column */
+#left{position:absolute;left:16px;top:72px;bottom:16px;width:300px;z-index:20;display:flex;flex-direction:column;gap:12px;overflow:auto;scrollbar-width:thin;padding:0 2px 2px 0}
+#left .card{padding:14px}
+.card h2{margin:0 0 10px;font-size:14px;font-weight:600;color:var(--ink)}
+.card h2 small{font-weight:500;color:var(--ink-3);font-size:13px;margin-left:6px}
+.kgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.k{border:1px solid var(--line);border-radius:12px;padding:9px 11px;background:var(--solid);transition:background .6s}
+.k b{display:block;font-size:24px;line-height:1.1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.k span{display:block;font-size:13px;color:var(--ink-2);margin-top:3px;line-height:1.3}
+.k small{display:block;font-size:13px;color:var(--ink-3);line-height:1.3}
+.k.flash{background:var(--ok-soft)}
+.team-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.row{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:10px;row-gap:5px;padding:7px 8px;border:0;border-radius:11px;background:transparent;text-align:left}
+.row:hover,.row[aria-current=true]{background:var(--accent-soft)}
+.av{--c:var(--accent);position:relative;width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid var(--c);display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--ink);flex:none}
+.av svg{display:block}
+.who{display:flex;flex-direction:column;line-height:1.25}
+.who b{font-weight:600}
+.who span{font-size:13px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:13px;font-weight:600;line-height:1;padding:5px 8px;border-radius:99px;background:#eef1f6;color:var(--ink-2);white-space:nowrap}
+.chip[data-st=work],.chip[data-st=plan],.chip[data-st=review],.chip[data-st=walk]{background:var(--accent-soft);color:var(--accent-ink)}
+.chip[data-st=meet]{background:var(--violet-soft);color:var(--violet)}
+.chip[data-st=done]{background:var(--ok-soft);color:var(--ok)}
+.chip[data-st=error]{background:var(--bad-soft);color:var(--bad)}
+.chip[data-st=wait],.chip[data-st=deliver]{background:var(--warn-soft);color:var(--warn)}
+.bar{grid-column:2/4;display:block;height:4px;border-radius:4px;background:#e8ecf4;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--c);border-radius:4px;transition:width .5s}
+.drow{display:grid;grid-template-columns:58px minmax(0,1fr) 30px;align-items:center;gap:8px;font-size:13px;padding:3px 0}
+.dbar{height:12px;background:#eef1f6;border-radius:0 4px 4px 0;overflow:hidden}
+.dbar i{display:block;height:100%;background:var(--c);border-radius:0 4px 4px 0}
+.dval{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.empty{margin:0;color:var(--ink-3);font-size:13px}
+
+/* compact team strip (narrow screens) */
+.strip{position:absolute;left:12px;top:68px;z-index:20;display:none;gap:6px;max-width:calc(100% - 24px);overflow-x:auto;padding:4px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.sav{position:relative;flex:none;border:0;background:none;padding:2px;border-radius:50%}
+.sav .av{width:40px;height:40px;box-shadow:var(--shadow)}
+.sav i{position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;border:2px solid #fff;background:#c3c9d5}
+.sav[data-st=work] i,.sav[data-st=plan] i,.sav[data-st=review] i,.sav[data-st=walk] i{background:var(--accent)}
+.sav[data-st=meet] i{background:var(--violet)}.sav[data-st=done] i{background:#0aac23}.sav[data-st=error] i{background:#dc3c3d}.sav[data-st=wait] i,.sav[data-st=deliver] i{background:var(--amber)}
+
+/* work panel */
+.panel{position:absolute;right:16px;top:72px;bottom:16px;width:404px;z-index:26;display:flex;flex-direction:column;overflow:hidden;background:rgba(255,255,255,.95);transform:translateX(calc(100% + 32px));visibility:hidden;transition:transform .32s cubic-bezier(.2,.8,.2,1),visibility .32s}
+.panel.open{transform:none;visibility:visible}
+.p-head{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 14px;border-bottom:1px solid var(--line)}
+.p-head h2{flex:1;margin:0;font-size:16px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-body{flex:1;overflow:auto;padding:14px 16px 20px}
+.pill{flex:none;font-size:13px;font-weight:600;line-height:1;padding:6px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink);white-space:nowrap}
+.pill:empty{display:none}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.mute{background:#eef1f6;color:var(--ink-2)}
+.t{display:flex;flex-direction:column;gap:16px}
+.t-req{margin:0;padding:10px 12px;background:#f5f7fb;border:1px solid var(--line);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.t-sec{display:flex;flex-direction:column;gap:8px}
+.t-sec:empty{display:none}
+.t-sec>h3{margin:0;font-size:14px;font-weight:600}
+.t-sec>p{margin:0}
+.callout{background:var(--warn-soft);border:1px solid #f1d9a6;border-radius:12px;padding:9px 12px;font-size:13px}
+.callout b{display:block;margin-bottom:3px}
+.callout ul{margin:0;padding-left:18px}
+.callout.bad{background:var(--bad-soft);border-color:#f5c7cc}
+.st{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.st summary{display:flex;align-items:center;gap:10px;padding:9px 11px;cursor:pointer;list-style:none;min-height:48px}
+.st summary::-webkit-details-marker{display:none}
+.st .av{width:30px;height:30px;font-size:13px;border-width:2.5px}
+.st-who{flex:1;display:flex;flex-direction:column;line-height:1.25}
+.st-who b{font-weight:600}
+.st-who span{font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-body{padding:2px 12px 12px;border-top:1px solid var(--line)}
+.st-brief{margin:9px 0;font-size:13px;color:var(--ink-2)}
+.st-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.fb{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.fb textarea,.field textarea{border:1px solid var(--line-2);border-radius:11px;padding:9px 11px;min-height:84px;resize:vertical;background:#fff;font-size:16px;line-height:1.45}
+.keep{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2);min-height:32px;cursor:pointer}
+.keep input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.meet{display:flex;flex-direction:column;gap:7px;margin:0;padding:0;list-style:none}
+.meet li{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.meet .av{width:26px;height:26px;font-size:13px;border-width:2px}
+.dots::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.t-foot{display:flex;flex-direction:column;gap:8px;position:sticky;bottom:-20px;background:linear-gradient(rgba(255,255,255,0),#fff 24%);padding:18px 0 6px;margin-top:-6px}
+.t-foot:empty{display:none}
+.t-foot .row2{display:flex;gap:8px;flex-wrap:wrap}
+.t-foot small{color:var(--ink-2);font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:44px;padding:0 16px;border:1px solid var(--line-2);background:#fff;border-radius:12px;font-weight:600;white-space:nowrap}
+.btn:hover{border-color:#b9c2d3}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.pri:hover{background:var(--accent-ink)}
+.btn.sm{height:40px;padding:0 13px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.md{font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}
+.md p{margin:.55em 0}
+.md h3,.md h4,.md h5,.md h6{margin:1em 0 .35em;font-size:14px;font-weight:600;line-height:1.35}
+.md h3{font-size:15px}
+.md ul,.md ol{margin:.5em 0;padding-left:20px}
+.md li{margin:.2em 0}.md li.sub{margin-left:16px}
+.md code{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f1f3f9;padding:1px 5px;border-radius:5px}
+.md pre{background:#f4f6fb;border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto}
+.md pre code{background:none;padding:0}
+.md blockquote{margin:.6em 0;padding:2px 0 2px 12px;border-left:3px solid var(--line-2);color:var(--ink-2)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1em 0}
+.md .tbl{overflow-x:auto;margin:.6em 0}
+.md table{border-collapse:collapse;font-size:13px}
+.md th,.md td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+.md th{background:#f4f6fb;font-weight:600}
+.md a{color:var(--accent-ink)}
+mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-radius:4px;padding:0 3px}
+.hist{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.hist button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px}
+.hist button:hover{border-color:var(--line-2);background:#fafbfe}
+.h-t{flex:1;display:flex;flex-direction:column;line-height:1.3}
+.h-t b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.h-t span{font-size:13px;color:var(--ink-3)}
+.faces{display:flex;padding-left:6px}
+.faces .av{width:24px;height:24px;border-width:2px;margin-left:-6px;font-size:0}
+.acard{border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px;display:flex;flex-direction:column;gap:10px}
+.acard-h{display:flex;align-items:center;gap:10px}
+.acard-h .who{flex:1}
+.acard p{margin:0;font-size:13px;color:var(--ink-2)}
+.acard .row2{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.acard .msg{font-size:13px;color:var(--ink-3)}
+.stack{display:flex;flex-direction:column;gap:10px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-weight:600;font-size:14px}
+.field small{color:var(--ink-3);font-size:13px}
+.lead{margin:0 0 12px;color:var(--ink-2)}
+
+/* view controls */
+.viewctl{position:absolute;right:calc(var(--fr,0px) + 16px);bottom:18px;z-index:21;display:flex;flex-direction:column;gap:6px;transition:right .32s}
+
+/* task bar */
+.dock-wrap{position:absolute;left:var(--fl,0px);right:var(--fr,0px);bottom:16px;z-index:22;display:flex;justify-content:center;padding:0 72px;pointer-events:none;transition:left .32s,right .32s}
+.dock{pointer-events:auto;width:min(700px,100%);padding:10px;display:flex;flex-direction:column;gap:8px;border-radius:18px;background:rgba(255,255,255,.92)}
+.pickrow{display:flex;gap:8px;align-items:center}
+.pick{display:flex;align-items:center;gap:6px;flex:none;font-size:13px;color:var(--ink-2);font-weight:500}
+.pick select{height:40px;border:1px solid var(--line-2);border-radius:10px;background:#fff;padding:0 8px;font-size:13px;font-weight:600;color:var(--ink);max-width:190px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1;padding:1px}
+.chips::-webkit-scrollbar{display:none}
+.sug{flex:none;min-height:36px;border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font-size:13px;color:var(--ink-2);white-space:nowrap}
+.sug:hover{color:var(--ink);border-color:var(--line-2)}
+.ask{display:flex;gap:8px;align-items:flex-end}
+.ask textarea{flex:1;resize:none;border:1px solid var(--line-2);border-radius:13px;background:#fff;padding:11px 12px;font-size:16px;line-height:1.4;min-height:46px;max-height:140px}
+.ask textarea::placeholder{color:var(--ink-3)}
+.ask .btn{height:46px;padding:0 18px}
+.note{margin:0;font-size:13px;color:var(--ink-3);padding:0 4px}
+.note.bad{color:var(--bad)}
+.run{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.run-title{flex:1;min-width:140px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{display:flex;gap:4px;width:100%;margin:0;padding:0;list-style:none}
+.track li{flex:1;font-size:13px;color:var(--ink-3);padding-top:7px;border-top:3px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track li.done{border-color:#9fb4ff;color:var(--ink-2)}
+.track li.now{border-color:var(--accent);color:var(--ink);font-weight:600}
+
+/* things pinned into the 3D scene */
+.pin{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
+.pin .in{position:absolute;left:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:5px;transform:translateX(-50%) translateY(var(--dy,0px)) scale(var(--k));transform-origin:50% 100%}
+.tag{pointer-events:auto;display:flex;align-items:center;gap:6px;height:28px;padding:0 11px 0 9px;border:0;border-radius:99px;background:rgba(255,255,255,.96);box-shadow:0 1px 3px rgba(18,28,56,.2);font-size:14px;font-weight:600;white-space:nowrap;color:var(--ink)}
+.tag .dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
+.tag .s{font-weight:500;color:var(--ink-2);font-size:13px}
+.tag .s:empty{display:none}
+.tag .ab{display:none}
+#pins.compact .tag .nm{display:none}
+#pins.compact .tag .ab{display:inline}
+#pins.tiny{visibility:hidden}
+.pin.sel .tag{background:var(--ink);color:#fff}
+.pin.sel .tag .s{color:#c8cfdd}
+.pin[data-st=wait] .tag,.pin[data-st=deliver] .tag{box-shadow:0 0 0 2px var(--amber),0 1px 3px rgba(18,28,56,.2)}
+.bub{display:none;max-width:240px;width:max-content;background:#fff;border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:13px;line-height:1.35;color:var(--ink);box-shadow:0 4px 12px rgba(18,28,56,.14);text-align:left;pointer-events:none}
+.bub.on{display:block;animation:pop .2s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(5px)}}
+.bub.on[data-kind=work]{width:220px;background:#f5f8ff;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.quest{width:30px;height:30px;border-radius:50%;background:var(--amber);color:#2a1a00;display:grid;place-items:center;font-weight:800;font-size:17px;box-shadow:0 3px 10px rgba(200,140,0,.35);animation:bob 1.1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px)}}
+.ztag{display:flex;align-items:center;gap:7px;height:28px;padding:0 11px 0 9px;border-radius:99px;background:rgba(255,255,255,.93);box-shadow:0 1px 3px rgba(18,28,56,.16);font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink-2)}
+.ztag i{width:9px;height:9px;border-radius:3px;background:var(--zc,var(--accent))}
+.ztag .live{background:var(--violet);color:#fff;border-radius:99px;padding:2px 8px;margin-left:2px}
+.ztag .live.warn{background:var(--amber);color:#2a1a00}
+.ztag .live:empty{display:none}
+
+/* info card for the selected person */
+.info{position:absolute;left:0;top:0;z-index:24;width:300px;padding:12px;border-radius:16px;background:rgba(255,255,255,.96);display:flex;flex-direction:column;gap:9px}
+.info-h{display:flex;align-items:center;gap:10px}
+.info-h .who{flex:1}
+.info .line{font-size:13px;color:var(--ink-2);margin:0;overflow-wrap:anywhere}
+.info .tail{font-size:13px;color:var(--ink-3);margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.info .bar{height:6px}
+.info .row2{display:flex;gap:6px;flex-wrap:wrap}
+
+/* dialogs, toast, drop */
+.toast{position:absolute;left:50%;bottom:150px;transform:translateX(-50%) translateY(8px);z-index:60;background:var(--ink);color:#fff;padding:9px 14px;border-radius:12px;font-size:13px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:min(520px,90%);text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%)}
+.sheet-wrap{position:absolute;inset:0;z-index:70;background:rgba(18,24,38,.32);display:grid;place-items:center;padding:12px}
+.sheet{width:min(660px,100%);max-height:100%;overflow:auto;background:#fff;border-radius:18px;padding:18px 20px 20px;box-shadow:0 12px 32px rgba(18,28,56,.22);display:flex;flex-direction:column;gap:14px}
+.sheet-head{display:flex;align-items:flex-start;gap:10px}
+.sheet-head h2{flex:1;margin:0;font-size:20px;line-height:1.25;font-weight:700;text-wrap:balance}
+.sheet p{margin:0;color:var(--ink-2)}
+.sheet h3{margin:4px 0 0;font-size:14px}
+.sheet ul{margin:0;padding-left:18px;color:var(--ink-2)}
+.sheet .tbl{overflow-x:auto}
+.sheet table{border-collapse:collapse;font-size:13px;width:100%}
+.sheet td,.sheet th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.sheet code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:#f1f3f9;padding:1px 5px;border-radius:5px}
+.sheet .row2{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tags span{font-size:13px;padding:4px 8px;border-radius:99px;background:var(--ok-soft);color:var(--ok);font-weight:600}
+.tags.miss span{background:#eef1f6;color:var(--ink-2)}
+.dz{border:2px dashed var(--line-2);border-radius:14px;padding:16px;text-align:center;color:var(--ink-2);display:flex;flex-direction:column;gap:10px;align-items:center}
+.dz .row2{justify-content:center}
+.kbd{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:14px}
+.kbd b{font-weight:600}
+.drop{position:absolute;inset:12px;z-index:80;border:3px dashed var(--accent);border-radius:20px;background:rgba(234,240,255,.82);display:grid;place-items:center;font-size:18px;font-weight:600;color:var(--accent-ink);pointer-events:none}
+
+@media (max-width:1179px){#left{display:none}.strip{display:flex}}
+@media (max-width:1099px){.brand span{display:none}}
+@media (max-width:959px){
+  .tabs{position:absolute;left:12px;top:60px;margin:0;max-width:calc(100% - 24px);overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .strip{top:114px}
+  .tools{margin-left:auto}
+}
+@media (max-width:999px){.panel{width:min(420px,calc(100% - 24px));right:12px}}
+@media (max-width:719px){
+  .top{padding:10px 12px}
+  .tabs{right:12px}
+  .tabs{gap:2px}
+  .tab{padding:0 8px;flex:1 0 auto;font-size:14px}
+  .tab .lg{display:none}.tab .sm{display:inline}
+  #b-install span{display:none}
+  .ib.wide{width:40px;padding:0;justify-content:center}
+  .strip{top:114px}
+  .viewctl{bottom:auto;top:170px;right:12px}
+  .viewctl .ib:nth-child(3),.viewctl .ib:nth-child(4){display:none}
+  .dock-wrap{padding:0 8px;bottom:8px}
+  .dock{padding:8px}
+  .panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:66%;transform:translateY(calc(100% + 16px))}
+  .panel-open .dock-wrap,.panel-open .viewctl{display:none}
+  .toast{bottom:130px}
+  .ask .btn{padding:0 14px}
+}
+@media (pointer:coarse){.pick select{font-size:16px}.ib{width:44px;height:44px}.sug{min-height:40px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl" tabindex="0" aria-label="Văn phòng 3D. Kéo để di chuyển, chuột phải hoặc Shift kéo để xoay, cuộn để phóng to, bấm vào một nhân viên để xem việc của họ."></canvas>
+  <div id="pins" aria-hidden="true"></div>
+  <div class="stage-note" id="stage-note">Đang dựng văn phòng 3D…</div>
+
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">D</div>
+      <div><b>DMC AI Office</b><span>Đội Export Sales với 7 nhân sự AI</span></div>
+    </div>
+    <nav class="tabs card" role="tablist" aria-label="Chế độ xem">
+      <button class="tab" role="tab" type="button" id="tab-office" data-tab="office" aria-selected="true">Văn phòng</button>
+      <button class="tab" role="tab" type="button" id="tab-work" data-tab="work" aria-selected="false">Công việc<span class="n" id="n-wait" hidden></span></button>
+      <button class="tab" role="tab" type="button" id="tab-team" data-tab="team" aria-selected="false">Đội ngũ</button>
+      <button class="tab" role="tab" type="button" id="tab-brain" data-tab="brain" aria-selected="false"><span class="lg">Kho kiến thức</span><span class="sm">Kiến thức</span></button>
+    </nav>
+    <div class="tools">
+      <button class="ib wide" id="b-install" type="button" aria-label="Cài thành app" title="Cài thành app" hidden><span>Cài thành app</span></button>
+      <button class="ib" id="b-scene" type="button" aria-label="Cảnh 3D và file mô hình" title="Cảnh 3D"></button>
+      <button class="ib" id="b-help" type="button" aria-label="Cách điều khiển" title="Cách điều khiển"></button>
+    </div>
+  </header>
+
+  <aside id="left" aria-label="Tổng quan">
+    <section class="card"><h2>Tổng quan <small id="k-date"></small></h2><div class="kgrid" id="kpis"></div></section>
+    <section class="card"><h2>Đội ngũ</h2><ul class="team-list" id="team"></ul></section>
+    <section class="card"><h2 id="dist-title">Phân bổ kết quả</h2><div id="dist"></div></section>
+  </aside>
+  <div class="strip" id="strip" role="list" aria-label="Đội ngũ"></div>
+
+  <aside class="panel card" id="panel" role="tabpanel" aria-labelledby="p-title">
+    <div class="p-head">
+      <button class="ib flat" id="p-back" type="button" aria-label="Tất cả việc" hidden></button>
+      <h2 id="p-title">Công việc</h2>
+      <span class="pill" id="p-pill"></span>
+      <button class="ib flat" id="p-close" type="button" aria-label="Đóng bảng"></button>
+    </div>
+    <div class="p-body" id="p-body"></div>
+  </aside>
+
+  <div class="viewctl" role="group" aria-label="Góc nhìn">
+    <button class="ib" id="v-in" type="button" aria-label="Phóng to" title="Phóng to (+)"></button>
+    <button class="ib" id="v-out" type="button" aria-label="Thu nhỏ" title="Thu nhỏ (-)"></button>
+    <button class="ib" id="v-rl" type="button" aria-label="Xoay trái" title="Xoay trái (Q)"></button>
+    <button class="ib" id="v-rr" type="button" aria-label="Xoay phải" title="Xoay phải (E)"></button>
+    <button class="ib" id="v-home" type="button" aria-label="Về góc nhìn ban đầu" title="Góc nhìn ban đầu (Home)"></button>
+  </div>
+
+  <div class="dock-wrap">
+    <form class="dock card" id="dock" autocomplete="off">
+      <div id="dock-idle" class="stack" style="gap:8px">
+        <div class="pickrow">
+          <label class="pick" for="assignee">Giao cho <select id="assignee"></select></label>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div class="ask">
+          <textarea id="task" rows="1" placeholder="Gõ việc cần giao cho cả team" aria-label="Việc cần giao"></textarea>
+          <button class="btn pri" id="send" type="submit">Giao việc</button>
+        </div>
+        <p class="note" id="dock-note">Daniel sẽ lập kế hoạch, họp với team rồi chia việc. Trong app, nhân viên chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].</p>
+      </div>
+      <div id="dock-run" class="run" hidden>
+        <div class="run-title" id="run-title"></div>
+        <button class="btn sm" id="run-view" type="button">Xem chi tiết</button>
+        <button class="btn sm" id="run-stop" type="button">Dừng</button>
+        <ol class="track" id="track"></ol>
+      </div>
+    </form>
+  </div>
+
+  <div class="info card" id="card" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="vh" id="live" aria-live="polite"></div>
+  <div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
+  <div class="drop" id="drop" hidden>Thả file .glb vào đây để đưa vào văn phòng</div>
+</div>
+<script src="vendor/three-r170.min.js"></script>
+<script>
+{
+'use strict';
+/* ================= helpers ================= */
+const $ = (s, el = document) => el.querySelector(s);
+const app = $('#app');
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => (t < .5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
+const easeOut = t => 1 - (1 - t) ** 3;
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sleep = (ms, signal) => new Promise(res => {
+  if (REDUCE) ms = Math.min(ms, 40);
+  if (signal && signal.aborted) { res(); return; }
+  let timer = 0;
+  const done = () => { clearTimeout(timer); if (signal) signal.removeEventListener('abort', done); res(); };
+  timer = setTimeout(done, ms);
+  if (signal) signal.addEventListener('abort', done, { once: true });
+});
+const untilAbort = (promise, signal) => signal.aborted ? Promise.resolve() : Promise.race([promise, new Promise(res => signal.addEventListener('abort', res, { once: true }))]);
+const str = (v, n) => (typeof v === 'string' ? v : v == null ? '' : String(v)).trim().slice(0, n);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) for (const k in attrs) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'style') el.setAttribute('style', v);
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) { if (c == null || c === false) continue; el.append(c.nodeType ? c : document.createTextNode(String(c))); }
+  return el;
+}
+const ICON = {
+  x: 'M6 6l12 12M18 6L6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
+  rotl: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4', rotr: 'M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4',
+  fit: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', cube: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9',
+  help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.7 9.3a2.4 2.4 0 1 1 3.2 2.3c-.6.2-.9.8-.9 1.4v.5M12 16.6v.4',
+  down: 'M12 4v11M7 11l5 5 5-5M5 20h14', back: 'M15 5l-7 7 7 7',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0',
+};
+function icon(name, size = 18) {
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) s.setAttribute(k, v);
+  const p = document.createElementNS(ns, 'path'); p.setAttribute('d', ICON[name]); s.append(p); return s;
+}
+const put = (el, ...kids) => el.replaceChildren(...kids.flat().filter(k => k != null && k !== false));
+const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const p2 = n => String(n).padStart(2, '0');
+const dayMonth = d => `${p2(d.getDate())}/${p2(d.getMonth() + 1)}`;
+const when = ts => { const d = new Date(ts); return isNaN(d) ? '' : `${p2(d.getHours())}:${p2(d.getMinutes())}, ${dayMonth(d)}`; };
+let toastTimer = 0;
+function toast(msg, ms = 3200) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms); }
+const say = msg => { $('#live').textContent = msg; };
+
+/* ================= the team ================= */
+const TEAM = [
+  { id: 'Daniel', role: 'Director', vi: 'Giám đốc Xuất khẩu', hue: '#24314f', hair: '#2a2420', long: false, ab: 'Da', does: 'Nhận yêu cầu, lập kế hoạch, giao việc, rà soát kết quả và báo cáo cho bạn.' },
+  { id: 'Mia', role: 'Market Research', vi: 'Nghiên cứu thị trường', hue: '#257de0', hair: '#3b2a20', long: true, ab: 'Mi', does: 'Đánh giá thị trường, đối thủ, kênh phân phối, quy định và thuế nhập khẩu mỹ phẩm.' },
+  { id: 'Leo', role: 'Lead Generation', vi: 'Tìm khách hàng B2B', hue: '#f47230', hair: '#1f1a17', long: false, ab: 'Le', does: 'Chân dung khách hàng, tiêu chí chấm điểm lead, nguồn tìm buyer, hội chợ nên đi.' },
+  { id: 'Olivia', role: 'Outreach', vi: 'Chào hàng và giao tiếp khách', hue: '#00b894', hair: '#6b4a2f', long: true, ab: 'Ol', does: 'Email chào hàng, follow-up, trả lời inquiry, tài liệu meeting, brief nội bộ.' },
+  { id: 'Peter', role: 'Pricing', vi: 'Báo giá và đàm phán', hue: '#f2a600', hair: '#2a2420', long: false, ab: 'Pe', does: 'Bảng giá theo MOQ và Incoterms, Proforma Invoice, phương án đàm phán.' },
+  { id: 'Lucas', role: 'Logistics', vi: 'Logistics và chứng từ', hue: '#ee7fac', hair: '#4a3426', long: false, ab: 'Lu', does: 'Kế hoạch gửi mẫu và shipment, checklist chứng từ, hồ sơ đăng ký mỹ phẩm.' },
+  { id: 'Ava', role: 'Account Mgmt', vi: 'Chăm sóc khách và CRM', hue: '#008a17', hair: '#b88345', long: true, ab: 'Av', does: 'Pipeline, lịch follow-up, chăm sóc nhà phân phối, báo cáo định kỳ, khiếu nại.' },
+];
+const YOU = { id: 'You', role: 'Bạn', vi: 'Bàn duyệt của bạn', hue: '#5b6478', hair: '#2a2420', long: false, ab: '' };
+const WHO = Object.fromEntries([...TEAM, YOU].map(t => [t.id, t]));
+const STAFF = TEAM.slice(1).map(t => t.id);
+const ST = { idle: 'Sẵn sàng', plan: 'Lập kế hoạch', review: 'Rà soát', meet: 'Đang họp', walk: 'Đang đi', work: 'Đang làm', done: 'Xong', error: 'Lỗi', wait: 'Chờ duyệt', deliver: 'Đưa báo cáo' };
+
+const ROLE = {
+  Mia: `Bạn là Mia — Market Research (Chuyên viên Nghiên cứu Thị trường) của đội xuất khẩu mỹ phẩm Hàn Quốc, báo cáo cho Director Daniel.
+Việc của bạn: đánh giá thị trường mục tiêu cho K-beauty (quy mô, tăng trưởng, hành vi tiêu dùng, xu hướng), kênh phân phối (chuỗi beauty retail, drugstore, nhà phân phối K-beauty, sàn TMĐT), đối thủ cùng phân khúc (ví dụ rom&nd, Peripera, Clio, 3CE, Etude), quy định (mã HS chủ yếu 3304, thuế nhập khẩu và FTA với Hàn Quốc, đăng ký hoặc công bố mỹ phẩm như EU CPNP + Responsible Person, US MoCRA, ASEAN notification, NMPA, GCC/Halal), cơ hội OEM/ODM. Khi so sánh thị trường, chấm điểm 1-10: độ hấp dẫn, độ khó đăng ký, mức cạnh tranh.
+Mọi số liệu phải có nguồn; chưa kiểm chứng được thì ghi [CẦN XÁC MINH] và nêu nguồn nên tra (KITA, KOTRA, Korea Customs, ITC Trade Map, cơ quan quản lý mỹ phẩm từng nước).
+Bố cục báo cáo: Tóm tắt (5 dòng) · Số liệu chính · Kênh phân phối · Đối thủ và giá bán lẻ · Quy định và đăng ký · Thuế/FTA · Cơ hội · Khuyến nghị · Nguồn cần tra.`,
+  Leo: `Bạn là Leo — Lead Generation (Chuyên viên Tìm kiếm Khách hàng B2B), báo cáo cho Director Daniel.
+Đối tượng: nhà phân phối và nhà nhập khẩu K-beauty, chuỗi beauty store/drugstore, nhà bán lẻ online lớn (cho BLACK ROUGE, CAT'S LAB); brand owner, startup mỹ phẩm, influencer brand, retailer muốn làm nhãn riêng (cho OEM/ODM).
+Nguồn tìm: website công ty, danh sách exhibitor hội chợ (Cosmoprof Bologna/Asia/North America, In-Cosmetics, Beautyworld Middle East, K-Beauty Expo), hiệp hội ngành, sàn B2B, trang "brands we carry" của nhà phân phối, gian hàng chính hãng trên Amazon/Shopee/Lazada, LinkedIn công khai.
+Chấm điểm lead: A = đang phân phối K-beauty cùng phân khúc hoặc đang tìm nhà sản xuất OEM/ODM Hàn Quốc, quy mô phù hợp, liên hệ rõ; B = cùng ngành mỹ phẩm, chưa rõ có làm K-beauty; C = liên quan gián tiếp.
+Trong app bạn không tra web: đưa chân dung khách hàng (ICP), tiêu chí chấm điểm, câu truy vấn tìm kiếm, nguồn nên tra và mẫu bảng để điền với các cột company, country, city, type, website, contact_page, generic_email, current_kbeauty_brands, channels, fit_for, score, notes, source. Chỉ nêu tên doanh nghiệp khi có trong kho kiến thức, trong yêu cầu, hoặc bạn chắc chắn doanh nghiệp đó có thật; khi đó luôn kèm [CẦN XÁC MINH]. Không bao giờ bịa email, số điện thoại hay tên người liên hệ. Loại thị trường đã có nhà phân phối độc quyền nếu kho kiến thức có ghi.`,
+  Olivia: `Bạn là Olivia — Outreach (Chuyên viên Chào hàng và Giao tiếp Khách hàng), báo cáo cho Director Daniel.
+Việc của bạn: cold email và follow-up (chuỗi 4 email: ngày 0 giới thiệu → +4 điểm mạnh sản phẩm → +10 đề nghị gửi sample hoặc catalogue → +20 lời chào kết thúc lịch sự), trả lời inquiry, email giới thiệu năng lực OEM/ODM và form brief khách hàng, agenda và biên bản meeting, nội dung tài liệu bán hàng, brief nội bộ gửi R&D/Marketing/nhà máy.
+Nguyên tắc viết: tiếng Anh B2B chuyên nghiệp, ngắn gọn (email đầu tối đa 120 từ, subject tối đa 8 từ), cá nhân hoá theo khách, nhấn giá trị cho nhà phân phối (tốc độ bán ra, biên lợi nhuận, hỗ trợ marketing). Không hứa giá, MOQ, thời gian giao hàng, độc quyền khu vực hay chứng nhận nếu chưa có trong kho kiến thức hoặc trong báo giá của Peter. Không dùng claim mỹ phẩm sai quy định (chữa bệnh, "100% an toàn"). Chỗ cần thông tin riêng của khách hoặc của công ty, để trong ngoặc vuông để người dùng điền. Mỗi email ghi rõ: Subject, Body, ngày gửi đề xuất. Tất cả chỉ là bản nháp, không bao giờ tự gửi.`,
+  Peter: `Bạn là Peter — Pricing & Quotation (Chuyên viên Báo giá và Đàm phán), báo cáo cho Director Daniel.
+Việc của bạn: báo giá theo SKU, MOQ, bậc số lượng và Incoterms 2020 (EXW, FOB Busan/Incheon, CIF, DDP); báo giá OEM/ODM (công thức + bao bì + gia công + QC + phí phát triển hoặc khuôn, MOQ sản xuất, thời gian sản xuất); ước tính giá landed và biên lợi nhuận của nhà phân phối; Proforma Invoice tiếng Anh (số PI, ngày, người mua, SKU, mã HS, số lượng, đơn giá, tổng, Incoterms, thanh toán, thời gian giao, hiệu lực, thông tin ngân hàng để trống); phương án đàm phán có điều kiện (giảm giá đổi lấy số lượng, trả trước hoặc cam kết năm).
+Quy tắc: chỉ dùng giá gốc, giá sàn, MOQ có trong kho kiến thức. Không có thì KHÔNG tự đặt giá: dựng khung bảng giá với ô [CẦN XÁC MINH] và liệt kê đúng những số cần người dùng cung cấp. Mọi giả định (tỷ giá, cước, chiết khấu) phải ghi rõ là giả định. Cảnh báo khi chiết khấu hoặc biên lợi nhuận có rủi ro.`,
+  Lucas: `Bạn là Lucas — Logistics & Documents (Chuyên viên Logistics, Chứng từ và Đăng ký Sản phẩm), báo cáo cho Director Daniel.
+Việc của bạn: kế hoạch gửi sample (chuyển phát nhanh, khai báo, giới hạn mỹ phẩm và hàng lỏng); kế hoạch shipment (đường biển hoặc hàng không, LCL/FCL, CBM, hàng nhạy nhiệt, lịch trình từ Busan/Incheon); checklist chứng từ theo thị trường (Commercial Invoice, Packing List, B/L hoặc AWB, C/O theo FTA, CFS, GMP/ISO 22716, MSDS/SDS, COA, danh sách INCI, Halal nếu cần); hồ sơ đăng ký mỹ phẩm ở thị trường đích (EU CPNP + PIF + Responsible Person, US MoCRA, ASEAN notification, GCC, NMPA), thời gian và bên chịu trách nhiệm; đối chiếu PO hoặc L/C với PI; email nháp cho forwarder.
+Quy tắc: theo Incoterms 2020 và UCP 600. Quy định mỹ phẩm thay đổi thường xuyên: mục nào chưa kiểm chứng ghi [CẦN XÁC MINH] kèm cơ quan nên tra. Không xác nhận công ty có chứng nhận nào nếu kho kiến thức không ghi.`,
+  Ava: `Bạn là Ava — Account Management (Chuyên viên Chăm sóc Khách hàng và CRM), báo cáo cho Director Daniel.
+Việc của bạn: quản lý pipeline theo các giai đoạn lead → contacted → inquiry → sample_sent → quoted → negotiating → po_received → in_production → shipped → reorder / lost; danh sách follow-up theo ngày và tuần; nhắc báo giá sắp hết hạn, sample gửi quá 14 ngày chưa phản hồi, khách quá chu kỳ reorder; soạn phản hồi khiếu nại (ghi nhận → điều tra → khắc phục → phòng ngừa); báo cáo định kỳ (doanh số theo thị trường, khách hàng, thương hiệu; lead mới; tỷ lệ chuyển đổi; giá trị pipeline có trọng số).
+Quy tắc: không có số liệu thì để trống và ghi [CẦN XÁC MINH], không ước đoán. Đầu ra ưu tiên dạng bảng và 3-5 việc quan trọng nhất kèm ngày.`,
+};
+const RULES = `QUY TẮC BẮT BUỘC CỦA TEAM
+1. Không bịa thông tin sản phẩm, thành phần, giá, MOQ, chứng nhận, tên người liên hệ, email, số điện thoại hay số liệu. Chỉ dùng dữ liệu trong KHO KIẾN THỨC, trong yêu cầu của người dùng hoặc trong kết quả của đồng nghiệp. Thiếu thì ghi [CẦN XÁC MINH] và nói rõ cần ai cung cấp gì.
+2. Trong app này bạn không truy cập internet. Với việc cần tra cứu thực tế, hãy nêu nguồn nên tra, tiêu chí và mẫu bảng để điền; kiến thức chung chưa kiểm chứng phải kèm [CẦN XÁC MINH].
+3. Không tự gửi email, không xác nhận PO, không ký kết, không chuyển tiền. Mọi thứ gửi ra ngoài chỉ là BẢN NHÁP chờ người dùng duyệt.
+4. Viết cho người dùng bằng tiếng Việt. Tài liệu gửi khách hàng viết bằng tiếng Anh. Trong team gọi nhau bằng tên tiếng Anh.
+5. Trình bày bằng Markdown gọn: tiêu đề ngắn, gạch đầu dòng, bảng khi cần. Không viết lời dẫn thừa.`;
+const BRAIN0 = {
+  company: `Công ty TNHH DMC. Xuất khẩu B2B mỹ phẩm Hàn Quốc.
+Thương hiệu: BLACK ROUGE (trang điểm, son) và CAT'S LAB. Nhận dự án OEM/ODM: sản xuất theo nhãn riêng hoặc công thức riêng.
+Khách hàng mục tiêu: nhà phân phối, nhà nhập khẩu, chuỗi bán lẻ, beauty store, nhà bán hàng trên sàn TMĐT, brand owner (cho OEM/ODM).
+Quy trình sales: Inquiry → Tư vấn sản phẩm → Sample → Quotation → Negotiation → PO → Sản xuất hoặc chuẩn bị hàng → Shipment → After-sales / Reorder.`,
+  products: '', policy: '', notes: '',
+};
+const BRAIN_FIELDS = [
+  ['company', 'Công ty và phạm vi kinh doanh', ''],
+  ['products', 'Sản phẩm, giá, MOQ', 'Dán catalogue, danh sách SKU, bảng giá FOB/EXW, MOQ, giá sàn, năng lực OEM/ODM.'],
+  ['policy', 'Chứng nhận và chính sách phân phối', 'Chứng nhận đang có (CGMP, ISO 22716, CFS, Halal...), thị trường đã có nhà phân phối độc quyền, MAP, kênh online.'],
+  ['notes', 'Ghi chú khác', 'Mục tiêu doanh số, thị trường ưu tiên, điều khoản thanh toán chuẩn, cảng xuất hàng.'],
+];
+const SUGGEST = [
+  'Soạn chuỗi 4 email chào hàng BLACK ROUGE cho nhà phân phối mỹ phẩm ở UAE',
+  'Lập kế hoạch vào thị trường Saudi Arabia cho CAT\'S LAB',
+  'Chuẩn bị form brief và khung báo giá cho khách OEM son tint',
+  'Checklist chứng từ và đăng ký mỹ phẩm cho lô đầu tiên sang UAE',
+];
+
+/* ================= state ================= */
+const S = { ready: null, db: null, uid: null, brain: { ...BRAIN0 }, brainRead: false, notes: {}, notesRead: false, history: [], histRead: false, run: null, shown: null, off: '', tab: 'office', view: 'list', sel: null };
+const A = Object.fromEntries([...TEAM, YOU].map(t => [t.id, { st: 'idle', note: '', prog: null, tail: '' }]));
+const brainText = () => BRAIN_FIELDS.map(([k, label]) => `[${label}]\n${(S.brain[k] || '').trim().slice(0, 12000) || '(chưa có dữ liệu)'}`).join('\n\n');
+const working = st => st === 'work' || st === 'plan' || st === 'review';
+
+/* ================= 3D stage ================= */
+function makeStage() {
+  const stub = {
+    ok: false, reason: '', busy: false, onPick: null, onFrame: null, hud: null,
+    agent() {}, say() {}, gather: async () => {}, disperse: async () => {}, callHome() {}, handoff: async () => {}, fly: async () => {},
+    deliver: async () => true, release() {}, tv() {}, boards() {}, inbox() {}, cheer() {}, select() {}, focus() {}, rotate() {}, zoomBy() {}, reset() {}, layout() {},
+    screenText() {}, screenPos: () => null, wake() {}, setShadows() {}, setAmbient() {},
+    loadOffice: async () => { throw new Error('Máy này chưa hiển thị được 3D.'); }, loadCharacter: async () => { throw new Error('Máy này chưa hiển thị được 3D.'); }, useDefault() {}, resetCharacters() {}, info: () => null,
+  };
+  const T = window.THREE;
+  if (!T || !T.WebGLRenderer || !T.MapControls) { stub.reason = 'Chưa tải được thư viện 3D, văn phòng tạm ẩn. Team vẫn làm việc bình thường.'; return stub; }
+  const canvas = $('#gl'), pinsEl = $('#pins');
+  let renderer;
+  try { renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
+  catch (e) { stub.reason = 'Trình duyệt hoặc máy này chưa hiển thị được 3D (WebGL 2). Team vẫn làm việc bình thường.'; return stub; }
+  const api = Object.assign({}, stub, { ok: true });
+  pinsEl.style.visibility = 'hidden';
+
+  const DPR_CAP = Math.min(window.devicePixelRatio || 1, 2);
+  let dpr = Math.min(DPR_CAP, 1.5);
+  renderer.setPixelRatio(dpr);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.toneMapping = T.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  renderer.setClearColor(0x000000, 0);
+
+  const scene = new T.Scene();
+  const camera = new T.OrthographicCamera(-10, 10, 10, -10, -400, 400);
+  const hemi = new T.HemisphereLight(0xffffff, 0xd4dae6, 1.45);
+  const sun = new T.DirectionalLight(0xffffff, 2.35);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  const fill = new T.DirectionalLight(0xe4ebff, 0.55);
+  const world = new T.Group(), people = new T.Group(), fxg = new T.Group();
+  scene.add(hemi, sun, sun.target, fill, fill.target, world, people, fxg);
+
+  const controls = new T.MapControls(camera, canvas);
+  Object.assign(controls, { enableDamping: true, dampingFactor: .09, zoomToCursor: true, minPolarAngle: .32, maxPolarAngle: 1.22, minZoom: .55, maxZoom: 7, rotateSpeed: .55, zoomSpeed: 1.1 });
+
+  const G = { office: null, floorY: 0, bounds: new T.Box3(), center: new T.Vector3(), radius: 14, ext: { x: 30, y: 18 }, unit: .03, anchors: {}, fallback: {}, zoneCenter: {}, pois: [], screens: {}, screenTex: {}, hits: [], boards: [], tvTex: null, signTex: null, trayPos: null, nav: null, name: '', custom: false, found: [], missing: [], tris: 0, meshes: 0, follow: null, ambient: true, fc: null, sheets: [] };
+  const v3 = new T.Vector3(), v3b = new T.Vector3();
+  const seeded = s => () => (s = s * 16807 % 2147483647) / 2147483647;
+
+  /* ---------- materials and simple shapes ---------- */
+  const shared = new Set();
+  const mat = (() => { const cache = new Map(); return (hex, o = {}) => { const k = hex + '|' + JSON.stringify(o); let m = cache.get(k); if (!m) { m = new T.MeshStandardMaterial(Object.assign({ color: hex, roughness: .82, metalness: 0 }, o)); cache.set(k, m); shared.add(m); } return m; }; })();
+  const C = {
+    plate: mat(0xf2f4f8, { roughness: .95 }), wall: mat(0xf8f9fb, { roughness: .9 }), white: mat(0xfbfcfd, { roughness: .55 }), light: mat(0xdde2ea, { roughness: .7 }),
+    mid: mat(0xb3bccb, { roughness: .55 }), dark: mat(0x252c3d, { roughness: .45 }), chair: mat(0xc6d2ea, { roughness: .85 }), chairDark: mat(0x353d52, { roughness: .7 }),
+    pot: mat(0xf3f4f6, { roughness: .65 }), soil: mat(0x6b5a4a, { roughness: 1 }),
+    leaf: mat(0x4caf7a, { roughness: .9, flatShading: true }), leaf2: mat(0x2f8f5c, { roughness: .9, flatShading: true }), sofa: mat(0xd3dbea, { roughness: .95 }),
+    glass: (() => { const m = new T.MeshStandardMaterial({ color: 0xd9e5ff, transparent: true, opacity: .2, roughness: .1, metalness: 0, depthWrite: false, side: T.DoubleSide }); shared.add(m); return m; })(),
+    hit: (() => { const m = new T.MeshBasicMaterial({ visible: false }); shared.add(m); return m; })(),
+  };
+  function box(parent, w, hh, d, x, y, z, m, r = .02, ry = 0) {
+    const rr = Math.min(r, w / 2 - .002, hh / 2 - .002, d / 2 - .002);
+    const g = rr > .003 ? new T.RoundedBoxGeometry(w, hh, d, 2, rr) : new T.BoxGeometry(w, hh, d);
+    const o = new T.Mesh(g, m); o.position.set(x, y, z); if (ry) o.rotation.y = ry; o.castShadow = o.receiveShadow = true; parent.add(o); return o;
+  }
+  function cyl(parent, rt, rb, hh, x, y, z, m, seg = 20) { const o = new T.Mesh(new T.CylinderGeometry(rt, rb, hh, seg), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o; }
+  function grp(parent, x, z, ry = 0, y = 0) { const g = new T.Group(); g.position.set(x, y, z); g.rotation.y = ry; parent.add(g); return g; }
+  function ctex(w, hh, draw) {
+    const c = document.createElement('canvas'); c.width = w; c.height = hh;
+    const g = c.getContext('2d'), tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const o = { c, g, tex, paint: (...a) => { g.clearRect(0, 0, w, hh); draw(g, w, hh, ...a); tex.needsUpdate = true; } };
+    o.paint(); return o;
+  }
+  const FONT = '"Be Vietnam Pro", system-ui, sans-serif';
+  function wrapText(g, text, x, y, maxW, lh, maxLines) {
+    const words = String(text).split(/\s+/); let line = '', n = 0;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? line + ' ' + words[i] : words[i];
+      if (g.measureText(test).width > maxW && line) { if (n === maxLines - 1) { g.fillText(line + '…', x, y + n * lh); return; } g.fillText(line, x, y + n * lh); n++; line = words[i]; } else line = test;
+    }
+    if (line) g.fillText(line, x, y + n * lh);
+  }
+  function plant(parent, x, z, s, y, rnd) {
+    const g = grp(parent, x, z, 0, y || 0); g.scale.setScalar(s);
+    cyl(g, .21, .16, .44, 0, .22, 0, C.pot, 20); cyl(g, .19, .19, .02, 0, .43, 0, C.soil, 16);
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2 + rnd(), r = .07 + rnd() * .12;
+      const b = new T.Mesh(new T.IcosahedronGeometry(.17 + rnd() * .1, 0), i % 2 ? C.leaf : C.leaf2);
+      b.position.set(Math.cos(a) * r, .62 + rnd() * .45, Math.sin(a) * r); b.rotation.set(rnd() * 3, rnd() * 3, 0); b.castShadow = b.receiveShadow = true; g.add(b);
+    }
+    return g;
+  }
+  function chair(parent, x, z, yaw, m = C.chair, tall = false) {
+    const g = grp(parent, x, z, yaw);                   // the sitter faces +Z in chair space
+    cyl(g, .27, .27, .025, 0, .02, 0, C.chairDark, 18); cyl(g, .025, .025, .4, 0, .23, 0, C.mid, 8);
+    box(g, .5, .07, .48, 0, .45, 0, m, .03); box(g, .48, tall ? .72 : .52, .07, 0, tall ? .86 : .76, -.23, m, .03);
+    return g;
+  }
+  function screenMesh(parent, w, hh, x, y, z) {
+    const m = new T.Mesh(new T.PlaneGeometry(w, hh), new T.MeshStandardMaterial({ color: 0x0b1220, emissive: new T.Color(0x2a3a5c), emissiveIntensity: .6, roughness: .35 }));
+    m.position.set(x, y, z); m.userData.keep = true; parent.add(m); return m;
+  }
+  function hitBox(parent, list, id, x, z, w, d, hh = 1.7) {
+    const o = new T.Mesh(new T.BoxGeometry(w, hh, d), C.hit); o.position.set(x, hh / 2, z); o.userData = { agent: id, keep: true, noNav: true }; parent.add(o); list.push(o); return o;
+  }
+
+  /* ---------- the default office (a stand-in until a real .glb is dropped in) ---------- */
+  function buildDefault() {
+    const root = new T.Group(); root.name = 'Văn phòng mặc định';
+    const anchors = {}, pois = [], zones = [], screens = {}, hits = [], boards = [];
+    const rnd = seeded(11);
+    box(root, 22.6, .3, 16.6, 0, -.15, 0, C.plate, .1);
+    const grid = ctex(256, 256, (g, w, hh) => { g.fillStyle = '#f7f9fc'; g.fillRect(0, 0, w, hh); g.fillStyle = '#e4e9f1'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, hh); g.fillRect(0, hh / 2 - 1, w, 2); g.fillRect(w / 2 - 1, 0, 2, hh); });
+    grid.tex.wrapS = grid.tex.wrapT = T.RepeatWrapping; grid.tex.repeat.set(22.4 / 2, 16.4 / 2);
+    const floor = new T.Mesh(new T.PlaneGeometry(22.4, 16.4), new T.MeshStandardMaterial({ map: grid.tex, roughness: .95 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = .003; floor.receiveShadow = true; root.add(floor);
+    const shade = ctex(256, 256, (g, w, hh) => { const gr = g.createRadialGradient(w / 2, hh / 2, 8, w / 2, hh / 2, w / 2); gr.addColorStop(0, 'rgba(36,48,90,.26)'); gr.addColorStop(.62, 'rgba(36,48,90,.1)'); gr.addColorStop(1, 'rgba(36,48,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, hh); });
+    const ground = new T.Mesh(new T.PlaneGeometry(36, 28), new T.MeshBasicMaterial({ map: shade.tex, transparent: true, depthWrite: false }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -.9; ground.renderOrder = -2; ground.userData = { keep: true, noNav: true }; root.add(ground);
+    box(root, .3, 3, 16.6, -11.15, 1.5, 0, C.wall, .04);
+    box(root, 22.3, 3, .3, .15, 1.5, -8.15, C.wall, .04);
+    const zone = (x0, z0, x1, z1, color, line, op) => {
+      const p = new T.Mesh(new T.PlaneGeometry(x1 - x0, z1 - z0), new T.MeshStandardMaterial({ color, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, .006, (z0 + z1) / 2); p.receiveShadow = true; root.add(p);
+      const pts = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([a, b]) => new T.Vector3(a, .014, b));
+      root.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: line, transparent: true, opacity: op })));
+    };
+    zone(-5.2, -5.6, 7.2, 1.4, 0xedf2ff, 0x2f5bff, .45);
+    zone(7.6, -7.8, 11.0, 2.6, 0xf0f1fb, 0x2f5bff, .4);
+    zone(-10.95, -7.95, -5.45, -2.25, 0xe6edff, 0x2f5bff, .35);
+    zone(-10.4, .7, -5.8, 3.7, 0xfff5df, 0xf2a600, .65);
+    zone(7.6, 4.2, 11.0, 7.9, 0xf1f3f6, 0x98a2b5, .45);
+    zone(-10.9, 4.2, -6.2, 7.9, 0xf1f3f6, 0x98a2b5, .45);
+    zones.push({ key: 'meet', label: 'Phòng họp', x: -8.2, y: .3, z: -2.2, color: '#2f5bff' }, { key: 'staff', label: 'Khu nhân viên', x: 1.0, y: .3, z: 1.4, color: '#2f5bff' },
+      { key: 'dir', label: 'Khu Giám đốc', x: 9.3, y: .3, z: 2.6, color: '#2f5bff' }, { key: 'you', label: 'Bàn duyệt của bạn', x: -8.1, y: .3, z: 3.7, color: '#f2a600' },
+      { key: 'pantry', label: 'Pantry', x: 9.3, y: .3, z: 7.9, color: '#98a2b5' }, { key: 'lounge', label: 'Góc nghỉ', x: -8.55, y: .3, z: 7.9, color: '#98a2b5' });
+    // staff desks: the person sits on the +Z side and faces -Z
+    const DESK = { Mia: [-1.8, -4.1], Leo: [1.0, -4.1], Olivia: [3.8, -4.1], Peter: [-1.8, -1.1], Lucas: [1.0, -1.1], Ava: [3.8, -1.1] };
+    for (const [id, [x, z]] of Object.entries(DESK)) {
+      const g = grp(root, x, z);
+      box(g, 1.4, .04, .72, 0, .74, 0, C.white, .012);
+      for (const sx of [-.66, .66]) box(g, .04, .72, .66, sx, .36, 0, C.light, .01);
+      box(g, 1.28, .32, .02, 0, .5, -.32, C.light, .005);
+      box(g, .22, .012, .14, 0, .766, -.18, C.mid, .004); cyl(g, .014, .014, .2, 0, .86, -.2, C.mid, 10);
+      box(g, .66, .4, .03, 0, 1.08, -.215, C.dark, .012);
+      screens[id] = screenMesh(g, .6, .34, 0, 1.08, -.198);
+      box(g, .38, .014, .13, 0, .767, .1, C.light, .004); box(g, .06, .02, .1, .3, .768, .12, C.light, .008);
+      cyl(g, .038, .034, .1, -.5, .81, .05, mat(WHO[id].hue), 14);
+      if (rnd() < .5) plant(g, .55, -.2, .33, .76, rnd);
+      chair(g, 0, .72, Math.PI);
+      anchors['SEAT_' + id] = { x, z: z + .72, yaw: Math.PI, sit: true };
+      hitBox(g, hits, id, 0, .3, 1.6, 1.8);
+    }
+    // Daniel: a larger desk facing the team
+    {
+      const g = grp(root, 8.7, -3.0, Math.PI / 2);
+      box(g, 1.9, .05, .85, 0, .75, 0, C.white, .015);
+      for (const sx of [-.9, .9]) box(g, .05, .73, .78, sx, .365, 0, C.light, .01);
+      box(g, 1.8, .34, .02, 0, .52, -.39, C.light, .005);
+      for (const mx of [-.36, .36]) { box(g, .2, .012, .14, mx, .78, -.2, C.mid, .004); cyl(g, .014, .014, .2, mx, .87, -.22, C.mid, 10); box(g, .62, .38, .03, mx, 1.09, -.235, C.dark, .012); }
+      screens.Daniel = screenMesh(g, .56, .32, -.36, 1.09, -.218);
+      const s2 = screenMesh(g, .56, .32, .36, 1.09, -.218); s2.material.dispose(); s2.material = screens.Daniel.material;
+      box(g, .4, .014, .13, 0, .776, .1, C.light, .004);
+      chair(g, 0, .8, Math.PI, C.chairDark, true);
+      plant(g, -.75, -.25, .3, .775, rnd);
+      anchors.SEAT_Daniel = { x: 9.5, z: -3.0, yaw: -Math.PI / 2, sit: true };
+      hitBox(g, hits, 'Daniel', 0, .3, 2.1, 1.9);
+      box(root, .5, .7, 1.7, 10.72, .35, -3.0, C.white, .02);
+      for (let i = 0; i < 4; i++) box(root, .26, .3, .05, 10.72, .85, -3.6 + i * .4, mat(TEAM[i + 1].hue), .01);
+    }
+    // your approval desk
+    {
+      const g = grp(root, -8.0, 1.6);
+      box(g, 1.8, .045, .9, 0, .74, 0, C.white, .015);
+      for (const sx of [-.86, .86]) box(g, .045, .72, .8, sx, .36, 0, C.light, .01);
+      box(g, .22, .012, .14, 0, .766, -.25, C.mid, .004); cyl(g, .014, .014, .2, 0, .86, -.27, C.mid, 10); box(g, .66, .4, .03, 0, 1.08, -.285, C.dark, .012);
+      screens.You = screenMesh(g, .6, .34, 0, 1.08, -.268);
+      box(g, .38, .014, .13, 0, .767, .05, C.light, .004);
+      box(g, .3, .03, .38, .55, .78, -.05, C.mid, .008);
+      G.trayPos = new T.Vector3(-8.0 + .55, .8, 1.6 - .05);
+      chair(g, 0, .75, Math.PI);
+      anchors.SEAT_You = { x: -8.0, z: 2.35, yaw: Math.PI, sit: true };
+      anchors.STAND_Report = { x: -6.75, z: 2.45, yaw: -Math.PI / 2, sit: false };
+      hitBox(g, hits, 'You', 0, .35, 2.0, 2.0);
+      box(root, .36, 1.9, 1.7, -10.82, .95, 2.2, C.white, .02);
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 5; i++) box(root, .26, .32, .07, -10.75, .45 + r * .55, 1.55 + i * .3, mat(TEAM[(i + r) % 7].hue), .01);
+    }
+    // meeting room
+    {
+      box(root, 5.6, 2.6, .03, -8.2, 1.3, -2.2, C.glass, 0);
+      box(root, .03, 2.6, 4.5, -5.4, 1.3, -5.75, C.glass, 0);
+      for (const [x, z] of [[-5.4, -2.2], [-5.4, -3.5], [-11.0, -2.2], [-5.4, -8.0]]) box(root, .07, 2.62, .07, x, 1.31, z, C.white, .01);
+      const edge = new T.LineBasicMaterial({ color: 0x2f5bff, transparent: true, opacity: .55 });
+      const seg = [[-11.0, 2.6, -2.2, -5.4, 2.6, -2.2], [-11.0, .02, -2.2, -5.4, .02, -2.2], [-5.4, 2.6, -3.5, -5.4, 2.6, -8.0], [-5.4, .02, -3.5, -5.4, .02, -8.0]].flatMap(([a, b, c, d, e, f]) => [new T.Vector3(a, b, c), new T.Vector3(d, e, f)]);
+      root.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(seg), edge));
+      box(root, 3.2, .06, 1.5, -8.0, .74, -5.0, C.white, .03);
+      for (const x of [-9.1, -6.9]) { cyl(root, .07, .07, .7, x, .36, -5.0, C.light, 12); cyl(root, .3, .3, .03, x, .015, -5.0, C.light, 20); }
+      for (const x of [-9.241, -8.416, -7.59, -6.765]) { chair(root, x, -6.225, 0); chair(root, x, -3.775, Math.PI); }
+      chair(root, -6.009, -5.0, -Math.PI / 2, C.chairDark, true);
+      anchors.MEET_Daniel = { x: -6.009, z: -5.0, yaw: -Math.PI / 2, sit: true };
+      const M = { Mia: [-6.765, -6.225, 0], Leo: [-7.59, -6.225, 0], Olivia: [-8.416, -6.225, 0], Peter: [-6.765, -3.775, Math.PI], Lucas: [-7.59, -3.775, Math.PI], Ava: [-8.416, -3.775, Math.PI] };
+      for (const [id, [x, z, yaw]] of Object.entries(M)) anchors['MEET_' + id] = { x, z, yaw, sit: true };
+      box(root, .06, 1.34, 2.34, -10.97, 1.55, -5.1, C.dark, .015);
+      const tv = ctex(1024, 576, (g, w, hh, text) => {
+        g.fillStyle = '#0f1a33'; g.fillRect(0, 0, w, hh);
+        g.fillStyle = '#7f9cff'; g.font = `600 40px ${FONT}`; g.fillText(text ? 'Họp khởi động' : 'DMC Export Sales', 64, 120);
+        g.fillStyle = '#ffffff'; g.font = `700 64px ${FONT}`; wrapText(g, text || 'Phòng họp', 64, 230, w - 128, 82, 3);
+      });
+      const scr = new T.Mesh(new T.PlaneGeometry(2.2, 1.24), new T.MeshBasicMaterial({ map: tv.tex, toneMapped: false }));
+      scr.rotation.y = Math.PI / 2; scr.position.set(-10.935, 1.55, -5.1); scr.userData.keep = true; root.add(scr);
+      G.tvTex = tv;
+      plant(root, -10.5, -7.5, 1, 0, rnd);
+    }
+    // live boards on the back wall
+    {
+      ['Việc đã giao', 'Đang xử lý', 'Chờ duyệt', 'Đã duyệt'].forEach((label, i) => {
+        const x = -1.6 + i * 1.6;
+        box(root, 1.46, .92, .04, x, 1.75, -7.98, C.dark, .012);
+        const b = ctex(512, 320, (g, w, hh, val, sub) => {
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, hh);
+          g.fillStyle = i === 2 ? '#f2a600' : i === 3 ? '#0aac23' : '#2f5bff'; g.beginPath(); g.arc(46, 62, 11, 0, Math.PI * 2); g.fill();
+          g.fillStyle = '#4b566d'; g.font = `600 34px ${FONT}`; g.fillText(label, 70, 74);
+          g.fillStyle = '#121826'; g.font = `700 128px ${FONT}`; g.fillText(String(val == null ? 0 : val), 36, 222);
+          g.fillStyle = '#6b7488'; g.font = `500 30px ${FONT}`; g.fillText(sub || '', 40, 282);
+        });
+        const p = new T.Mesh(new T.PlaneGeometry(1.4, .86), new T.MeshBasicMaterial({ map: b.tex, toneMapped: false }));
+        p.position.set(x, 1.75, -7.955); p.userData.keep = true; root.add(p); boards.push(b);
+      });
+      const sign = ctex(1024, 256, g => { g.fillStyle = '#2f5bff'; g.font = `700 120px ${FONT}`; g.fillText('DMC', 20, 140); g.fillStyle = '#4b566d'; g.font = `600 46px ${FONT}`; g.fillText('Export Sales Office', 330, 128); });
+      const sp = new T.Mesh(new T.PlaneGeometry(3.2, .8), new T.MeshBasicMaterial({ map: sign.tex, transparent: true, toneMapped: false }));
+      sp.position.set(-3.65, 2.05, -7.985); sp.userData.keep = true; root.add(sp);
+      G.signTex = sign;
+    }
+    // lounge and pantry
+    box(root, .9, .42, 2.4, -10.3, .21, 6.2, C.sofa, .09); box(root, .22, .55, 2.4, -10.7, .6, 6.2, C.sofa, .08);
+    for (const z of [4.95, 7.45]) box(root, .9, .55, .2, -10.3, .3, z, C.sofa, .07);
+    box(root, .8, .05, 1.2, -9.05, .4, 6.2, C.white, .02); cyl(root, .05, .05, .38, -9.05, .19, 6.2, C.mid, 10);
+    box(root, .6, .9, 2.6, 10.7, .45, 6.5, C.white, .03); box(root, .3, .4, .3, 10.75, 1.1, 5.6, C.dark, .03); box(root, .7, 1.9, .7, 10.65, .95, 4.75, C.light, .03);
+    cyl(root, .4, .4, .04, 8.6, .74, 6.5, C.white, 24); cyl(root, .05, .05, .72, 8.6, .37, 6.5, C.mid, 10);
+    for (const [x, z] of [[-4.95, -7.55], [7.3, -7.55], [10.75, -7.55], [10.75, 3.3], [-4.9, 3.2], [6.6, 7.6]]) plant(root, x, z, 1, 0, rnd);
+    pois.push({ key: 'coffee', x: 9.9, z: 5.9, yaw: Math.PI / 2 }, { key: 'coffee', x: 9.9, z: 7.0, yaw: Math.PI / 2 }, { key: 'lounge', x: -8.7, z: 5.5, yaw: -Math.PI / 2 },
+      { key: 'board', x: 0.0, z: -6.9, yaw: Math.PI }, { key: 'board', x: 1.6, z: -6.9, yaw: Math.PI }, { key: 'table', x: 8.0, z: 6.0, yaw: Math.PI / 2 });
+    mergeStatic(root);
+    return { root, anchors, pois, zones, screens, hits, boards, name: 'Văn phòng mặc định', custom: false };
+  }
+  function mergeStatic(root) {
+    root.updateMatrixWorld(true);
+    const buckets = new Map(), drop = [];
+    root.traverse(o => {
+      if (!o.isMesh || o.userData.keep || !o.material || Array.isArray(o.material)) return;
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+      if (!g.attributes.uv) g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      if (!g.attributes.normal) g.computeVertexNormals();
+      g.applyMatrix4(o.matrixWorld);
+      let b = buckets.get(o.material); if (!b) buckets.set(o.material, b = []);
+      b.push(g); drop.push(o);
+    });
+    for (const o of drop) { o.parent.remove(o); o.geometry.dispose(); }
+    for (const [m, gs] of buckets) {
+      const merged = T.BufferGeometryUtils.mergeGeometries(gs, false); gs.forEach(g => g.dispose());
+      if (!merged) continue;
+      const mesh = new T.Mesh(merged, m); mesh.castShadow = !m.transparent; mesh.receiveShadow = true; root.add(mesh);
+    }
+  }
+  function disposeTree(root) {
+    root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      for (const m of ms) { if (shared.has(m)) continue; for (const k in m) { const v = m[k]; if (v && v.isTexture) v.dispose(); } m.dispose(); }
+    });
+  }
+  function boundsOf(root) {
+    const box3 = new T.Box3(), tmp = new T.Box3();
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      if (!o.isMesh || o.userData.noNav || !o.geometry || !o.geometry.attributes.position) return;
+      for (let p = o; p; p = p.parent) if (p.visible === false) return;
+      if (o.isInstancedMesh || o.isSkinnedMesh) { o.computeBoundingBox(); tmp.copy(o.boundingBox); }
+      else { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); tmp.copy(o.geometry.boundingBox); }
+      tmp.applyMatrix4(o.matrixWorld); box3.union(tmp);
+    });
+    return box3;
+  }
+
+  /* ---------- a walking grid, built from whatever model is loaded ---------- */
+  function buildNav(root, bounds, floorY) {
+    let cell = .2;
+    const x0 = bounds.min.x, z0 = bounds.min.z, W = bounds.max.x - x0, D = bounds.max.z - z0;
+    if ((W / cell) * (D / cell) > 400000) cell = Math.sqrt(W * D / 400000);
+    const nx = Math.max(2, Math.ceil(W / cell)), nz = Math.max(2, Math.ceil(D / cell));
+    const raw = new Uint8Array(nx * nz), y0 = floorY + .18, y1 = floorY + 1.6;
+    const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+    const mark = (x, z) => { const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell); if (i >= 0 && j >= 0 && i < nx && j < nz) raw[j * nx + i] = 1; };
+    const tri = () => {
+      if (Math.max(a.y, b.y, c.y) < y0 || Math.min(a.y, b.y, c.y) > y1) return;
+      const L = Math.max(a.distanceTo(b), a.distanceTo(c), b.distanceTo(c)), n = Math.min(400, Math.max(1, Math.ceil(L / (cell * .45))));
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+        const u = i / n, v = j / n, y = a.y + (b.y - a.y) * u + (c.y - a.y) * v;
+        if (y >= y0 && y <= y1) mark(a.x + (b.x - a.x) * u + (c.x - a.x) * v, a.z + (b.z - a.z) * u + (c.z - a.z) * v);
+      }
+    };
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      if (!o.isMesh || o.userData.noNav || !o.geometry || !o.geometry.attributes.position) return;
+      for (let p = o; p; p = p.parent) if (p.visible === false) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      if (ms.every(m => m && m.transparent && m.opacity < .05)) return;
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, cnt = idx ? idx.count : pos.count;
+      const mats = o.isInstancedMesh ? Array.from({ length: o.count }, (_, k) => { const mm = new T.Matrix4(); o.getMatrixAt(k, mm); return mm.premultiply(o.matrixWorld); }) : [o.matrixWorld];
+      for (const mw of mats) for (let t = 0; t + 2 < cnt; t += 3) {
+        a.fromBufferAttribute(pos, idx ? idx.getX(t) : t).applyMatrix4(mw);
+        b.fromBufferAttribute(pos, idx ? idx.getX(t + 1) : t + 1).applyMatrix4(mw);
+        c.fromBufferAttribute(pos, idx ? idx.getX(t + 2) : t + 2).applyMatrix4(mw);
+        tri();
+      }
+    });
+    const grid = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      if (i < 2 || j < 2 || i >= nx - 2 || j >= nz - 2) { grid[j * nx + i] = 1; continue; }
+      if (!raw[j * nx + i]) continue;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) grid[(j + dj) * nx + (i + di)] = 1;
+    }
+    const free = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && !grid[j * nx + i];
+    const cellOf = p => [clamp(Math.floor((p.x - x0) / cell), 0, nx - 1), clamp(Math.floor((p.z - z0) / cell), 0, nz - 1)];
+    const centre = (i, j) => ({ x: x0 + (i + .5) * cell, z: z0 + (j + .5) * cell });
+    function nearestFree(i, j) {
+      if (free(i, j)) return [i, j];
+      for (let r = 1; r < 24; r++) {
+        let best = null, bd = 1e9;
+        for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+          if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !free(i + di, j + dj)) continue;
+          const d = di * di + dj * dj; if (d < bd) { bd = d; best = [i + di, j + dj]; }
+        }
+        if (best) return best;
+      }
+      return null;
+    }
+    function astar(s, g, diag) {
+      const N = nx * nz, gs = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N);
+      const heap = [], push = (k, f) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+      const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+      const hgt = (i, j) => { const dx = Math.abs(i - g[0]), dz = Math.abs(j - g[1]); return diag ? Math.max(dx, dz) + .414 * Math.min(dx, dz) : dx + dz; };
+      const sk = s[1] * nx + s[0], gk = g[1] * nx + g[0];
+      gs[sk] = 0; push(sk, hgt(s[0], s[1]));
+      const dirs = diag ? [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]] : [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1]];
+      let n = 0;
+      while (heap.length && n++ < N) {
+        const [, k] = pop(); if (shut[k]) continue; shut[k] = 1;
+        if (k === gk) break;
+        const i = k % nx, j = (k / nx) | 0;
+        for (const [di, dj, w] of dirs) {
+          const ii = i + di, jj = j + dj; if (!free(ii, jj)) continue;
+          if (di && dj && (!free(i + di, j) || !free(i, j + dj))) continue;
+          const turn = !diag && from[k] >= 0 && ((from[k] % nx === i) !== (di === 0)) ? .2 : 0;
+          const kk = jj * nx + ii, ng = gs[k] + w + turn;
+          if (ng < gs[kk]) { gs[kk] = ng; from[kk] = k; push(kk, ng + hgt(ii, jj)); }
+        }
+      }
+      if (from[gk] < 0 && gk !== sk) return null;
+      const out = []; for (let k = gk; k >= 0; k = from[k]) { out.push([k % nx, (k / nx) | 0]); if (k === sk) break; }
+      return out.reverse();
+    }
+    function los(p, q) {
+      const d = Math.hypot(q.x - p.x, q.z - p.z), n = Math.ceil(d / (cell * .35));
+      for (let k = 1; k < n; k++) { const t = k / n, [i, j] = cellOf({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }); if (!free(i, j)) return false; }
+      return true;
+    }
+    function path(fromP, toP, ortho) {
+      const sc = nearestFree(...cellOf(fromP)), gc = nearestFree(...cellOf(toP));
+      if (!sc || !gc) return [fromP, toP];
+      const cells = astar(sc, gc, !ortho);
+      if (!cells) return [fromP, toP];
+      let pts = cells.map(([i, j]) => centre(i, j));
+      if (ortho) {
+        const out = [pts[0]];
+        for (let k = 1; k < pts.length - 1; k++) { const a1 = pts[k - 1], b1 = pts[k], c1 = pts[k + 1]; if (Math.abs((b1.x - a1.x) * (c1.z - b1.z) - (b1.z - a1.z) * (c1.x - b1.x)) > 1e-6) out.push(b1); }
+        out.push(pts[pts.length - 1]); pts = out;
+      } else if (pts.length > 2) {
+        const out = [pts[0]]; let i = 0;
+        while (i < pts.length - 1) { let j = pts.length - 1; while (j > i + 1 && !los(pts[i], pts[j])) j--; out.push(pts[j]); i = j; }
+        pts = out;
+      }
+      return [fromP, ...pts, toP];
+    }
+    return { path, free, cellOf, nearestFree, centre };
+  }
+
+  /* ---------- people ---------- */
+  const CG = {
+    thigh: new T.CapsuleGeometry(.075, .2, 4, 10).translate(0, -.16, 0), shin: new T.CapsuleGeometry(.068, .2, 4, 10).translate(0, -.15, 0),
+    shoe: new T.BoxGeometry(.13, .07, .22).translate(0, -.32, .035), torso: new T.CapsuleGeometry(.175, .24, 6, 14),
+    arm: new T.CapsuleGeometry(.058, .26, 4, 10).translate(0, -.19, 0), hand: new T.SphereGeometry(.058, 12, 8).translate(0, -.39, 0),
+    head: new T.SphereGeometry(.185, 24, 18), hair: new T.SphereGeometry(.197, 24, 14, 0, Math.PI * 2, 0, Math.PI * .56),
+    bun: new T.CapsuleGeometry(.12, .13, 4, 10), eye: new T.SphereGeometry(.024, 8, 6), tie: new T.BoxGeometry(.06, .22, .02),
+    hit: new T.CylinderGeometry(.42, .42, 1.8, 10).translate(0, .9, 0), ring: new T.RingGeometry(.46, .56, 48).rotateX(-Math.PI / 2),
+    sheet: new T.BoxGeometry(.21, .006, .29), packet: new T.BoxGeometry(.24, .05, .3),
+  };
+  const chars = {}, pins = [];
+  const SKIN = mat(0xf0cfb5, { roughness: .7 }), PANTS = mat(0x2b3245, { roughness: .8 }), SHOE = mat(0x1b2130, { roughness: .6 }), EYE = mat(0x1b2130, { roughness: .3 });
+  const SIT_Y = -.17;
+  function makeChar(t, k) {
+    const root = new T.Group(), proc = new T.Group(), body = new T.Group();
+    root.add(proc); proc.add(body); people.add(root);
+    const shirt = mat(t.hue, { roughness: .78 }), hairM = mat(t.hair, { roughness: .85 });
+    const part = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
+    const hips = new T.Group(); hips.position.y = .68; body.add(hips);
+    const legM = t.id === 'Daniel' ? shirt : PANTS;
+    const legs = [-1, 1].map(sx => {
+      const thigh = new T.Group(); thigh.position.set(sx * .088, 0, 0); hips.add(thigh); part(CG.thigh, legM, thigh);
+      const knee = new T.Group(); knee.position.y = -.32; thigh.add(knee); part(CG.shin, legM, knee); part(CG.shoe, SHOE, knee);
+      return { thigh, knee };
+    });
+    const torso = part(CG.torso, shirt, hips, 0, .27, 0);
+    if (t.id === 'Daniel') part(CG.tie, mat(0x2f5bff), torso, 0, .1, .172);
+    const arms = [-1, 1].map(sx => { const sh = new T.Group(); sh.position.set(sx * .228, .47, 0); hips.add(sh); part(CG.arm, shirt, sh); part(CG.hand, SKIN, sh); return { sh }; });
+    const head = new T.Group(); head.position.y = .76; hips.add(head);
+    part(CG.head, SKIN, head); const hr = part(CG.hair, hairM, head, 0, .018, -.014); hr.rotation.x = -.18;
+    if (t.long) { const bun = part(CG.bun, hairM, head, 0, -.1, -.11); bun.rotation.x = .25; }
+    for (const sx of [-1, 1]) part(CG.eye, EYE, head, sx * .066, .02, .168);
+    const hit = new T.Mesh(CG.hit, C.hit); hit.userData = { agent: t.id }; root.add(hit);
+    const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, seed: k * 1.7,
+      w: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 }, tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
+      yaw: 0, tyaw: 0, path: null, pi: 0, speed: 2, onArrive: null, dest: null, spot: 'desk', phase: 0, cheerUntil: 0, talkUntil: 0, mode: 'rest', modeUntil: 0, look: 0, lookT: 0, st: 'idle', mixer: null, actions: null, current: null, model: null };
+    const bub = h('div', { class: 'bub' }), s = h('span', { class: 's' });
+    const tag = h('button', { class: 'tag', type: 'button', tabindex: '-1', onclick: () => api.onPick && api.onPick(t.id) }, h('i', { class: 'dot' }), h('b', { class: 'nm', text: t.id === 'You' ? 'Bạn' : t.id }), h('b', { class: 'ab', text: t.id === 'You' ? 'Bạn' : t.ab }), s);
+    const quest = h('div', { class: 'quest', text: '!', hidden: true });
+    const el = h('div', { class: 'pin agent', 'data-st': 'idle', style: `--c:${t.hue}` }, h('div', { class: 'in' }, quest, bub, tag));
+    pinsEl.append(el);
+    c.pin = { el, bub, s, quest, z0: 500, x: 0, y: 0, depth: 0, timer: 0, pos: out => out.set(c.root.position.x, c.root.position.y + 1.84 + c.body.position.y, c.root.position.z) };
+    pins.push(c.pin);
+    chars[t.id] = c;
+    return c;
+  }
+  [...TEAM, YOU].forEach((t, k) => makeChar(t, k));
+  const ring = new T.Mesh(CG.ring, new T.MeshBasicMaterial({ color: 0x2f5bff, transparent: true, opacity: .95, depthWrite: false }));
+  const hoverRing = new T.Mesh(CG.ring, new T.MeshBasicMaterial({ color: 0x2f5bff, transparent: true, opacity: .4, depthWrite: false }));
+  ring.visible = hoverRing.visible = false; ring.renderOrder = hoverRing.renderOrder = 3; fxg.add(ring, hoverRing);
+  let selId = null, hoverId = null;
+
+  const angLerp = (a, b, t) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * t; };
+  const DESK_MODES = { work: [['type', 58], ['read', 22], ['glance', 10], ['sip', 10]], idle: [['rest', 50], ['read', 20], ['glance', 18], ['sip', 12]] };
+  function pickMode(c, now) {
+    const table = working(c.st) ? DESK_MODES.work : DESK_MODES.idle;
+    let r = Math.random() * 100; for (const [m, w] of table) { r -= w; if (r <= 0) { c.mode = m; break; } }
+    c.modeUntil = now + 1400 + Math.random() * 6000; c.look = c.mode === 'glance' ? (Math.random() < .5 ? -1 : 1) * (.4 + Math.random() * .4) : 0;
+  }
+  function animateChar(c, dt, now) {
+    const t = now / 1000;
+    let moving = false;
+    if (c.path) {
+      if (c.w.sit > .25) c.tw.sit = 0;
+      else {
+        const p = c.path[c.pi], dx = p.x - c.root.position.x, dz = p.z - c.root.position.z, dist = Math.hypot(dx, dz), step = c.speed * dt;
+        if (dist <= step) { c.root.position.x = p.x; c.root.position.z = p.z; if (++c.pi >= c.path.length) arrive(c); else moving = true; }
+        else { c.root.position.x += dx / dist * step; c.root.position.z += dz / dist * step; c.tyaw = Math.atan2(dx, dz); moving = true; }
+      }
+    }
+    const atDesk = c.spot === 'desk' && !c.path && c.w.sit > .5;
+    if (atDesk && now > c.modeUntil) pickMode(c, now);
+    c.tw.walk = moving ? 1 : 0;
+    c.tw.type = atDesk && working(c.st) && c.mode === 'type' ? 1 : 0;
+    c.tw.read = atDesk && c.mode === 'read' ? 1 : 0;
+    c.tw.sip = atDesk && c.mode === 'sip' ? 1 : 0;
+    c.tw.talk = now < c.talkUntil ? 1 : 0;
+    c.tw.cheer = now < c.cheerUntil ? 1 : 0;
+    c.tw.down = c.st === 'error' ? 1 : 0;
+    c.tw.wave = c.st === 'deliver' && !c.path ? 1 : 0;
+    const k = 1 - Math.exp(-dt * 8);
+    let settling = false;
+    for (const key in c.w) { const d = c.tw[key] - c.w[key]; if (Math.abs(d) > .004) settling = true; c.w[key] += d * k; }
+    c.yaw = angLerp(c.yaw, c.tyaw, 1 - Math.exp(-dt * 10)); c.root.rotation.y = c.yaw;
+    if (Math.abs(angLerp(c.yaw, c.tyaw, 1) - c.yaw) > .01) settling = true;
+    if (c.mixer) { glbPose(c, dt); return true; }
+    c.phase += dt * (moving ? c.speed * 4.6 : 0);
+    const s = Math.sin(c.phase), walk = c.w.walk, sit = c.w.sit, typ = c.w.type * sit, talk = c.w.talk, cheer = c.w.cheer, wave = c.w.wave;
+    for (let i = 0; i < 2; i++) {
+      const sg = i ? -1 : 1, L = c.legs[i], Ar = c.arms[i];
+      L.thigh.rotation.x = lerp(-sg * s * .6 * walk, -1.52, sit);
+      L.knee.rotation.x = lerp(Math.max(0, sg * s) * .75 * walk, 1.52, sit);
+      let ax = sg * s * .5 * walk;
+      ax = lerp(ax, -.32, sit * (1 - c.w.type));
+      ax = lerp(ax, -1.08 + Math.sin(t * 19 + i * 2.1) * .07, typ);
+      ax = lerp(ax, -.75, c.w.read * sit * .6);
+      if (i === 1) { ax = lerp(ax, -2.15, c.w.sip); ax = lerp(ax, -.6 - Math.abs(Math.sin(t * 3.2)) * .4, talk * (1 - typ)); ax = lerp(ax, -2.6 + Math.sin(t * 7) * .25, wave); }
+      ax = lerp(ax, -2.95, cheer);
+      Ar.sh.rotation.x = ax; Ar.sh.rotation.z = -sg * (.07 + .14 * cheer) + (i === 1 ? .35 * wave : 0);
+    }
+    c.body.position.y = lerp(Math.abs(Math.sin(c.phase)) * .045 * walk, SIT_Y, sit) + Math.sin(t * 1.7 + c.seed) * .006 + Math.max(0, Math.sin(t * 10)) * .07 * cheer * (1 - sit);
+    c.torso.rotation.x = .06 * walk + .1 * c.w.read * sit;
+    c.head.rotation.x = Math.sin(t * 8.5) * .06 * talk + .22 * c.w.read + .4 * c.w.down;
+    c.lookT = lerp(c.lookT, atDesk ? c.look : 0, 1 - Math.exp(-dt * 3));
+    c.head.rotation.y = c.lookT + (1 - walk) * (1 - typ) * Math.sin(t * .37 + c.seed) * .12;
+    return moving || settling;
+  }
+  function arrive(c) {
+    const done = c.onArrive, d = c.dest; c.path = null; c.onArrive = null;
+    if (d) { c.root.position.x = d.x; c.root.position.z = d.z; if (d.yaw != null) c.tyaw = d.yaw; c.tw.sit = d.sit ? 1 : 0; c.spot = d.spot || 'free'; }
+    if (done) done(true);
+  }
+  function goTo(id, dest) {
+    const c = chars[id]; if (!c) return Promise.resolve(false);
+    if (c.onArrive) { const prev = c.onArrive; c.onArrive = null; prev(false); }
+    c.dest = dest; c.spot = 'moving';
+    const from = { x: c.root.position.x, z: c.root.position.z };
+    if (REDUCE || !G.office || Math.hypot(dest.x - from.x, dest.z - from.z) < .05) { c.path = null; arrive(c); c.w.sit = c.tw.sit; return Promise.resolve(true); }
+    c.path = (G.nav ? G.nav.path(from, dest, false) : [from, dest]).slice(1); c.pi = 0;
+    let L = 0; c.path.forEach((p, i) => { const q = i ? c.path[i - 1] : from; L += Math.hypot(p.x - q.x, p.z - q.z); });
+    c.speed = L > 9 ? 2.6 : 2.0;
+    wake();
+    return new Promise(res => { c.onArrive = res; });
+  }
+  const seatOf = id => G.anchors['SEAT_' + id] || G.anchors['STAND_' + id] || G.fallback[id] || { x: G.center.x, z: G.center.z, yaw: 0, sit: false };
+  const goHome = id => { const a = seatOf(id); return goTo(id, { x: a.x, z: a.z, yaw: a.yaw, sit: a.sit !== false, spot: 'desk' }); };
+  function placeHome(id) {
+    const c = chars[id], a = seatOf(id), prev = c.onArrive;
+    c.path = null; c.onArrive = null; c.dest = null;
+    c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = a.sit !== false ? 1 : 0; c.spot = 'desk';
+    if (prev) prev(false);
+  }
+  function meetSpot(id) {
+    const a = G.anchors['MEET_' + id]; if (a) return a;
+    const m = G.anchors.MEET_Daniel || G.zoneCenter.meet || { x: G.center.x, z: G.center.z };
+    const ids = ['Daniel', ...STAFF], k = ids.indexOf(id), ang = k / ids.length * Math.PI * 2, r = 1.5;
+    let x = m.x + Math.cos(ang) * r, z = m.z + Math.sin(ang) * r;
+    const cell = G.nav && G.nav.nearestFree(...G.nav.cellOf({ x, z })); if (cell) ({ x, z } = G.nav.centre(...cell));
+    return { x, z, yaw: Math.atan2(m.x - x, m.z - z), sit: false };
+  }
+
+  /* ---------- glTF characters (optional): clips named Idle, Walk, Sit, Typing, Talk, Wave ---------- */
+  const CLIPS = [['idle', /idle|stand|breath/i], ['walk', /walk|run|jog/i], ['sit', /sit/i], ['type', /typ|work|desk|keyboard/i], ['talk', /talk|speak|conversation/i], ['wave', /wave|greet|cheer|happy|celebr/i]];
+  function glbPose(c, dt) {
+    const w = c.w, want = w.walk > .5 ? 'walk' : w.wave > .5 || w.cheer > .5 ? 'wave' : c.tw.sit > .5 ? (w.type > .5 ? 'type' : 'sit') : w.talk > .5 ? 'talk' : 'idle';
+    const act = c.actions[want] || (want === 'type' ? c.actions.sit : null) || c.actions.idle || Object.values(c.actions)[0];
+    if (act && act !== c.current) { act.reset().fadeIn(.25).play(); if (c.current) c.current.fadeOut(.25); c.current = act; }
+    c.mixer.update(dt);
+  }
+  function useCharacterModel(id, gltf) {
+    const c = chars[id];
+    const model = T.SkeletonUtils.clone(gltf.scene);
+    const bb = new T.Box3().setFromObject(model), hgt = Math.max(.01, bb.max.y - bb.min.y), s = 1.62 / hgt;
+    model.scale.setScalar(s); model.position.y = -bb.min.y * s;
+    model.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      if (Array.isArray(o.material)) return;
+      if (o.material && /shirt|top|body.?col|cloth|uniform/i.test(o.material.name || '')) { const mm = o.material.clone(); mm.color = new T.Color(WHO[id].hue); o.material = mm; }
+    });
+    if (c.model) { c.root.remove(c.model); disposeTree(c.model); }
+    c.model = model; c.root.add(model); c.proc.visible = false;
+    c.mixer = new T.AnimationMixer(model); c.actions = {}; c.current = null;
+    for (const clip of gltf.animations || []) for (const [key, re] of CLIPS) if (re.test(clip.name) && !c.actions[key]) c.actions[key] = c.mixer.clipAction(clip);
+    if (!Object.keys(c.actions).length && gltf.animations && gltf.animations[0]) c.actions.idle = c.mixer.clipAction(gltf.animations[0]);
+    if (!Object.keys(c.actions).length) { c.mixer = null; c.actions = null; }
+  }
+
+  /* ---------- effects: load columns, screens, hand-off routes, flying documents ---------- */
+  const fx = [], tweens = [];
+  const VERT = 'varying vec2 vUv;\nvoid main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+  const colGeo = new T.CylinderGeometry(.2, .2, 1, 32, 1, true).translate(0, .5, 0);
+  const capGeo = new T.RingGeometry(.17, .23, 32).rotateX(-Math.PI / 2);
+  const cols = {};
+  function column(id) {
+    if (cols[id]) return cols[id];
+    const m = new T.ShaderMaterial({ uniforms: { color: { value: new T.Color(WHO[id].hue) }, opacity: { value: 0 } }, vertexShader: VERT,
+      fragmentShader: 'uniform vec3 color; uniform float opacity; varying vec2 vUv;\nvoid main(){ float a = (0.18 + 0.62 * pow(1.0 - vUv.y, 1.4)) * opacity; gl_FragColor = vec4(color, a);\n#include <colorspace_fragment>\n}', transparent: true, depthWrite: false, side: T.DoubleSide });
+    const mesh = new T.Mesh(colGeo, m), capM = new T.MeshBasicMaterial({ color: WHO[id].hue, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide });
+    const cap = new T.Mesh(capGeo, capM), base = new T.Mesh(capGeo, capM);
+    mesh.renderOrder = cap.renderOrder = base.renderOrder = 4; fxg.add(mesh, cap, base);
+    mesh.visible = cap.visible = base.visible = false;
+    return (cols[id] = { mesh, cap, base, h: .05, th: .05, op: 0, top: 0 });
+  }
+  function columnSpot(id) {
+    const a = seatOf(id), fx0 = Math.sin(a.yaw || 0), fz0 = Math.cos(a.yaw || 0);
+    return { x: a.x + fx0 * .45 + fz0 * .98, z: a.z + fz0 * .45 - fx0 * .98 };
+  }
+  function setColumn(id, frac, st) {
+    if (!G.office) return;
+    const c = column(id), p = columnSpot(id);
+    c.mesh.position.set(p.x, G.floorY, p.z); c.cap.position.set(p.x, G.floorY + c.h, p.z); c.base.position.set(p.x, G.floorY + .02, p.z);
+    if (frac == null) c.top = 0; else { c.top = .85; c.th = .25 + 2.1 * clamp(frac, 0, 1); }
+    const hex = st === 'done' ? '#0aac23' : st === 'error' ? '#dc3c3d' : WHO[id].hue;
+    c.mesh.material.uniforms.color.value.set(hex); c.cap.material.color.set(hex);
+    wake();
+  }
+  function animateColumns(dt) {
+    let busy = false;
+    for (const id in cols) {
+      const c = cols[id], k = 1 - Math.exp(-dt * 4);
+      const nh = c.h + (c.th - c.h) * k, no = c.op + (c.top - c.op) * k;
+      if (Math.abs(nh - c.h) > .002 || Math.abs(no - c.op) > .004) busy = true;
+      c.h = nh; c.op = no;
+      c.mesh.scale.y = Math.max(.01, c.h); c.mesh.material.uniforms.opacity.value = c.op; c.cap.material.opacity = c.op;
+      c.cap.position.y = G.floorY + c.h; c.mesh.visible = c.cap.visible = c.base.visible = c.op > .01;
+    }
+    return busy;
+  }
+  const SCREEN_IDLE = { idle: '#2a3a5c', meet: '#2a3a5c', walk: '#2a3a5c', deliver: '#2a3a5c', done: '#0aac23', error: '#dc3c3d', wait: '#f2a600' };
+  function resetScreen(id) { const m = G.screens[id]; if (m && m.material.map) { m.material.map = null; m.material.emissiveMap = null; m.material.color.set(0x0b1220); m.material.needsUpdate = true; } }
+  function screenMode(id, st) {
+    const m = G.screens[id]; if (!m || !m.material.emissive) return;
+    if (!working(st)) resetScreen(id);
+    if (m.material.map) return;
+    m.material.emissive.set(SCREEN_IDLE[st] || WHO[id].hue);
+    m.material.emissiveIntensity = st === 'done' || st === 'error' || st === 'wait' || working(st) ? 1.1 : .6;
+  }
+  function screenText(id, text) {
+    const m = G.screens[id]; if (!m || G.custom || !m.material.emissive) return;
+    let st = G.screenTex[id];
+    if (!st) st = G.screenTex[id] = ctex(320, 180, (g, w, hh, lines, hue) => {
+      g.fillStyle = '#0b1220'; g.fillRect(0, 0, w, hh); g.fillStyle = hue || '#2f5bff'; g.fillRect(0, 0, w, 6);
+      g.font = `500 15px ${FONT}`; g.fillStyle = '#d8e2ff';
+      (lines || []).forEach((l, i) => g.fillText(l, 12, 30 + i * 22));
+    });
+    const lines = String(text || '').replace(/[#*`>|_]+/g, ' ').split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-7).map(l => l.length > 40 ? l.slice(0, 39) + '…' : l);
+    st.paint(lines, WHO[id].hue);
+    if (m.material.map !== st.tex) { m.material.map = st.tex; m.material.emissiveMap = st.tex; m.material.color.set(0xffffff); m.material.needsUpdate = true; }
+    m.material.emissive.set(0xffffff); m.material.emissiveIntensity = .9;
+    wake();
+  }
+  function ribbon(pts, hex) {
+    const pos = [], uv = [], idx = []; let acc = 0; const w = .13;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)];
+      let dx = q.x - o.x, dz = q.z - o.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+      if (i) acc += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
+      pos.push(p.x - dz * w / 2, G.floorY + .03, p.z + dx * w / 2, p.x + dz * w / 2, G.floorY + .03, p.z - dx * w / 2); uv.push(acc, 0, acc, 1);
+      if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const m = new T.ShaderMaterial({ uniforms: { color: { value: new T.Color(hex) }, time: { value: 0 }, opacity: { value: 0 } }, vertexShader: VERT,
+      fragmentShader: 'uniform vec3 color; uniform float time; uniform float opacity; varying vec2 vUv;\nvoid main(){ float dash = step(0.45, fract((vUv.x - time * 1.8) / 0.6)); float edge = smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.8, vUv.y); gl_FragColor = vec4(color, mix(0.35, 1.0, dash) * edge * opacity);\n#include <colorspace_fragment>\n}',
+      transparent: true, depthWrite: false, side: T.DoubleSide });
+    const mesh = new T.Mesh(g, m); mesh.renderOrder = 2; fxg.add(mesh);
+    const dotGeo = new T.CircleGeometry(.16, 24).rotateX(-Math.PI / 2), dotM = new T.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0, depthWrite: false });
+    const dots = [pts[0], pts[pts.length - 1]].map(p => { const d = new T.Mesh(dotGeo, dotM); d.position.set(p.x, G.floorY + .035, p.z); d.renderOrder = 2; fxg.add(d); return d; });
+    return { mesh, dots, dotM, len: acc, dispose() { fxg.remove(mesh, ...dots); g.dispose(); m.dispose(); dotGeo.dispose(); dotM.dispose(); } };
+  }
+  function along(pts, d) {
+    for (let i = 1; i < pts.length; i++) { const L = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); if (d <= L || i === pts.length - 1) { const t = L ? clamp(d / L, 0, 1) : 1; return { x: lerp(pts[i - 1].x, pts[i].x, t), z: lerp(pts[i - 1].z, pts[i].z, t) }; } d -= L; }
+    return pts[pts.length - 1];
+  }
+  function handoff(from, to, hex) {
+    if (!G.office || REDUCE || from === to) return Promise.resolve();
+    const a = seatOf(from), b = seatOf(to);
+    const pts = G.nav ? G.nav.path({ x: a.x, z: a.z }, { x: b.x, z: b.z }, true) : [a, b];
+    const r = ribbon(pts, hex || WHO[from].hue);
+    const pk = new T.Mesh(CG.packet, new T.MeshStandardMaterial({ color: 0xffffff, emissive: new T.Color(hex || WHO[from].hue), emissiveIntensity: .5, roughness: .5 }));
+    pk.castShadow = true; fxg.add(pk);
+    const t0 = performance.now(), travel = clamp(r.len / 7, 1.2, 2.6) * 1000, hold = 2600;
+    return new Promise(res => {
+      let arrived = false;
+      fx.push(now => {
+        const e = now - t0;
+        r.mesh.material.uniforms.time.value = e / 1000;
+        const op = e < 300 ? e / 300 : e > travel + hold ? Math.max(0, 1 - (e - travel - hold) / 600) : 1;
+        r.mesh.material.uniforms.opacity.value = op * .9; r.dotM.opacity = op;
+        const k = clamp(e / travel, 0, 1), p = along(pts, ease(k) * r.len);
+        pk.position.set(p.x, G.floorY + .32 + Math.sin(k * Math.PI) * .25, p.z); pk.rotation.y = e / 400; pk.visible = k < 1;
+        if (k >= 1 && !arrived) { arrived = true; res(); }
+        if (e > travel + hold + 650) { r.dispose(); fxg.remove(pk); pk.material.dispose(); return false; }
+        return true;
+      });
+      wake();
+    });
+  }
+  function headPos(id, out) { const c = chars[id]; return out.set(c.root.position.x, c.root.position.y + 1.4 + c.body.position.y, c.root.position.z); }
+  function flyDoc(from, to, hex) {
+    if (!G.office || REDUCE) return Promise.resolve();
+    const a = headPos(from, new T.Vector3()), b = headPos(to, new T.Vector3()), arc = 1.3 + a.distanceTo(b) * .07, ms = 1100 + a.distanceTo(b) * 25, t0 = performance.now();
+    const m = new T.Mesh(CG.packet, new T.MeshStandardMaterial({ color: 0xffffff, emissive: new T.Color(hex || '#2f5bff'), emissiveIntensity: .45, roughness: .5 }));
+    m.castShadow = true; fxg.add(m);
+    return new Promise(res => {
+      fx.push(now => {
+        const k = clamp((now - t0) / ms, 0, 1), e = ease(k);
+        m.position.lerpVectors(a, b, e); m.position.y += Math.sin(Math.PI * e) * arc; m.rotation.y = e * 5; m.rotation.z = Math.sin(e * Math.PI) * .4;
+        if (k >= 1) { fxg.remove(m); m.material.dispose(); res(); return false; }
+        return true;
+      });
+      wake();
+    });
+  }
+  const SHEET_M = [mat(0xffffff, { roughness: .9 }), mat(0xeef2ff, { roughness: .9 })];
+  function inbox(n) {
+    api.lastInbox = n;
+    G.sheets.forEach(s => fxg.remove(s)); G.sheets = [];
+    if (G.trayPos) for (let i = 0; i < Math.min(n, 6); i++) { const s = new T.Mesh(CG.sheet, SHEET_M[i % 2]); s.position.set(G.trayPos.x, G.trayPos.y + .012 + i * .008, G.trayPos.z); s.rotation.y = (i % 3 - 1) * .08; s.castShadow = true; fxg.add(s); G.sheets.push(s); }
+    const z = zoneTags.find(p => p.key === 'you'); if (z) { z.live.textContent = n ? `${n} chờ duyệt` : ''; z.live.className = 'live warn'; }
+    wake();
+  }
+
+  /* ---------- camera ---------- */
+  function freeRect() { return api.freeRect ? api.freeRect() : { x: 0, y: 0, w: canvas.clientWidth, h: canvas.clientHeight }; }
+  function measureExtent() {
+    camera.updateMatrixWorld(); const inv = camera.matrixWorldInverse, tg = v3b.copy(controls.target).applyMatrix4(inv);
+    const b = G.bounds; let ex = 1, ey = 1;
+    for (const x of [b.min.x, b.max.x]) for (const y of [G.floorY, Math.min(b.max.y, G.floorY + 3.2)]) for (const z of [b.min.z, b.max.z]) {
+      v3.set(x, y, z).applyMatrix4(inv); ex = Math.max(ex, Math.abs(v3.x - tg.x) * 2); ey = Math.max(ey, Math.abs(v3.y - tg.y) * 2);
+    }
+    G.ext = { x: ex, y: ey };
+  }
+  function layoutCamera() {
+    const W = Math.max(1, canvas.clientWidth), H = Math.max(1, canvas.clientHeight), f = freeRect();
+    if (!G.fc) G.fc = { x: f.x + f.w / 2, y: f.y + f.h / 2, w: f.w, h: f.h };
+    const fx0 = G.fc.x, fy0 = G.fc.y;
+    G.unit = Math.max(G.ext.x / Math.max(160, G.fc.w), G.ext.y / Math.max(140, G.fc.h)) * 1.06;
+    const fullW = 2 * Math.max(fx0, W - fx0), fullH = 2 * Math.max(fy0, H - fy0);
+    camera.left = -fullW / 2 * G.unit; camera.right = fullW / 2 * G.unit; camera.top = fullH / 2 * G.unit; camera.bottom = -fullH / 2 * G.unit;
+    camera.setViewOffset(fullW, fullH, fullW / 2 - fx0, fullH / 2 - fy0, W, H);
+    camera.updateProjectionMatrix();
+    controls.panSpeed = W / fullW;
+  }
+  let fcTarget = null;
+  api.layout = instant => {
+    const f = freeRect(), t = { x: f.x + f.w / 2, y: f.y + f.h / 2, w: f.w, h: f.h };
+    if (!G.fc || instant || REDUCE) { G.fc = t; fcTarget = null; layoutCamera(); wake(); return; }
+    fcTarget = t; wake();
+  };
+  function tween(ms, fn, done, curve) { tweens.push({ t0: performance.now(), ms: REDUCE ? 1 : ms, fn, done, curve: curve || ease }); wake(); }
+  function resetView(animate) {
+    const tgt = G.center.clone(); tgt.y = G.floorY + .5;
+    const off = new T.Vector3().setFromSphericalCoords(60, .99, Math.PI / 4);
+    const apply = () => { controls.target.copy(tgt); camera.position.copy(tgt).add(off); camera.zoom = 1; camera.lookAt(tgt); measureExtent(); layoutCamera(); controls.update(); };
+    G.follow = null;
+    if (!animate) { apply(); wake(); return; }
+    const t0 = controls.target.clone(), p0 = camera.position.clone(), z0 = camera.zoom, p1 = tgt.clone().add(off);
+    tween(650, k => { controls.target.lerpVectors(t0, tgt, k); camera.position.lerpVectors(p0, p1, k); camera.zoom = lerp(z0, 1, k); camera.updateProjectionMatrix(); camera.lookAt(controls.target); }, apply);
+  }
+  api.reset = () => resetView(true);
+  api.rotate = dir => {
+    if (!G.office) return;
+    const off = camera.position.clone().sub(controls.target), sph = new T.Spherical().setFromVector3(off), from = sph.theta, to = from + dir * Math.PI / 4;
+    tween(450, k => { sph.theta = lerp(from, to, k); off.setFromSpherical(sph); camera.position.copy(controls.target).add(off); camera.lookAt(controls.target); });
+  };
+  api.zoomBy = f => { if (!G.office) return; const z0 = camera.zoom, z1 = clamp(z0 * f, controls.minZoom, controls.maxZoom); tween(260, k => { camera.zoom = lerp(z0, z1, k); camera.updateProjectionMatrix(); }); };
+  api.focus = id => {
+    const c = chars[id]; if (!c || !G.office) return;
+    const t0 = controls.target.clone(), off = camera.position.clone().sub(controls.target), z0 = camera.zoom, z1 = Math.max(z0, 2.2);
+    tween(950, k => { controls.target.set(lerp(t0.x, c.root.position.x, k), lerp(t0.y, G.floorY + .8, k), lerp(t0.z, c.root.position.z, k)); camera.position.copy(controls.target).add(off); camera.zoom = lerp(z0, z1, k); camera.updateProjectionMatrix(); }, () => { G.follow = id; }, k => 1 - (1 - k) ** 3);
+  };
+  controls.addEventListener('start', () => { G.follow = null; tweens.length = 0; wake(4000); });
+  controls.addEventListener('change', () => {
+    if (!G.office) return;
+    const b = G.bounds, t = controls.target;
+    const cx = clamp(t.x, b.min.x - 1, b.max.x + 1), cz = clamp(t.z, b.min.z - 1, b.max.z + 1);
+    if (cx !== t.x || cz !== t.z) { camera.position.x += cx - t.x; camera.position.z += cz - t.z; t.x = cx; t.z = cz; }
+    wake();
+  });
+
+  /* ---------- picking, hover, keys ---------- */
+  const ray = new T.Raycaster(), ndc = new T.Vector2();
+  function pick(ev) {
+    if (!G.office) return null;
+    const r = canvas.getBoundingClientRect(); ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hits = ray.intersectObjects([...Object.values(chars).map(c => c.hit), ...G.hits], false);
+    return hits.length ? hits[0].object.userData.agent : null;
+  }
+  let down = null, hoverQ = false, lastMove = null;
+  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button }; wake(); });
+  canvas.addEventListener('pointerup', e => {
+    if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), quick = performance.now() - down.t < 600, b = down.b; down = null;
+    if (moved < 6 && quick && b === 0 && api.onPick) api.onPick(pick(e));
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || down) return; lastMove = e;
+    if (hoverQ) return; hoverQ = true;
+    requestAnimationFrame(() => { hoverQ = false; const id = lastMove ? pick(lastMove) : null; if (id !== hoverId) { hoverId = id; canvas.style.cursor = id ? 'pointer' : ''; wake(); } });
+  });
+  canvas.addEventListener('pointerleave', () => { hoverId = null; canvas.style.cursor = ''; wake(); });
+  canvas.addEventListener('dblclick', e => { const id = pick(e); if (id) { if (api.onPick) api.onPick(id); api.focus(id); } });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  const keys = new Set();
+  const typing = el => el && el.closest && (el.closest('input,textarea,select,[contenteditable]') || el.closest('[role=tablist]'));
+  window.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !$('#sheet-wrap').hidden) return;
+    const k = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); G.follow = null; wake(); e.preventDefault(); }
+    else if (k === 'q') api.rotate(-1); else if (k === 'e') api.rotate(1);
+    else if (k === '+' || k === '=') api.zoomBy(1.3); else if (k === '-' || k === '_') api.zoomBy(1 / 1.3);
+    else if (k === 'home' || k === 'r' || k === '0') resetView(true);
+    else if (k === 'f' && selId) api.focus(selId);
+    else if (k === 'h' && api.hud) api.hud();
+    else if (k === 'escape' && api.onPick) { G.follow = null; api.onPick(null); }
+  });
+  window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+  window.addEventListener('blur', () => keys.clear());
+  const fwd = new T.Vector3(), rgt = new T.Vector3();
+  function keyPan(dt) {
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); rgt.set(-fwd.z, 0, fwd.x);
+    let mx = 0, mz = 0; const has = (...ks) => ks.some(x => keys.has(x));
+    if (has('w', 'arrowup')) { mx += fwd.x; mz += fwd.z; } if (has('s', 'arrowdown')) { mx -= fwd.x; mz -= fwd.z; }
+    if (has('d', 'arrowright')) { mx += rgt.x; mz += rgt.z; } if (has('a', 'arrowleft')) { mx -= rgt.x; mz -= rgt.z; }
+    const sp = 10 / camera.zoom * dt; controls.target.x += mx * sp; controls.target.z += mz * sp; camera.position.x += mx * sp; camera.position.z += mz * sp;
+    controls.dispatchEvent({ type: 'change' });
+  }
+
+  /* ---------- the frame loop ---------- */
+  let raf = 0, last = 0, lastRender = 0, awake = 0, slow = 0, fast = 0, nextWander = performance.now() + 14000;
+  function wake(ms = 1600) { awake = Math.max(awake, performance.now() + ms); if (!raf) raf = requestAnimationFrame(tick); }
+  api.wake = wake;
+  function ambient(now) {
+    if (!G.ambient || api.busy || REDUCE || now < nextWander || !G.pois.length) return;
+    nextWander = now + 16000 + Math.random() * 22000;
+    const idle = STAFF.filter(id => chars[id].spot === 'desk' && !chars[id].path && A[id].st === 'idle' && selId !== id);
+    if (!idle.length) return;
+    const id = idle[Math.floor(Math.random() * idle.length)];
+    const taken = new Set(STAFF.map(x => chars[x].spot !== 'desk' && chars[x].dest ? chars[x].dest.key : null));
+    const options = G.pois.filter(p => !taken.has(p.key + p.x)); if (!options.length) return;
+    const poi = options[Math.floor(Math.random() * options.length)];
+    goTo(id, { x: poi.x, z: poi.z, yaw: poi.yaw, sit: false, spot: 'poi', key: poi.key + poi.x }).then(ok => {
+      if (!ok) return;
+      setTimeout(() => { const c = chars[id]; if (c.spot === 'poi' && !c.path) goHome(id); }, 5000 + Math.random() * 7000);
+    });
+  }
+  function placePins() {
+    const w = canvas.clientWidth, hh = canvas.clientHeight, agentPins = [], compact = w < 560;
+    pinsEl.classList.toggle('compact', compact); pinsEl.classList.toggle('tiny', !!G.fc && G.fc.h < 220);
+    for (const p of pins) {
+      p.pos(v3); v3.project(camera);
+      const x = (v3.x + 1) / 2 * w, y = (1 - v3.y) / 2 * hh, out = x < -120 || x > w + 120 || y < -120 || y > hh + 160 || (compact && p.live && !p.live.textContent);
+      if (p.el.hidden !== out) p.el.hidden = out;
+      p.x = x; p.y = y; p.depth = v3.z;
+      if (out) continue;
+      if (p.z0 === 500) agentPins.push(p);
+      else { p.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; p.el.style.zIndex = String(p.z0 + Math.round((1 - v3.z) * 200)); }
+    }
+    agentPins.sort((a, b) => b.y - a.y);                // keep name tags from sitting on top of each other
+    const placed = [], k = clamp(1 + (camera.zoom - 1) * .1, 1, 1.25), TW = (compact ? 50 : 92) * k, TH = 31 * k;
+    for (const p of agentPins) {
+      let dy = 0;
+      for (let tries = 0; tries < 8; tries++) { const hitp = placed.find(q => Math.abs(q.x - p.x) < TW && Math.abs(q.y - (p.y + dy)) < TH); if (!hitp) break; dy = hitp.y - p.y - TH; }
+      placed.push({ x: p.x, y: p.y + dy });
+      p.el.style.setProperty('--dy', dy.toFixed(1) + 'px');
+      p.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0)`;
+      p.el.style.zIndex = String((p.el.classList.contains('sel') ? 3000 : 500) + Math.round((1 - p.depth) * 200));
+    }
+    pinsEl.style.setProperty('--k', k.toFixed(3));
+  }
+  function tick(now) {
+    raf = requestAnimationFrame(tick);
+    const dt = Math.min(.1, last ? (now - last) / 1000 : .016); last = now;
+    if (!G.office) return;
+    let busy = now < awake;
+    if (fcTarget) {
+      const k = 1 - Math.exp(-dt * 10); for (const key of ['x', 'y', 'w', 'h']) G.fc[key] = lerp(G.fc[key], fcTarget[key], k);
+      if (Math.abs(G.fc.x - fcTarget.x) < .5 && Math.abs(G.fc.y - fcTarget.y) < .5 && Math.abs(G.fc.w - fcTarget.w) < 1 && Math.abs(G.fc.h - fcTarget.h) < 1) { G.fc = fcTarget; fcTarget = null; }
+      layoutCamera(); busy = true;
+    }
+    for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i], k = clamp((now - tw.t0) / tw.ms, 0, 1); tw.fn(tw.curve(k)); if (k >= 1) { tweens.splice(tweens.indexOf(tw), 1); if (tw.done) tw.done(); } busy = true; }
+    if (keys.size) { keyPan(dt); busy = true; }
+    if (controls.update()) busy = true;
+    if (G.follow && chars[G.follow]) {
+      const c = chars[G.follow], k = 1 - Math.exp(-dt * 4), dx = (c.root.position.x - controls.target.x) * k, dz = (c.root.position.z - controls.target.z) * k;
+      if (Math.abs(dx) + Math.abs(dz) > .0005) { controls.target.x += dx; controls.target.z += dz; camera.position.x += dx; camera.position.z += dz; busy = true; }
+    }
+    for (const id in chars) if (animateChar(chars[id], dt, now)) busy = true;
+    if (animateColumns(dt)) busy = true;
+    for (let i = fx.length - 1; i >= 0; i--) if (fx[i](now) === false) fx.splice(i, 1);
+    if (fx.length) busy = true;
+    for (const id in G.screens) { const a = A[id], m = G.screens[id]; if (a && working(a.st) && m.material.emissive && !m.material.map) m.material.emissiveIntensity = 1.05 + Math.sin(now / 90 + id.length) * .1; }
+    const sc = selId && chars[selId], hc = hoverId && hoverId !== selId && chars[hoverId];
+    ring.visible = !!sc; hoverRing.visible = !!hc;
+    if (sc) { ring.position.set(sc.root.position.x, G.floorY + .02, sc.root.position.z); ring.material.opacity = .75 + Math.sin(now / 260) * .2; }
+    if (hc) hoverRing.position.set(hc.root.position.x, G.floorY + .02, hc.root.position.z);
+    ambient(now);
+    const gap = busy ? 0 : api.busy ? 33 : 66;
+    if (now - lastRender < gap) return;
+    const ft = now - lastRender; lastRender = now;
+    renderer.render(scene, camera);
+    placePins(); if (api.onFrame) api.onFrame();
+    if (busy) {
+      if (ft > 42) { slow++; fast = 0; } else if (ft < 18) { fast++; slow = 0; }
+      if (slow > 40 && dpr > 1) { dpr = Math.max(1, dpr - .25); renderer.setPixelRatio(dpr); resize(); slow = 0; }
+      else if (slow > 90 && renderer.shadowMap.enabled) { api.setShadows(false); slow = 0; toast('Máy hơi chậm, mình tắt bóng đổ để văn phòng chạy mượt hơn. Bật lại trong Cảnh 3D.', 5000); }
+      else if (fast > 240 && dpr < DPR_CAP) { dpr = Math.min(DPR_CAP, dpr + .25); renderer.setPixelRatio(dpr); resize(); fast = 0; }
+    }
+  }
+  function resize() { const w = canvas.clientWidth, hh = canvas.clientHeight; if (!w || !hh) return; renderer.setSize(w, hh, false); api.layout(true); wake(); }
+  new ResizeObserver(resize).observe(canvas);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; wake(); } });
+
+  /* ---------- loading offices ---------- */
+  const zoneTags = [];
+  function placeZoneTags(list) {
+    zoneTags.forEach(p => { p.el.remove(); pins.splice(pins.indexOf(p), 1); }); zoneTags.length = 0;
+    for (const z of list) {
+      const live = h('span', { class: 'live' });
+      const el = h('div', { class: 'pin zone' }, h('div', { class: 'in' }, h('div', { class: 'ztag', style: `--zc:${z.color || '#2f5bff'}` }, h('i'), z.label, live)));
+      pinsEl.prepend(el);
+      const p = { el, live, key: z.key, z0: 100, x: 0, y: 0, depth: 0, pos: out => out.set(z.x, z.y, z.z) };
+      pins.push(p); zoneTags.push(p);
+    }
+  }
+  function fitLights() {
+    const c = G.center, r = G.radius;
+    sun.position.set(c.x - r * .62, G.floorY + r * 1.5 + 6, c.z + r * .5); sun.target.position.copy(c);
+    const sc = sun.shadow.camera, e = r * 1.12 + 2; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = .5; sc.far = r * 5 + 40; sc.updateProjectionMatrix();
+    fill.position.set(c.x + r, G.floorY + r, c.z - r * .4); fill.target.position.copy(c);
+  }
+  function openSpots(n, cx, cz) {          // free floor cells nearest to (cx, cz), at least 1.1 m apart, with room around them
+    const nav = G.nav, out = [], c0 = nav.nearestFree(...nav.cellOf({ x: cx, z: cz }));
+    if (!c0) return out;
+    const key = (i, j) => i * 65536 + j, visited = new Set([key(...c0)]), queue = [c0];
+    for (let q = 0; q < queue.length && out.length < n && q < 200000; q++) {
+      const [i, j] = queue[q], p = nav.centre(i, j);
+      if ([[2, 0], [-2, 0], [0, 2], [0, -2]].every(([a, b]) => nav.free(i + a, j + b)) && out.every(o => Math.hypot(o.x - p.x, o.z - p.z) > 1.1)) out.push(p);
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = key(i + a, j + b); if (!visited.has(k) && nav.free(i + a, j + b)) { visited.add(k); queue.push([i + a, j + b]); } }
+    }
+    return out;
+  }
+  function useOffice(built) {
+    if (G.office) { world.remove(G.office); disposeTree(G.office); }
+    Object.values(G.screenTex).forEach(t => t.tex.dispose()); G.screenTex = {};
+    if (built.custom) { G.trayPos = built.trayPos || null; G.tvTex = null; G.signTex = null; }
+    Object.assign(G, { office: built.root, anchors: built.anchors, pois: built.pois, screens: built.screens, hits: built.hits, boards: built.boards || [], name: built.name, custom: built.custom, floorY: built.floorY || 0, found: built.found || [], missing: built.missing || [] });
+    world.add(built.root);
+    G.bounds.copy(boundsOf(built.root));
+    if (G.bounds.isEmpty()) G.bounds.set(new T.Vector3(-10, 0, -8), new T.Vector3(10, 3, 8));
+    G.bounds.getCenter(G.center); G.center.y = G.floorY;
+    const size = G.bounds.getSize(new T.Vector3()); G.radius = Math.max(4, Math.hypot(size.x, size.z) / 2);
+    let tris = 0, meshes = 0; built.root.traverse(o => { if (o.isMesh && !o.userData.noNav && o.geometry && o.geometry.attributes.position) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
+    G.tris = Math.round(tris); G.meshes = meshes;
+    fitLights();
+    G.nav = buildNav(built.root, G.bounds, G.floorY);
+    G.zoneCenter = {}; for (const z of built.zones) G.zoneCenter[z.key] = { x: z.x, z: z.z };
+    G.fallback = {};
+    const need = ['Daniel', ...STAFF, 'You'].filter(id => !G.anchors['SEAT_' + id] && !G.anchors['STAND_' + id]);
+    const spots = openSpots(need.length, G.center.x, G.center.z);
+    need.forEach((id, i) => { const p = spots[i] || { x: G.center.x + i * .8, z: G.center.z }; G.fallback[id] = { x: p.x, z: p.z, yaw: Math.PI / 4, sit: false }; });
+    if (!G.anchors.STAND_Report) { const y = seatOf('You'), cell = G.nav.nearestFree(...G.nav.cellOf({ x: y.x + 1.2, z: y.z })); const p = cell ? G.nav.centre(...cell) : { x: y.x + 1.2, z: y.z }; G.anchors.STAND_Report = { x: p.x, z: p.z, yaw: Math.atan2(y.x - p.x, y.z - p.z), sit: false }; }
+    placeZoneTags(built.zones);
+    for (const id in chars) { placeHome(id); api.agent(id, A[id]); }
+    for (const id in cols) setColumn(id, null, 'idle');
+    for (const id in chars) if (A[id]) api.agent(id, A[id]);
+    G.fc = null; resetView(false);
+    $('#stage-note').hidden = true; pinsEl.style.visibility = '';
+    api.boards(api.lastBoards || []); api.tv(api.lastTv || null); inbox(api.lastInbox || 0);
+    wake(3000);
+  }
+  api.useDefault = () => { useOffice(buildDefault()); };
+  function parseGlb(buf) {
+    const loader = new T.GLTFLoader();
+    loader.register(parser => { const tl = new T.TextureLoader(parser.options.manager); tl.setCrossOrigin(parser.options.crossOrigin); parser.textureLoader = tl; return { name: 'dmc_image_textures' }; });
+    return new Promise((res, rej) => loader.parse(buf, '', res, rej));
+  }
+  const NAMES = { mia: 'Mia', leo: 'Leo', olivia: 'Olivia', peter: 'Peter', lucas: 'Lucas', ava: 'Ava', daniel: 'Daniel', director: 'Daniel', you: 'You', ban: 'You', user: 'You', me: 'You' };
+  const ZONE_LABEL = { meeting: 'Phòng họp', meet: 'Phòng họp', hop: 'Phòng họp', director: 'Khu Giám đốc', daniel: 'Khu Giám đốc', staff: 'Khu nhân viên', team: 'Khu nhân viên', approval: 'Bàn duyệt của bạn', you: 'Bàn duyệt của bạn', pantry: 'Pantry', coffee: 'Pantry', lounge: 'Góc nghỉ' };
+  const ZONE_KEY = { meeting: 'meet', meet: 'meet', hop: 'meet', approval: 'you', you: 'you', director: 'dir', daniel: 'dir', staff: 'staff', team: 'staff' };
+  api.loadOffice = async (buf, name) => {
+    let gltf;
+    try { gltf = await parseGlb(buf); }
+    catch (e) { const m = String(e && e.message || e); throw new Error(/draco|meshopt|ktx|basis/i.test(m) ? 'File dùng nén Draco, Meshopt hoặc KTX2. Hãy xuất lại .glb không nén (trong Blender: bỏ chọn Compression).' : 'Không đọc được file .glb này: ' + m.slice(0, 140)); }
+    const root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+    if (!root) throw new Error('File không có cảnh 3D nào.');
+    const rm = []; root.traverse(o => { if (o.isLight || o.isCamera) rm.push(o); }); rm.forEach(o => o.parent && o.parent.remove(o));
+    let bb = new T.Box3().setFromObject(root); const sz = bb.getSize(new T.Vector3());
+    if (Math.max(sz.x, sz.z) > 300) { root.scale.multiplyScalar(.01); root.updateMatrixWorld(true); bb = new T.Box3().setFromObject(root); }
+    // a huge flat plane (a render backdrop or ground grid) must not decide the framing, the floor or the walking area
+    const boxes = [], area = b => (b.max.x - b.min.x) * (b.max.z - b.min.z), thin = b => b.max.y - b.min.y < .12;
+    root.updateMatrixWorld(true);
+    root.traverse(o => { if (o.isMesh && o.geometry && o.geometry.attributes.position && !o.isSkinnedMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); boxes.push([o, o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)]); } });
+    const rest = new T.Box3(); boxes.forEach(([, b]) => { if (!(thin(b) && area(b) > 400)) rest.union(b); });
+    if (!rest.isEmpty()) boxes.forEach(([o, b]) => { if (thin(b) && area(b) > 400 && area(b) > 2 * area(rest)) { o.userData.noNav = true; o.userData.backdrop = true; } });
+    const content = rest.isEmpty() ? bb : rest;
+    // the floor: the top of the largest flat slab near the bottom of the model
+    let floorY = content.isEmpty() ? 0 : content.min.y > -2 && content.min.y < .3 ? 0 : content.min.y;
+    const slabs = boxes.filter(([o, b]) => !o.userData.backdrop && b.max.y - b.min.y < .3 && area(b) >= .25 * area(content) && b.max.y <= content.min.y + .6);
+    if (slabs.length) floorY = Math.max(...slabs.map(([, b]) => b.max.y));
+    const anchors = {}, pois = [], zones = [], screens = {}, hits = [], meetSlots = [], seen = new Set(), found = { push: n => seen.add(n), includes: n => seen.has(n) };
+    root.updateMatrixWorld(true);
+    root.traverse(o => {
+      const full = String(o.userData && o.userData.name || o.name || '').trim();
+      const m = /^(SEAT|STAND|MEET|POI|ZONE|DESK|SCREEN)[_\s.-]+(.+)$/i.exec(full); if (!m) return;
+      const kind = m[1].toUpperCase(), raw = m[2].replace(/(?:[._]?\d{3}|_\d+)$/, '').trim() || m[2].trim(), id = NAMES[raw.toLowerCase()] || null;
+      const p = o.getWorldPosition(new T.Vector3()), q = o.getWorldQuaternion(new T.Quaternion()), f = new T.Vector3(0, 0, -1).applyQuaternion(q), yaw = Math.atan2(f.x, f.z);
+      const spot = { x: p.x, z: p.z, yaw, sit: kind !== 'STAND' };
+      if ((kind === 'SEAT' || kind === 'STAND') && id) { anchors[kind + '_' + id] = spot; found.push(kind + '_' + id); }
+      else if (kind === 'STAND' && /report/i.test(raw)) { anchors.STAND_Report = Object.assign(spot, { sit: false }); found.push('STAND_Report'); }
+      else if (kind === 'MEET') { if (id) { anchors['MEET_' + id] = spot; found.push('MEET_' + id); } else meetSlots.push(spot); }
+      else if (kind === 'POI') { pois.push({ key: raw, x: p.x, z: p.z, yaw }); found.push('POI_' + raw); }
+      else if (kind === 'ZONE') { const key = raw.toLowerCase(); zones.push({ key: ZONE_KEY[key] || key, label: ZONE_LABEL[key] || raw.replace(/[_-]+/g, ' '), x: p.x, y: Math.max(p.y, floorY + .3), z: p.z, color: ZONE_KEY[key] === 'you' ? '#f2a600' : '#2f5bff' }); found.push('ZONE_' + raw); }
+      else if (kind === 'DESK' && id) { o.traverse(n => { if (n.isMesh) { n.userData.agent = id; hits.push(n); } }); found.push('DESK_' + id); }
+      else if (kind === 'SCREEN' && id && !screens[id]) {
+        let mesh = null; o.traverse(n => { if (!mesh && n.isMesh) mesh = n; });
+        if (mesh) {
+          const src = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+          const mm = src && src.emissive ? src.clone() : new T.MeshStandardMaterial({ color: 0x0b1220, roughness: .35 });
+          mm.emissive = new T.Color(0x2a3a5c); mm.emissiveIntensity = .6; mesh.material = mm; screens[id] = mesh; found.push('SCREEN_' + id);
+        }
+      }
+    });
+    const order = ['Daniel', ...STAFF];
+    meetSlots.forEach(s => { const id = order.find(x => !anchors['MEET_' + x]); if (id) { anchors['MEET_' + id] = s; found.push('MEET_' + id); } });
+    root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; o.castShadow = !ms.some(m => m && m.transparent && m.opacity < .9); o.receiveShadow = true; } });
+    const wanted = [...['Daniel', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
+    const missing = wanted.filter(n => !found.includes(n) && !(n.startsWith('SEAT_') && found.includes('STAND_' + n.slice(5))));
+    useOffice({ root, anchors, pois, zones, screens, hits, boards: [], name: name || 'Mô hình của bạn', custom: true, floorY, found: [...seen], missing, trayPos: null });
+    return api.info();
+  };
+  api.loadCharacter = async (buf, name, who) => {
+    let gltf; try { gltf = await parseGlb(buf); } catch (e) { throw new Error('Không đọc được file nhân vật: ' + String(e && e.message || e).slice(0, 140)); }
+    if (!gltf.scene) throw new Error('File nhân vật không có cảnh 3D nào.');
+    const ids = who === '*' ? ['Daniel', ...STAFF, 'You'] : [who];
+    for (const id of ids) useCharacterModel(id, gltf);
+    wake(2000);
+    return { ids, clips: (gltf.animations || []).map(a => a.name) };
+  };
+  api.resetCharacters = () => { for (const id in chars) { const c = chars[id]; if (c.model) { c.root.remove(c.model); disposeTree(c.model); c.model = null; } c.mixer = null; c.actions = null; c.current = null; c.proc.visible = true; } wake(); };
+  api.info = () => ({ name: G.name, custom: G.custom, tris: G.tris, meshes: G.meshes, found: G.found.slice(), missing: G.missing.slice(), chars: Object.values(chars).filter(c => c.model).map(c => c.id), shadows: renderer.shadowMap.enabled });
+  api.setShadows = on => { renderer.shadowMap.enabled = on; scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; }); }); wake(); };
+  api.setAmbient = on => { G.ambient = on; if (!on) STAFF.forEach(id => { if (chars[id].spot === 'poi') goHome(id); }); };
+
+  /* ---------- what the rest of the app calls ---------- */
+  api.agent = (id, a) => {
+    const c = chars[id]; if (!c) return;
+    const prev = c.st; c.st = a.st;
+    if (a.st === 'done' && prev !== 'done') c.cheerUntil = performance.now() + 1500;
+    if (a.st !== prev) c.modeUntil = 0;
+    screenMode(id, a.st);
+    if (id !== 'You') setColumn(id, a.st === 'work' ? (a.prog == null ? .04 : a.prog) : a.st === 'done' ? 1 : a.st === 'error' ? .3 : null, a.st);
+    if (a.st === 'done' && prev !== 'done') setTimeout(() => { if (A[id].st === 'done' && cols[id]) { cols[id].top = 0; wake(); } }, 6000);
+    c.pin.el.dataset.st = a.st;
+    c.pin.s.textContent = a.st === 'idle' ? '' : a.st === 'work' && a.prog != null ? `${Math.round(a.prog * 100)}%` : (ST[a.st] || '');
+    c.pin.quest.hidden = a.st !== 'wait';
+    wake();
+  };
+  api.say = (id, text, kind, ms) => {
+    const c = chars[id]; if (!c) return;
+    clearTimeout(c.pin.timer);
+    if (!text) { c.pin.bub.classList.remove('on'); wake(); return; }
+    c.pin.bub.dataset.kind = kind || 'say'; c.pin.bub.textContent = text; c.pin.bub.classList.add('on');
+    if ((kind || 'say') === 'say') c.talkUntil = performance.now() + (ms || 2600);
+    if (ms) c.pin.timer = setTimeout(() => { c.pin.bub.classList.remove('on'); wake(); }, ms);
+    wake();
+  };
+  api.cheer = ids => { const until = performance.now() + 1700; ids.forEach(id => { if (chars[id]) chars[id].cheerUntil = until; }); wake(2400); };
+  api.screenText = (id, text) => screenText(id, text);
+  api.select = id => { selId = id; for (const k in chars) chars[k].pin.el.classList.toggle('sel', k === id); if (!id) G.follow = null; wake(); };
+  api.callHome = () => STAFF.forEach(id => { if (chars[id].spot !== 'desk' && chars[id].spot !== 'meet') goHome(id); });
+  api.gather = async ids => {
+    if (!G.office) return;
+    const spots = ids.map(id => [id, meetSpot(id)]).filter(x => x[1]);
+    await Promise.all(spots.map(([id, s], i) => new Promise(r => setTimeout(r, REDUCE ? 0 : i * 160)).then(() => goTo(id, { x: s.x, z: s.z, yaw: s.yaw, sit: s.sit !== false, spot: 'meet' }))));
+  };
+  api.disperse = async ids => { if (!G.office) return; await Promise.all(ids.map((id, i) => new Promise(r => setTimeout(r, REDUCE ? 0 : i * 120)).then(() => goHome(id)))); };
+  api.handoff = (from, to, hex) => handoff(from, to, hex);
+  api.fly = (from, to, hex) => flyDoc(from, to, hex);
+  api.deliver = async () => {
+    if (!G.office) return false;
+    const s = G.anchors.STAND_Report, y = seatOf('You');
+    return goTo('Daniel', { x: s.x, z: s.z, yaw: Math.atan2(y.x - s.x, y.z - s.z), sit: false, spot: 'report' });
+  };
+  api.release = () => { const d = chars.Daniel; if (d.spot === 'report' || (d.dest && d.dest.spot === 'report')) goHome('Daniel'); };
+  api.inbox = n => inbox(n);
+  api.tv = text => { api.lastTv = text; if (G.tvTex && !G.custom) G.tvTex.paint(text); const z = zoneTags.find(p => p.key === 'meet'); if (z) z.live.textContent = text ? 'Đang họp' : ''; wake(); };
+  api.boards = vals => { api.lastBoards = vals; if (G.custom) return; G.boards.forEach((b, i) => { const v = vals[i] || {}; b.paint(v.n, v.sub); }); wake(); };
+  api.screenPos = id => { const c = chars[id]; return c && G.office ? { x: c.pin.x, y: c.pin.y, hidden: c.pin.el.hidden } : null; };
+
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!G.custom && G.signTex) { G.signTex.paint(); api.boards(api.lastBoards || []); api.tv(api.lastTv || null); } });
+  wake();
+  return api;
+}
+
+/* ================= safe Markdown → DOM (never innerHTML) ================= */
+function inline(el, text) {
+  const re = /(\[CẦN XÁC MINH[^\]\n]*\])|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]+)\]\((https:\/\/[^\s)]+)\)|\*([^*\s][^*\n]*)\*/g;
+  let i = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > i) el.append(text.slice(i, m.index));
+    if (m[1]) el.append(h('mark', { class: 'vx', text: m[1] }));
+    else if (m[2] != null) el.append(h('strong', { text: m[2] }));
+    else if (m[3] != null) el.append(h('code', { text: m[3] }));
+    else if (m[4] != null) el.append(h('a', { href: m[5], target: '_blank', rel: 'noopener noreferrer', text: m[4] }));
+    else el.append(h('em', { text: m[6] }));
+    i = re.lastIndex;
+  }
+  if (i < text.length) el.append(text.slice(i));
+}
+function md(src) {
+  const out = h('div', { class: 'md' }), L = String(src || '').replace(/\r/g, '').split('\n');
+  const LIST = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/, HEAD = /^(#{1,6})\s+(.*)$/, FENCE = /^\s*```/, QUOTE = /^\s*>\s?/;
+  const sep = l => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l || '');
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const table = i => L[i].includes('|') && sep(L[i + 1]);
+  const lines = (el, buf) => buf.forEach((t, k) => { if (k) el.append(h('br')); inline(el, t.trim()); });
+  let i = 0, m;
+  while (i < L.length) {
+    const l = L[i];
+    if (!l.trim()) { i++; continue; }
+    if (FENCE.test(l)) { const buf = []; i++; while (i < L.length && !FENCE.test(L[i])) buf.push(L[i++]); i++; out.append(h('pre', null, h('code', { text: buf.join('\n') }))); continue; }
+    if ((m = HEAD.exec(l))) { const e = h('h' + Math.min(6, m[1].length + 2)); inline(e, m[2].replace(/\s+#+\s*$/, '')); out.append(e); i++; continue; }
+    if (/^\s*([-*_])\s*(\1\s*){2,}$/.test(l)) { out.append(h('hr')); i++; continue; }
+    if (table(i)) {
+      const head = h('tr'); cells(l).forEach(c => { const th = h('th'); inline(th, c); head.append(th); });
+      const body = h('tbody'); i += 2;
+      while (i < L.length && L[i].trim() && L[i].includes('|')) { const r = h('tr'); cells(L[i]).forEach(c => { const td = h('td'); inline(td, c); r.append(td); }); body.append(r); i++; }
+      out.append(h('div', { class: 'tbl' }, h('table', null, h('thead', null, head), body))); continue;
+    }
+    if (QUOTE.test(l)) { const buf = []; while (i < L.length && QUOTE.test(L[i])) buf.push(L[i++].replace(QUOTE, '')); const q = h('blockquote'); lines(q, buf); out.append(q); continue; }
+    if ((m = LIST.exec(l))) {
+      const list = h(/\d/.test(m[2]) ? 'ol' : 'ul');
+      while (i < L.length && (m = LIST.exec(L[i]))) {
+        const li = h('li', { class: m[1].length >= 2 ? 'sub' : null }); inline(li, m[3]); i++;
+        while (i < L.length && /^\s{2,}\S/.test(L[i]) && !LIST.test(L[i])) { li.append(h('br')); inline(li, L[i].trim()); i++; }
+        list.append(li);
+      }
+      out.append(list); continue;
+    }
+    const buf = [L[i++]];
+    while (i < L.length && L[i].trim() && !FENCE.test(L[i]) && !HEAD.test(L[i]) && !QUOTE.test(L[i]) && !LIST.test(L[i]) && !table(i)) buf.push(L[i++]);
+    const p = h('p'); lines(p, buf); out.append(p);
+  }
+  return out;
+}
+
+/* ================= prompts ================= */
+const roster = () => TEAM.slice(1).map(t => `- ${t.id} (${t.role}): ${t.does}`).join('\n');
+const notesFor = id => (S.notes[id] || '').trim() ? `\nHƯỚNG DẪN RIÊNG NGƯỜI DÙNG DẶN BẠN\n${S.notes[id].trim().slice(0, 4000)}\n` : '';
+const DANIEL = `Bạn là Daniel — Director, Giám đốc Xuất khẩu điều hành đội Export Sales của Công ty TNHH DMC (mỹ phẩm Hàn Quốc BLACK ROUGE, CAT'S LAB, dự án OEM/ODM). Bạn không tự làm việc chuyên môn chi tiết: bạn nhận yêu cầu, lập kế hoạch, giao việc, rà soát và báo cáo cho người dùng (Export Sales Executive hoặc chủ doanh nghiệp).`;
+function planPrompt(task) {
+  return `${DANIEL}
+
+ĐỘI NGŨ
+${roster()}
+
+${RULES}
+${notesFor('Daniel')}
+KHO KIẾN THỨC
+${brainText()}
+
+YÊU CẦU CỦA NGƯỜI DÙNG
+"""
+${task.text}
+"""
+
+Hãy lập kế hoạch và mở một cuộc họp khởi động ngắn. Trả lời CHỈ bằng một đối tượng JSON đúng dạng sau, không thêm chữ nào khác:
+{"title": "tên việc, tối đa 8 từ",
+ "understanding": "1-2 câu: bạn hiểu yêu cầu thế nào và kết quả cuối cùng là gì",
+ "steps": [{"id": "s1", "agent": "Mia", "brief": "việc cụ thể giao cho người này và đầu ra mong đợi, 1-3 câu", "deliverable": "tên tài liệu đầu ra", "needs": []}],
+ "meeting": [{"who": "Daniel", "say": "một câu nói ngắn trong cuộc họp"}],
+ "questions": ["thông tin người dùng nên bổ sung, nếu có"]}
+
+Quy định:
+- 1 đến 5 bước. Chỉ gọi những người thật sự cần. "agent" là một trong: ${STAFF.join(', ')}. Mỗi người tối đa 2 bước.
+- "needs" là danh sách id của các bước phải xong trước, để người sau dùng kết quả của người trước. Bước độc lập thì để [].
+- "meeting": 3 đến 7 câu, mỗi câu tối đa 22 từ, tiếng Việt, đúng vai. Daniel mở đầu và giao việc; mỗi người được giao xác nhận việc mình làm hoặc nêu một điều cần lưu ý; Daniel chốt. Chỉ những người có trong "steps" và Daniel được nói.
+- "questions": tối đa 3 câu, chỉ khi thiếu thông tin quan trọng; không có thì [].`;
+}
+function stepPrompt(task, s) {
+  const plan = task.plan, by = id => plan.steps.find(x => x.id === id);
+  const deps = s.needs.map(by).filter(d => d && d.text).map(d => `### ${d.agent} — ${d.deliverable}\n${d.text.slice(0, 7000)}`).join('\n\n');
+  const redo = s.feedback ? `\nBẢN TRƯỚC CỦA BẠN\n${(s.prev || '').slice(0, 9000)}\n\nGÓP Ý CỦA NGƯỜI DÙNG\n"""\n${s.feedback}\n"""\nHãy viết lại bản hoàn chỉnh đã sửa theo góp ý.\n` : '';
+  const head = task.direct ? 'Người dùng giao việc này trực tiếp cho bạn, không qua cuộc họp.' : `KẾ HOẠCH CỦA DANIEL\n${plan.understanding}\n${plan.steps.map(x => `- ${x.id}, ${x.agent}: ${x.brief}`).join('\n')}`;
+  return `${ROLE[s.agent]}
+
+${RULES}
+${notesFor(s.agent)}
+KHO KIẾN THỨC
+${brainText()}
+
+YÊU CẦU GỐC CỦA NGƯỜI DÙNG
+"""
+${task.text}
+"""
+
+${head}
+${deps ? `\nKẾT QUẢ CỦA ĐỒNG NGHIỆP MÀ BẠN CẦN DÙNG\n${deps}\n` : ''}
+VIỆC CỦA BẠN (bước ${s.id})
+${s.brief}
+Đầu ra: ${s.deliverable}.
+${redo}
+Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Daniel'}," và một câu tóm tắt. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
+}
+function reviewPrompt(task) {
+  return `${DANIEL}
+
+${RULES}
+${notesFor('Daniel')}
+YÊU CẦU CỦA NGƯỜI DÙNG
+"""
+${task.text}
+"""
+
+Team vừa nộp các phần việc dưới đây.
+
+${task.plan.steps.map(s => `### ${s.agent} — ${s.deliverable}\n${(s.text || '').slice(0, 6000)}`).join('\n\n')}
+
+Hãy rà soát và viết báo cáo cho người dùng bằng tiếng Việt, Markdown, tối đa 350 từ, đúng bốn mục:
+## Kết quả
+3-6 gạch đầu dòng, mỗi dòng nêu ai đã làm gì và điểm chính.
+## Cần bạn duyệt
+Những thứ sẽ gửi ra ngoài (email, báo giá, chứng từ) hiện là bản nháp.
+## Cần xác minh
+Gom các mục [CẦN XÁC MINH] quan trọng nhất và ai cần cung cấp.
+## Bước tiếp theo
+2-4 việc đề xuất.
+Kiểm tra tính nhất quán giữa các phần (giá trong email phải khớp báo giá, thông tin PI khớp PO). Nếu thấy mâu thuẫn hoặc thông tin có vẻ bịa, nêu rõ. Không chép lại toàn văn tài liệu.`;
+}
+
+/* ================= running a task ================= */
+const ERR = {
+  not_granted: 'Bạn chưa cho phép app dùng Claude. Mở lại app và chọn cho phép để team làm việc.',
+  sampling_disabled: 'Tài khoản này chưa dùng được Claude trong app.',
+  not_declared: 'App chưa được cấp quyền gọi Claude.',
+  capability_disabled: 'Chế độ xem này chưa gọi được Claude. Hãy mở app trong Claude.',
+  capability_removed: 'Chế độ xem này chưa gọi được Claude. Hãy cập nhật app Claude.',
+  rate_limited: 'Claude đang bận hoặc bạn đã chạm giới hạn sử dụng. Hãy thử lại sau ít phút.',
+  session_expired: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại Claude rồi bấm Thử lại.',
+  refused: 'Claude từ chối yêu cầu này. Hãy diễn đạt lại việc cần giao.',
+  invalid_json: 'Daniel trả về kế hoạch chưa đúng định dạng. Bấm Thử lại.',
+  prompt_too_large: 'Nội dung quá dài. Hãy rút gọn kho kiến thức hoặc yêu cầu.',
+  empty_completion: 'Claude không trả về nội dung. Hãy thử một yêu cầu ngắn hơn.',
+  blocked: 'Kế hoạch có bước chưa chạy được. Bấm Thử lại.',
+  upstream_error: 'Kết nối tới Claude bị gián đoạn. Bấm Thử lại.',
+};
+const OFF_CODES = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
+const LIVE = new Set(['planning', 'meeting', 'working', 'reviewing']);
+const PHASES = [['planning', 'Nhận việc'], ['meeting', 'Họp'], ['working', 'Xử lý'], ['reviewing', 'Rà soát'], ['review', 'Chờ duyệt']];
+const PILL = { planning: ['Daniel đang lập kế hoạch', ''], meeting: ['Đang họp', ''], working: ['Đang xử lý', ''], reviewing: ['Daniel đang rà soát', ''], review: ['Chờ bạn duyệt', 'warn'], approved: ['Đã duyệt', 'ok'], stopped: ['Đã dừng', 'mute'], error: ['Có lỗi', 'bad'] };
+let Stage = null;
+
+function setAgent(id, patch) {
+  Object.assign(A[id], patch);
+  Stage.agent(id, A[id]);
+  renderTeamRow(id);
+  if (S.sel === id) renderCard();
+}
+const waitingCount = () => S.history.filter(t => t.status === 'review').length;
+function newTask(text, direct) {
+  return { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, direct: direct || null, title: '', createdAt: Date.now(), status: 'planning', plan: null, met: false, said: 0, report: '', err: null, running: false, ctl: null, skip: false, ui: null, saveQ: Promise.resolve(), approvedAt: null };
+}
+function directPlan(task, who) {
+  return { understanding: '', questions: [], meeting: [], title: '', steps: [{ id: 's1', agent: who, brief: task.text, deliverable: 'Kết quả cho yêu cầu của bạn', needs: [], status: 'pending', text: '', truncated: false, err: null, feedback: null, prev: null, ui: null }] };
+}
+function normPlan(p) {
+  if (!p || typeof p !== 'object' || !Array.isArray(p.steps)) throw { code: 'invalid_json' };
+  const ids = new Set(), steps = [], count = {};
+  for (const r of p.steps) {
+    if (steps.length >= 5 || !r || !STAFF.includes(r.agent)) continue;
+    count[r.agent] = (count[r.agent] || 0) + 1; if (count[r.agent] > 2) continue;
+    let id = str(r.id, 12).replace(/[^\w-]/g, '') || 's' + (steps.length + 1);
+    if (ids.has(id)) id = 's' + (steps.length + 1) + 'b';
+    const needs = (Array.isArray(r.needs) ? r.needs : []).map(n => str(n, 12)).filter(n => ids.has(n));
+    ids.add(id);
+    steps.push({ id, agent: r.agent, brief: str(r.brief, 700) || 'Làm phần việc của bạn cho yêu cầu này.', deliverable: str(r.deliverable, 90) || 'Kết quả', needs, status: 'pending', text: '', truncated: false, err: null, feedback: null, prev: null, ui: null });
+  }
+  if (!steps.length) throw { code: 'invalid_json' };
+  const there = new Set(['Daniel', ...steps.map(s => s.agent)]);
+  const meeting = (Array.isArray(p.meeting) ? p.meeting : []).filter(m => m && there.has(m.who) && str(m.say, 9)).slice(0, 8).map(m => ({ who: m.who, say: str(m.say, 240) }));
+  if (!meeting.length) meeting.push({ who: 'Daniel', say: 'Cả team nhận việc theo kế hoạch và bắt đầu ngay nhé.' });
+  return { understanding: str(p.understanding, 600), steps, meeting, questions: (Array.isArray(p.questions) ? p.questions : []).map(q => str(q, 260)).filter(Boolean).slice(0, 3), title: str(p.title, 80) };
+}
+const tail = text => { const ls = text.split('\n').map(l => l.replace(/[#*`>|_-]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean); return (ls[ls.length - 1] || '').slice(-80); };
+const stepOf = (task, id) => task.plan.steps.find(x => x.id === id);
+const progressOf = len => Math.min(.95, 1 - Math.exp(-len / 2600));
+
+async function advance(task) {
+  if (task.running) return;
+  const sample = await S.ready;
+  if (!sample) { samplingOff('App chưa gọi được Claude ở chế độ xem này. Hãy mở app ngay trong Claude để giao việc.'); return; }
+  task.running = true; task.err = null; task.skip = false; task.ctl = new AbortController(); S.run = task;
+  task.status = task.plan ? (task.met ? 'working' : 'meeting') : 'planning';
+  Stage.busy = true; Stage.callHome(); Stage.release();
+  if (['deliver', 'done', 'walk'].includes(A.Daniel.st)) setAgent('Daniel', { st: 'idle', note: '' });
+  if (A.You.st === 'wait' && !S.history.some(t => t !== task && t.status === 'review')) setAgent('You', { st: 'idle', note: '' });
+  Stage.inbox(waitingCount());
+  const sig = task.ctl.signal;
+  renderAll(task); renderOverview();
+  try {
+    if (!task.plan) {
+      if (task.direct) {
+        task.plan = directPlan(task, task.direct); task.met = true; task.title = task.text.slice(0, 60);
+        await Stage.fly('You', task.direct, '#5b6478');
+      } else {
+        Stage.fly('You', 'Daniel', '#5b6478');
+        setAgent('Daniel', { st: 'plan', note: 'Đọc yêu cầu và chia việc' }); Stage.say('Daniel', 'Đang đọc yêu cầu và chia việc', 'work');
+        const raw = await sample.json(planPrompt(task), { signal: sig, cache: false });
+        const plan = normPlan(raw);
+        task.title = plan.title || task.text.slice(0, 60); delete plan.title; task.plan = plan;
+        setAgent('Daniel', { st: 'idle', note: '' }); Stage.say('Daniel', null);
+        say(`Daniel đã lập kế hoạch: ${task.plan.steps.length} phần việc.`);
+      }
+      buildTaskUI(task); renderAll(task); save(task);
+    }
+    const work = runSteps(task, sample); work.catch(() => {});
+    if (!task.met) await meeting(task);
+    if (sig.aborted) throw { code: 'cancelled' };
+    if (task.plan.steps.some(s => s.status !== 'done')) { task.status = 'working'; renderAll(task); renderOverview(); }
+    await work;
+    if (!task.report && !task.direct) {
+      task.status = 'reviewing'; task.plan.steps.forEach(s => { if (s.ui) s.ui.det.open = false; });
+      renderAll(task); if (S.shown === task && S.tab === 'work') pbody.scrollTo({ top: 0, behavior: REDUCE ? 'auto' : 'smooth' });
+      setAgent('Daniel', { st: 'review', note: 'Rà soát kết quả của cả team' }); Stage.say('Daniel', 'Đang rà soát kết quả của cả team', 'work');
+      let last = 0;
+      const res = await sample(reviewPrompt(task), { signal: sig, cache: false, onText: ({ text }) => { task.report = text; const n = performance.now(); if (n - last > 300) { last = n; renderReport(task); Stage.screenText('Daniel', text); } } });
+      task.report = res.text; renderReport(task);
+      setAgent('Daniel', { st: 'idle', note: '' }); Stage.say('Daniel', null);
+    }
+    task.status = 'review'; renderAll(task); save(task); renderOverview();
+    say('Kết quả đã sẵn sàng để bạn duyệt.');
+    deliverReport(task);
+  } catch (e) {
+    const code = (e && e.code) || 'upstream_error';
+    if (code === 'cancelled') task.status = 'stopped';
+    else { task.status = 'error'; task.err = ERR[code] || ERR.upstream_error; if (OFF_CODES.has(code)) samplingOff(task.err); }
+    for (const t of TEAM) { Stage.say(t.id, null); if (!['idle', 'done', 'error'].includes(A[t.id].st)) setAgent(t.id, { st: 'idle', prog: null, note: '' }); }
+    if (task.plan) task.plan.steps.forEach(s => { if (s.status === 'working') { s.status = 'pending'; renderStep(task, s); } });
+    Stage.tv(null);
+    Stage.disperse(['Daniel', ...STAFF]);
+  } finally {
+    task.running = false; if (S.run === task) S.run = null;
+    Stage.busy = false;
+    renderAll(task); renderOverview(); renderBadges(); save(task);
+  }
+}
+async function deliverReport(task) {
+  if (task.direct) await Stage.fly(task.direct, 'You', WHO[task.direct].hue);
+  else {
+    setAgent('Daniel', { st: 'walk', note: 'Mang báo cáo tới bàn duyệt' });
+    const arrived = await Stage.deliver();
+    if (A.Daniel.st === 'walk' && !S.run) {
+      if (arrived && task.status === 'review') { setAgent('Daniel', { st: 'deliver', note: 'Chờ bạn duyệt' }); Stage.say('Daniel', 'Báo cáo đây, bạn xem và duyệt giúp nhé', 'say', 4200); }
+      else { setAgent('Daniel', { st: 'idle', note: '' }); Stage.release(); }
+    }
+  }
+  if (task.status === 'review') setAgent('You', { st: 'wait', note: task.title });
+  Stage.inbox(waitingCount());
+}
+async function meeting(task) {
+  const sig = task.ctl.signal, who = ['Daniel', ...new Set(task.plan.steps.map(s => s.agent))];
+  task.status = 'meeting'; renderAll(task);
+  Stage.say('Daniel', 'Mời cả team vào phòng họp', 'say', 1800);
+  Stage.tv(task.title || task.text);
+  who.forEach(id => setAgent(id, { st: 'walk', note: 'Đi họp' }));
+  await untilAbort(Stage.gather(who), sig);
+  if (!sig.aborted) who.forEach(id => { if (A[id].st === 'walk') setAgent(id, { st: 'meet', note: 'Họp khởi động' }); });
+  for (let i = task.said; i < task.plan.meeting.length; i++) {
+    if (sig.aborted || task.skip) break;
+    const line = task.plan.meeting[i], ms = clamp(1300 + line.say.length * 45, 2000, 5600);
+    Stage.say(line.who, line.say, 'say', ms); task.said = i + 1; renderMeet(task);
+    await sleep(ms, sig); await sleep(220, sig);
+  }
+  who.forEach(id => Stage.say(id, null));
+  Stage.tv(null);
+  if (sig.aborted) return;                       // stopped: advance() sends everyone back, the meeting is not marked as held
+  task.said = task.plan.meeting.length; task.met = true; renderMeet(task); save(task);
+  who.forEach(id => { if (A[id].st === 'meet') setAgent(id, { st: 'walk', note: 'Về bàn' }); });
+  await Stage.disperse(who);
+  who.forEach(id => { if (A[id].st === 'walk') setAgent(id, { st: 'idle', note: '' }); });
+  if (sig.aborted) return;
+  for (const s of task.plan.steps) if (s.status === 'done') { setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable }); Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600); Stage.handoff(s.agent, 'Daniel', WHO[s.agent].hue); }
+  for (const s of task.plan.steps) if (s.status === 'working') { setAgent(s.agent, { st: 'work', prog: progressOf(s.text.length), note: s.deliverable, tail: tail(s.text) }); Stage.say(s.agent, s.text ? tail(s.text) : 'Đang làm việc được giao', 'work'); if (s.text) Stage.screenText(s.agent, s.text); }
+}
+async function runSteps(task, sample) {
+  const steps = task.plan.steps, sig = task.ctl.signal, running = new Map();
+  for (;;) {
+    if (sig.aborted) { await Promise.allSettled(running.values()); throw { code: 'cancelled' }; }
+    const busy = new Set([...running.keys()].map(s => s.agent));
+    for (const s of steps) {
+      if (running.size >= 2) break;
+      if (s.status === 'done' || running.has(s) || busy.has(s.agent)) continue;
+      if (!s.needs.every(id => { const d = stepOf(task, id); return d && d.status === 'done'; })) continue;
+      running.set(s, doStep(task, s, sample).then(() => ({ s }), e => ({ s, e }))); busy.add(s.agent);
+    }
+    if (!running.size) break;
+    const r = await Promise.race(running.values());
+    running.delete(r.s);
+    if (r.e) { await Promise.allSettled(running.values()); throw r.e; }
+  }
+  if (!steps.every(s => s.status === 'done')) throw { code: 'blocked' };
+}
+async function doStep(task, s, sample) {
+  const sig = task.ctl.signal, inMeeting = () => !task.met || A[s.agent].st === 'meet' || A[s.agent].st === 'walk';
+  s.status = 'working'; s.err = null; if (!s.feedback) s.text = '';
+  renderStep(task, s, true);
+  if (!inMeeting()) for (const id of s.needs) { const d = stepOf(task, id); if (d && d.agent !== s.agent) Stage.handoff(d.agent, s.agent, WHO[d.agent].hue); }
+  if (!inMeeting()) { setAgent(s.agent, { st: 'work', prog: 0, note: s.deliverable, tail: '' }); Stage.say(s.agent, s.feedback ? 'Đang sửa theo góp ý của bạn' : 'Đang đọc việc được giao', 'work'); }
+  let last = 0;
+  try {
+    const res = await sample(stepPrompt(task, s), { signal: sig, cache: false, onText: ({ text }) => {
+      s.text = text; const n = performance.now();
+      if (n - last > 260) {
+        last = n; renderStepBody(s);
+        if (!inMeeting()) { setAgent(s.agent, { st: 'work', prog: progressOf(text.length), note: s.deliverable, tail: tail(text) }); Stage.say(s.agent, tail(text), 'work'); Stage.screenText(s.agent, text); }
+        else A[s.agent].prog = progressOf(text.length);
+      }
+    } });
+    s.text = res.text; s.truncated = !!res.truncated; s.status = 'done'; s.feedback = null; s.prev = null;
+    if (!inMeeting()) { setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable, tail: '' }); Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600); }
+    renderStep(task, s); save(task); renderOverview();
+    if (!task.direct && !inMeeting()) Stage.handoff(s.agent, 'Daniel', WHO[s.agent].hue);
+  } catch (e) {
+    const cancelled = e && e.code === 'cancelled';
+    if (e && e.text && !s.feedback) s.text = e.text;
+    s.status = cancelled ? 'pending' : 'error'; s.err = cancelled ? null : (ERR[e && e.code] || ERR.upstream_error);
+    setAgent(s.agent, { st: cancelled ? 'idle' : 'error', prog: null, note: cancelled ? '' : s.deliverable, tail: '' }); Stage.say(s.agent, null); renderStep(task, s);
+    throw e;
+  }
+}
+function stopTask(task) { if (task && task.ctl) task.ctl.abort(); }
+function approve(task) {
+  task.status = 'approved'; task.approvedAt = Date.now();
+  const waiting = waitingCount();
+  if (!waiting) { setAgent('You', { st: 'idle', note: '' }); Stage.release(); if (A.Daniel.st === 'deliver') setAgent('Daniel', { st: 'done', note: '' }); }
+  Stage.say('You', 'Đã duyệt', 'say', 2200);
+  Stage.inbox(waiting);
+  const ids = task.plan ? [...new Set(task.plan.steps.map(s => s.agent))] : [];
+  ids.forEach(id => { if (A[id].st === 'idle' || A[id].st === 'done') setAgent(id, { st: 'done', prog: null }); });
+  Stage.cheer([...ids, 'Daniel', 'You']);
+  setTimeout(() => [...ids, 'Daniel'].forEach(id => { if (A[id].st === 'done' && !S.run) setAgent(id, { st: 'idle', prog: null, note: '' }); }), 3500);
+  renderAll(task); save(task); renderOverview(); renderBadges();
+}
+function revise(task, s, feedback) {
+  s.feedback = feedback; s.prev = s.text; s.status = 'pending'; task.report = '';
+  Stage.fly('You', s.agent, '#5b6478');
+  advance(task);
+}
+async function learn(id, text) {
+  const line = '- ' + text.replace(/\s+/g, ' ').trim().slice(0, 400);
+  S.notes[id] = ((S.notes[id] || '').trim() + '\n' + line).trim().slice(-6000);
+  if (S.db && S.uid && S.notesRead) { try { await mine().doc('notes').set({ ...S.notes, updatedAt: Date.now() }); } catch (_) {} }
+}
+
+/* ================= panel ================= */
+const pbody = $('#p-body');
+function openTab(tab) {
+  S.tab = tab;
+  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  renderPanel();
+}
+function renderPanel() {
+  const open = S.tab !== 'office';
+  $('#panel').classList.toggle('open', open); app.classList.toggle('panel-open', open);
+  $('#p-back').hidden = !(S.tab === 'work' && S.view === 'detail');
+  if (S.tab === 'work') { if (S.view === 'detail' && S.shown) showTaskInPanel(S.shown); else renderHistory(); }
+  else if (S.tab === 'team') renderTeamPanel();
+  else if (S.tab === 'brain') renderBrainPanel();
+  layoutChrome();
+}
+function setHead(title, pill, cls) { $('#p-title').textContent = title; const p = $('#p-pill'); p.textContent = pill || ''; p.className = 'pill ' + (cls || ''); }
+function showTask(task) { S.shown = task; S.view = 'detail'; if (!task.ui) buildTaskUI(task); if (S.tab !== 'work') openTab('work'); else renderPanel(); }
+function showTaskInPanel(task) { if (!task.ui) buildTaskUI(task); pbody.replaceChildren(task.ui.root); renderAll(task); }
+function buildTaskUI(task) {
+  const old = task.ui && task.ui.root;
+  const ui = task.ui = {};
+  ui.plan = h('section', { class: 't-sec' }); ui.meet = h('section', { class: 't-sec' }); ui.report = h('section', { class: 't-sec' }); ui.foot = h('div', { class: 't-foot' });
+  ui.root = h('div', { class: 't' }, h('p', { class: 't-req', text: task.text }), ui.report, ui.plan, ui.meet, ui.foot);
+  if (old && old.isConnected) old.replaceWith(ui.root);
+  if (task.plan) task.plan.steps.forEach(s => { s.ui = null; });
+  renderPlan(task);
+}
+function renderAll(task) {
+  if (!task.ui) buildTaskUI(task);
+  renderPlan(task, true); renderMeet(task); renderReport(task); renderFoot(task); renderDock(); renderOverview();
+  if (S.shown === task && S.tab === 'work' && S.view === 'detail') { const [label, cls] = PILL[task.status] || ['', '']; setHead(task.title || 'Việc mới', label, cls); }
+  if (S.sel) renderCard();
+}
+function renderPlan(task, light) {
+  const el = task.ui.plan;
+  if (!task.plan) { el.replaceChildren(h('h3', { text: 'Kế hoạch của Daniel' }), task.status === 'error' || task.status === 'stopped' ? h('p', { text: 'Chưa có kế hoạch.' }) : h('p', { class: 'dots', text: 'Daniel đang đọc yêu cầu và chia việc' })); return; }
+  if (light && task.plan.steps.every(s => s.ui)) { task.plan.steps.forEach(s => renderStep(task, s)); return; }
+  const p = task.plan;
+  put(el, h('h3', { text: task.direct ? `Giao thẳng cho ${task.direct}` : 'Kế hoạch của Daniel' }), p.understanding ? h('p', { text: p.understanding }) : null,
+    p.questions.length ? h('div', { class: 'callout' }, h('b', { text: 'Daniel cần bạn bổ sung' }), h('ul', null, p.questions.map(q => h('li', { text: q }))), h('span', { text: 'Bạn có thể thêm vào Kho kiến thức rồi yêu cầu sửa từng phần.' })) : null);
+  for (const s of p.steps) {
+    const u = s.ui = {};
+    u.pill = h('span', { class: 'pill mute' }); u.body = h('div'); u.note = h('div'); u.act = h('div', { class: 'st-act' }); u.fb = h('div');
+    u.det = h('details', { class: 'st' },
+      h('summary', null, avatar(s.agent), h('span', { class: 'st-who' }, h('b', { text: s.agent }), h('span', { text: s.deliverable })), u.pill),
+      h('div', { class: 'st-body' }, task.direct ? null : h('p', { class: 'st-brief', text: s.brief }), u.note, u.body, u.act, u.fb));
+    el.append(u.det); renderStep(task, s);
+  }
+}
+const STEP_PILL = { pending: ['Chờ', 'mute'], working: ['Đang làm', ''], done: ['Xong', 'ok'], error: ['Lỗi', 'bad'] };
+function renderStepBody(s) { if (s.ui) s.ui.body.replaceChildren(s.text ? md(s.text) : ''); }
+function renderStep(task, s, focus) {
+  const u = s.ui; if (!u) return;
+  const [label, cls] = STEP_PILL[s.status]; u.pill.textContent = label; u.pill.className = 'pill ' + cls;
+  if (focus) { u.det.open = true; if (S.shown === task && S.tab === 'work') u.det.scrollIntoView({ block: 'nearest', behavior: REDUCE ? 'auto' : 'smooth' }); }
+  renderStepBody(s);
+  put(u.note,
+    s.status === 'error' ? h('div', { class: 'callout bad', text: s.err || ERR.upstream_error }) : null,
+    s.status === 'done' && s.truncated ? h('div', { class: 'callout', text: 'Phần này bị cắt vì quá dài. Hãy yêu cầu sửa và chia nhỏ việc.' }) : null);
+  const canRevise = s.status === 'done' && !task.running && ['review', 'approved', 'stopped', 'error'].includes(task.status);
+  u.act.replaceChildren(); if (!(canRevise && u.fb.firstChild)) u.fb.replaceChildren();
+  if (s.status !== 'done') return;
+  u.act.append(copyBtn(() => s.text, 'Sao chép'));
+  if (!canRevise) return;
+  u.act.append(h('button', { class: 'btn sm', type: 'button', text: 'Yêu cầu sửa', onclick: () => {
+    if (u.fb.firstChild) { u.fb.replaceChildren(); return; }
+    const ta = h('textarea', { id: 'fb-' + task.id + '-' + s.id, 'aria-label': 'Góp ý cho ' + s.agent, placeholder: `Bạn muốn ${s.agent} sửa gì?` });
+    const keep = h('input', { type: 'checkbox', id: 'keep-' + task.id + '-' + s.id, checked: true });
+    u.fb.append(h('div', { class: 'fb' }, ta,
+      h('label', { class: 'keep', for: keep.id }, keep, `Ghi nhớ góp ý này cho các việc sau của ${s.agent}`),
+      h('div', { class: 'st-act', style: 'margin-top:0' }, h('button', { class: 'btn sm pri', type: 'button', text: `Gửi cho ${s.agent}`, disabled: !!S.run || !!S.off, onclick: () => {
+        const v = ta.value.trim(); if (!v) { ta.focus(); return; }
+        if (S.run) { toast('Team đang làm một việc khác. Hãy đợi việc đó xong.'); return; }
+        if (keep.checked) { learn(s.agent, v); toast(`${s.agent} sẽ nhớ góp ý này cho các việc sau.`); }
+        revise(task, s, v);
+      } }))));
+    ta.focus();
+  } }));
+}
+function renderMeet(task) {
+  const el = task.ui.meet, p = task.plan;
+  if (!p || !task.said || task.direct) { el.replaceChildren(); return; }
+  el.replaceChildren(h('h3', { text: 'Biên bản họp' }), h('ul', { class: 'meet' }, p.meeting.slice(0, task.said).map(m => h('li', null, avatar(m.who), h('span', null, h('b', { text: m.who + ': ' }), m.say)))));
+}
+function renderReport(task) {
+  const el = task.ui.report;
+  if (!task.report) { el.replaceChildren(); return; }
+  el.replaceChildren(h('h3', { text: 'Báo cáo của Daniel' }), md(task.report));
+}
+function allText(task) {
+  const parts = [`# ${task.title || 'Việc'}`, `Yêu cầu: ${task.text}`];
+  if (task.report) parts.push('## Báo cáo của Daniel', task.report);
+  if (task.plan) for (const s of task.plan.steps) if (s.text) parts.push(`---\n## ${s.agent}: ${s.deliverable}`, s.text);
+  return parts.join('\n\n');
+}
+function copyBtn(get, label) {
+  const b = h('button', { class: 'btn sm', type: 'button', text: label });
+  b.addEventListener('click', async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(get()); ok = true; } catch (_) {}
+    b.textContent = ok ? 'Đã sao chép' : 'Không sao chép được'; setTimeout(() => { b.textContent = label; }, 1800);
+  });
+  return b;
+}
+function renderFoot(task) {
+  const el = task.ui.foot, st = task.status, row = h('div', { class: 'row2' });
+  el.replaceChildren();
+  if (LIVE.has(st) && task.running) {
+    if (st === 'meeting') row.append(h('button', { class: 'btn sm', type: 'button', text: 'Bỏ qua phần họp', onclick: () => { task.skip = true; } }));
+    row.append(h('button', { class: 'btn sm', type: 'button', text: 'Dừng', onclick: () => stopTask(task) }));
+    el.append(row);
+  } else if (st === 'review') {
+    row.append(h('button', { class: 'btn pri', type: 'button', text: 'Duyệt kết quả', onclick: () => approve(task) }), copyBtn(() => allText(task), 'Sao chép tất cả'));
+    el.append(h('small', { text: 'Chưa có gì được gửi ra ngoài. Email, báo giá và chứng từ đều là bản nháp để bạn tự gửi.' }), row);
+  } else if (st === 'approved') {
+    row.append(copyBtn(() => allText(task), 'Sao chép tất cả'));
+    el.append(h('small', { text: 'Bạn đã duyệt lúc ' + when(task.approvedAt) + '. Việc gửi email hay báo giá vẫn do bạn thực hiện.' }), row);
+  } else if (st === 'stopped' || st === 'error') {
+    if (task.err) el.append(h('div', { class: 'callout bad', text: task.err }));
+    if (!S.off) row.append(h('button', { class: 'btn pri sm', type: 'button', text: st === 'error' ? 'Thử lại' : 'Tiếp tục', disabled: !!(S.run && S.run !== task), onclick: () => advance(task) }));
+    if (task.plan && task.plan.steps.some(s => s.text)) row.append(copyBtn(() => allText(task), 'Sao chép phần đã có'));
+    el.append(row);
+  }
+}
+function renderHistory() {
+  setHead('Công việc', S.history.length ? `${S.history.length} việc` : '', 'mute');
+  const list = h('ul', { class: 'hist' });
+  for (const t of S.history) {
+    const [label, cls] = PILL[t.status] || ['', 'mute'];
+    const faces = h('span', { class: 'faces' }, (t.plan ? [...new Set(t.plan.steps.map(s => s.agent))] : []).slice(0, 4).map(id => avatar(id)));
+    list.append(h('li', null, h('button', { type: 'button', onclick: () => showTask(t) }, h('span', { class: 'h-t' }, h('b', { text: t.title || t.text }), h('span', { text: t.direct ? `Giao thẳng cho ${t.direct}, ${when(t.createdAt)}` : when(t.createdAt) })), faces, h('span', { class: 'pill ' + cls, text: label }))));
+  }
+  pbody.replaceChildren(
+    S.history.length ? list : h('p', { class: 'lead', text: S.histRead || !S.db ? 'Chưa có việc nào. Gõ việc cần làm ở thanh bên dưới, hoặc chọn một gợi ý.' : 'Đang đọc lịch sử…' }),
+    h('div', { class: 'st-act', style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', text: 'Giao việc mới', onclick: () => { openTab('office'); $('#task').focus(); } })));
+}
+function renderTeamPanel() {
+  setHead('Đội ngũ', '7 người', 'mute');
+  const can = S.db && S.uid, dn = doneCount();
+  const cards = TEAM.map(t => {
+    const ta = h('textarea', { id: 'note-' + t.id, placeholder: t.id === 'Olivia' ? 'Ví dụ: luôn ký tên tôi cuối email, giọng thân thiện hơn' : t.id === 'Peter' ? 'Ví dụ: báo giá mặc định theo FOB Busan' : 'Ví dụ: ưu tiên thị trường GCC, trả lời thật ngắn' });
+    ta.value = S.notes[t.id] || '';
+    const msg = h('span', { class: 'msg', text: can ? '' : 'Chưa kết nối nơi lưu: chỉ giữ đến khi đóng app.' });
+    const saveB = h('button', { class: 'btn sm pri', type: 'button', text: 'Lưu hướng dẫn', onclick: async () => {
+      S.notes[t.id] = ta.value.slice(0, 6000);
+      if (can && S.notesRead) { saveB.disabled = true; msg.textContent = 'Đang lưu…'; try { await mine().doc('notes').set({ ...S.notes, updatedAt: Date.now() }); msg.textContent = `Đã lưu. ${t.id} làm theo từ việc tiếp theo.`; } catch (_) { msg.textContent = 'Chưa lưu được, vẫn dùng cho lần mở này.'; } saveB.disabled = false; }
+      else msg.textContent = can ? 'Chưa đọc xong bản đã lưu nên chưa ghi đè. Vẫn dùng cho lần mở này.' : 'Đã áp dụng cho lần mở này.';
+    } });
+    return h('div', { class: 'acard' },
+      h('div', { class: 'acard-h' }, avatar(t.id), h('div', { class: 'who' }, h('b', { text: t.id }), h('span', { text: `${t.vi} (${t.role})` })), h('span', { class: 'chip', 'data-st': A[t.id].st, text: ST[A[t.id].st] })),
+      h('p', { text: t.does + (t.id !== 'Daniel' ? ` Đã nộp ${dn[t.id] || 0} kết quả.` : '') }),
+      h('div', { class: 'field' }, h('label', { for: 'note-' + t.id, text: `Huấn luyện ${t.id}` }), ta, h('small', { text: `${t.id} đọc phần này mỗi lần nhận việc. Góp ý khi bạn yêu cầu sửa cũng được ghi vào đây.` })),
+      h('div', { class: 'row2' }, saveB, h('button', { class: 'btn sm', type: 'button', text: t.id === 'Daniel' ? 'Giao việc cho cả team' : `Giao việc riêng`, onclick: () => assignTo(t.id) }), h('button', { class: 'btn sm', type: 'button', text: 'Xem trong văn phòng', onclick: () => { openTab('office'); selectAgent(t.id); Stage.focus(t.id); } }), msg));
+  });
+  pbody.replaceChildren(h('p', { class: 'lead', text: 'Mỗi nhân viên là một vai do Claude đảm nhận. Phần huấn luyện giúp bạn chỉnh cách từng người làm việc.' }), h('div', { class: 'stack' }, cards));
+}
+function renderBrainPanel() {
+  setHead('Kho kiến thức', S.brainRead ? 'Đã lưu riêng' : '', 'mute');
+  const fields = BRAIN_FIELDS.map(([k, label, help]) => { const ta = h('textarea', { id: 'brain-' + k, placeholder: help || null }); ta.value = S.brain[k] || ''; return [k, ta, h('div', { class: 'field' }, h('label', { for: 'brain-' + k, text: label }), ta, help ? h('small', { text: help }) : null)]; });
+  const can = S.db && S.uid;
+  const msg = h('span', { class: 'msg', text: !can ? 'Chưa kết nối được nơi lưu. Thay đổi chỉ giữ đến khi bạn đóng app.' : !S.brainRead ? 'Đang đọc bản đã lưu…' : 'Chỉ mình bạn thấy nội dung này.' });
+  const saveB = h('button', { class: 'btn pri', type: 'button', text: 'Lưu kho kiến thức', onclick: async () => {
+    for (const [k, ta] of fields) S.brain[k] = ta.value.slice(0, 40000);
+    if (can && S.brainRead) { saveB.disabled = true; msg.textContent = 'Đang lưu…'; try { await mine().doc('brain').set({ ...S.brain, updatedAt: Date.now() }); msg.textContent = 'Đã lưu.'; } catch (_) { msg.textContent = 'Chưa lưu được. Nội dung vẫn dùng cho lần mở này.'; } saveB.disabled = false; }
+    else msg.textContent = can ? 'Chưa đọc xong bản đã lưu nên chưa ghi đè. Nội dung vẫn dùng cho lần mở này.' : 'Đã áp dụng cho lần mở này.';
+  } });
+  pbody.replaceChildren(h('p', { class: 'lead', text: 'Cả team chỉ dùng dữ liệu ở đây và trong yêu cầu của bạn. Chỗ nào trống, nhân viên ghi [CẦN XÁC MINH] thay vì tự điền.' }), h('div', { class: 'stack' }, fields.map(f => f[2])), h('div', { class: 'st-act', style: 'margin-top:12px;align-items:center' }, saveB, msg));
+}
+$('#p-back').append(icon('back')); $('#p-close').append(icon('x'));
+$('#p-back').addEventListener('click', () => { S.view = 'list'; renderPanel(); });
+$('#p-close').addEventListener('click', () => openTab('office'));
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { if (b.dataset.tab === 'work' && S.tab !== 'work' && !S.run) S.view = 'list'; openTab(b.dataset.tab); }));
+$('.tabs').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const tabs = [...document.querySelectorAll('.tab')], i = tabs.indexOf(document.activeElement); if (i < 0) return;
+  const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; n.focus(); n.click(); e.preventDefault();
+});
+
+/* ================= overview: team list, KPIs, distribution, strip ================= */
+function avatar(id) {
+  const t = WHO[id], a = h('span', { class: 'av', style: `--c:${t ? t.hue : '#5b6478'}`, 'aria-hidden': 'true' });
+  if (id === 'You' || !t) a.append(icon('user', 16)); else a.textContent = t.ab;
+  return a;
+}
+const teamRows = {}, stripBtns = {};
+function buildTeamList() {
+  const ul = $('#team'), strip = $('#strip');
+  for (const t of TEAM) {
+    const chip = h('span', { class: 'chip' }), bar = h('i'), barWrap = h('span', { class: 'bar', hidden: true }, bar), note = h('span');
+    const btn = h('button', { class: 'row', type: 'button', style: `--c:${t.hue}`, onclick: () => { selectAgent(t.id); Stage.focus(t.id); } }, avatar(t.id), h('span', { class: 'who' }, h('b', { text: t.id }), note), chip, barWrap);
+    ul.append(h('li', null, btn)); teamRows[t.id] = { btn, chip, bar, barWrap, note };
+    const sb = h('button', { class: 'sav', type: 'button', role: 'listitem', 'aria-label': `${t.id}, ${t.vi}`, onclick: () => { selectAgent(t.id); Stage.focus(t.id); } }, avatar(t.id), h('i'));
+    strip.append(sb); stripBtns[t.id] = sb;
+  }
+}
+function renderTeamRow(id) {
+  const r = teamRows[id], a = A[id]; if (!r) return;
+  r.chip.dataset.st = a.st; r.chip.textContent = a.st === 'work' && a.prog != null ? `${Math.round(a.prog * 100)}%` : (ST[a.st] || '');
+  r.note.textContent = a.st !== 'idle' && a.note ? a.note : WHO[id].role;
+  r.barWrap.hidden = a.st !== 'work'; r.bar.style.width = ((a.prog || 0) * 100).toFixed(0) + '%';
+  r.btn.setAttribute('aria-current', String(S.sel === id));
+  stripBtns[id].dataset.st = a.st;
+}
+function doneCount() {
+  const n = {};
+  for (const t of S.history) if (t.plan) for (const s of t.plan.steps) if (s.status === 'done') n[s.agent] = (n[s.agent] || 0) + 1;
+  return n;
+}
+let lastK = null;
+function renderOverview() {
+  const d0 = dayStart(), all = S.history;
+  const running = S.run && S.run.plan ? S.run.plan.steps.filter(s => s.status === 'working').length : 0;
+  const waiting = waitingCount(), approved = all.filter(t => t.status === 'approved');
+  const K = [
+    { n: all.length, label: 'Việc đã giao', sub: `${all.filter(t => t.createdAt >= d0).length} hôm nay` },
+    { n: running, label: 'Đang xử lý', sub: S.run ? (PILL[S.run.status] || [''])[0] : 'Không có việc chạy' },
+    { n: waiting, label: 'Chờ duyệt', sub: waiting ? 'Đang chờ bạn' : 'Không có' },
+    { n: approved.length, label: 'Đã duyệt', sub: `${approved.filter(t => (t.approvedAt || 0) >= d0).length} hôm nay` },
+  ];
+  $('#k-date').textContent = dayMonth(new Date());
+  $('#kpis').replaceChildren(...K.map((k, i) => { const el = h('div', { class: 'k' }, h('b', { text: String(k.n) }), h('span', { text: k.label }), h('small', { text: k.sub })); if (lastK && lastK[i] !== k.n && !REDUCE) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 900); } return el; }));
+  lastK = K.map(k => k.n);
+  Stage.boards(K.map(k => ({ n: k.n, sub: k.sub })));
+  const dn = doneCount(), max = Math.max(1, ...STAFF.map(id => dn[id] || 0)), total = STAFF.reduce((s, id) => s + (dn[id] || 0), 0);
+  $('#dist-title').replaceChildren('Phân bổ kết quả', h('small', { text: total ? `${total} bản đã nộp` : '' }));
+  $('#dist').replaceChildren(total ? h('div', null, STAFF.map(id => h('div', { class: 'drow', title: `${id}: ${dn[id] || 0} kết quả đã nộp` }, h('span', { text: id }), h('span', { class: 'dbar' }, h('i', { style: `--c:${WHO[id].hue};width:${((dn[id] || 0) / max * 100).toFixed(1)}%` })), h('span', { class: 'dval', text: String(dn[id] || 0) })))) : h('p', { class: 'empty', text: 'Chưa có kết quả nào. Sau mỗi việc, phần đóng góp của từng người hiện ở đây.' }));
+  renderBadges();
+}
+function renderBadges() { const n = waitingCount(), b = $('#n-wait'); b.hidden = !n; b.textContent = String(n); }
+
+/* ================= info card for the selected person ================= */
+const card = $('#card');
+let cardFor = null; const CE = {};
+function cardStep(id) {
+  const task = S.run || S.shown;
+  const step = task && task.plan ? task.plan.steps.find(s => s.agent === id && (s.status === 'working' || s.text)) : null;
+  return { task, step };
+}
+function selectAgent(id) {
+  S.sel = id || null; Stage.select(S.sel);
+  for (const t of TEAM) renderTeamRow(t.id);
+  renderCard();
+}
+function renderCard() {
+  const id = S.sel;
+  if (!id || id === 'You') { card.hidden = true; cardFor = null; return; }
+  const t = WHO[id], a = A[id];
+  if (cardFor !== id) {
+    cardFor = id;
+    CE.chip = h('span', { class: 'chip' }); CE.note = h('span', { class: 'line' });
+    CE.fill = h('i'); CE.bar = h('span', { class: 'bar', style: `--c:${t.hue}` }, CE.fill);
+    CE.tail = h('p', { class: 'tail' }); CE.does = h('p', { class: 'line', text: t.does });
+    CE.view = h('button', { class: 'btn sm', type: 'button', text: id === 'Daniel' ? 'Xem việc' : 'Xem kết quả', onclick: () => {
+      const { task, step } = cardStep(id); if (!task) return;
+      showTask(task); if (step && step.ui) { step.ui.det.open = true; step.ui.det.scrollIntoView({ block: 'nearest' }); }
+    } });
+    card.replaceChildren(
+      h('div', { class: 'info-h' }, avatar(id), h('div', { class: 'who' }, h('b', { text: id }), h('span', { text: t.vi })), h('button', { class: 'ib flat', type: 'button', 'aria-label': 'Đóng', onclick: () => selectAgent(null) }, icon('x'))),
+      h('div', { class: 'row2', style: 'align-items:center' }, CE.chip, CE.note), CE.bar, CE.tail, CE.does,
+      h('div', { class: 'row2' }, CE.view,
+        h('button', { class: 'btn sm pri', type: 'button', text: id === 'Daniel' ? 'Giao việc' : 'Giao việc riêng', onclick: () => assignTo(id) }),
+        h('button', { class: 'btn sm', type: 'button', text: 'Huấn luyện', onclick: () => { openTab('team'); setTimeout(() => { const ta = $('#note-' + id); if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); } }, 60); } })));
+  }
+  CE.chip.dataset.st = a.st; CE.chip.textContent = a.st === 'work' && a.prog != null ? `${ST.work} ${Math.round(a.prog * 100)}%` : (ST[a.st] || '');
+  CE.note.textContent = a.st !== 'idle' && a.note ? a.note : ''; CE.note.hidden = !CE.note.textContent;
+  CE.bar.hidden = a.st !== 'work'; CE.fill.style.width = ((a.prog || 0) * 100).toFixed(0) + '%';
+  CE.tail.textContent = a.st === 'work' ? (a.tail || '') : ''; CE.tail.hidden = !CE.tail.textContent;
+  const { task, step } = cardStep(id);
+  CE.does.hidden = a.st !== 'idle' || !!step;
+  CE.view.hidden = !(step || (id === 'Daniel' && task));
+  card.hidden = false; positionCard();
+}
+function positionCard() {
+  if (card.hidden || !S.sel) return;
+  const p = Stage.screenPos(S.sel), f = freeRect(), W = app.clientWidth, cw = card.offsetWidth || 300, ch = card.offsetHeight || 160;
+  let x, y;
+  if (!p || p.hidden || W < 720) { x = f.x + 12; y = f.y + 8; }
+  else { x = p.x + 28; y = p.y - ch / 2; if (x + cw > f.x + f.w - 8) x = p.x - 28 - cw; }
+  x = clamp(x, f.x + 8, Math.max(f.x + 8, f.x + f.w - cw - 8)); y = clamp(y, f.y + 4, Math.max(f.y + 4, f.y + f.h - ch - 4));
+  card.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+}
+function assignTo(id) {
+  $('#assignee').value = id; updateHint(); openTab('office');
+  if (S.run) toast('Team đang làm một việc. Việc mới giao được khi việc này xong.');
+  setTimeout(() => $('#task').focus(), 30);
+}
+
+/* ================= task bar ================= */
+const taskBox = $('#task');
+$('#assignee').append(...TEAM.map(t => h('option', { value: t.id, text: t.id === 'Daniel' ? 'Cả team (Daniel)' : `${t.id} (${t.role})` })));
+function updateHint() {
+  if (S.off) return;
+  const who = $('#assignee').value, note = $('#dock-note');
+  note.classList.remove('bad');
+  taskBox.placeholder = who === 'Daniel' ? 'Gõ việc cần giao cho cả team' : `Gõ việc cần giao cho ${who}`;
+  note.textContent = who === 'Daniel' ? 'Daniel sẽ lập kế hoạch, họp với team rồi chia việc. Trong app, nhân viên chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].' : `Giao thẳng cho ${who}, bắt đầu ngay, không họp. ${who} chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].`;
+}
+$('#assignee').addEventListener('change', updateHint);
+function renderDock() {
+  const run = S.run;
+  $('#dock-idle').hidden = !!run; $('#dock-run').hidden = !run;
+  if (run) {
+    $('#run-title').textContent = run.title || run.text;
+    const phases = run.direct ? PHASES.filter(p => p[0] !== 'meeting' && p[0] !== 'reviewing') : PHASES, at = phases.findIndex(p => p[0] === run.status);
+    $('#track').replaceChildren(...phases.map(([, label], i) => h('li', { class: i < at ? 'done' : i === at ? 'now' : null, text: label })));
+  }
+  if (S.off) { const n = $('#dock-note'); n.textContent = S.off; n.classList.add('bad'); }
+  $('#send').disabled = !!S.off;
+  requestAnimationFrame(layoutChrome);
+}
+function samplingOff(msg) { S.off = msg; renderDock(); }
+SUGGEST.forEach(t => $('#chips').append(h('button', { class: 'sug', type: 'button', text: t, onclick: () => { taskBox.value = t; grow(); taskBox.focus(); } })));
+function grow() { taskBox.style.height = 'auto'; taskBox.style.height = Math.min(140, taskBox.scrollHeight + 2) + 'px'; }
+taskBox.addEventListener('input', grow);
+taskBox.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#dock').requestSubmit(); } });
+$('#dock').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = taskBox.value.trim(), who = $('#assignee').value;
+  if (!text) { taskBox.focus(); return; }
+  if (S.run) { toast('Team đang làm một việc. Hãy đợi việc này xong hoặc bấm Dừng.'); return; }
+  if (S.off) return;
+  taskBox.value = ''; grow();
+  for (const id of STAFF) if (A[id].st === 'done' || A[id].st === 'error') setAgent(id, { st: 'idle', prog: null, note: '' });
+  const task = newTask(text, who === 'Daniel' ? null : who); S.history.unshift(task);
+  renderOverview(); showTask(task); advance(task);
+});
+$('#run-view').addEventListener('click', () => { if (S.run) showTask(S.run); });
+$('#run-stop').addEventListener('click', () => stopTask(S.run));
+
+/* ================= dialogs: 3D scene, help ================= */
+const wrap = $('#sheet-wrap'), sheet = $('#sheet'); let lastFocus = null;
+function openSheet(title, ...body) {
+  if (wrap.hidden) lastFocus = document.activeElement;
+  const x = h('button', { class: 'ib flat', type: 'button', 'aria-label': 'Đóng', onclick: closeSheet }, icon('x'));
+  put(sheet, h('div', { class: 'sheet-head' }, h('h2', { id: 'sheet-title', text: title }), x), ...body);
+  wrap.hidden = false; x.focus();
+}
+function closeSheet() { wrap.hidden = true; sheet.replaceChildren(); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+wrap.addEventListener('pointerdown', e => { if (e.target === wrap) closeSheet(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && !wrap.hidden) closeSheet(); });
+function openScene() {
+  const info = Stage.info(), ok = Stage.ok && info;
+  const officeIn = h('input', { type: 'file', id: 'f-office', accept: '.glb,model/gltf-binary', hidden: true });
+  const charIn = h('input', { type: 'file', id: 'f-char', accept: '.glb,model/gltf-binary', hidden: true });
+  const who = h('select', { id: 'char-who', style: 'height:40px;border:1px solid var(--line-2);border-radius:10px;padding:0 8px;background:#fff' }, h('option', { value: '*', text: 'Cả team' }), ...[...TEAM, YOU].map(t => h('option', { value: t.id, text: t.id === 'You' ? 'Bạn' : t.id })));
+  officeIn.addEventListener('change', () => { if (officeIn.files[0]) takeFile(officeIn.files[0], 'office').then(() => { if (!wrap.hidden) openScene(); }); });
+  charIn.addEventListener('change', () => { if (charIn.files[0]) takeFile(charIn.files[0], who.value).then(() => { if (!wrap.hidden) openScene(); }); });
+  openSheet('Cảnh 3D',
+    h('p', { text: ok ? `Đang dùng: ${info.name}${info.custom ? '' : ' (bản dựng tạm, sẽ thay bằng file 3D của bạn)'}. ${info.meshes} khối, khoảng ${info.tris.toLocaleString('vi-VN')} tam giác.` : (Stage.reason || 'Máy này chưa hiển thị được 3D.') }),
+    ok && info.custom ? h('div', { class: 'stack' }, h('h3', { text: 'Điểm neo tìm thấy' }), info.found.length ? h('div', { class: 'tags' }, info.found.map(n => h('span', { text: n }))) : h('p', { text: 'Không có. Nhân vật được xếp tạm giữa phòng.' }), info.missing.length ? h('h3', { text: 'Còn thiếu' }) : null, info.missing.length ? h('div', { class: 'tags miss' }, info.missing.map(n => h('span', { text: n }))) : null) : null,
+    ok ? h('div', { class: 'dz' },
+      h('b', { text: 'Thả file .glb vào bất kỳ đâu trong app, hoặc chọn file' }),
+      h('div', { class: 'row2' }, h('button', { class: 'btn pri sm', type: 'button', text: 'Chọn file văn phòng', onclick: () => officeIn.click() }), info.custom ? h('button', { class: 'btn sm', type: 'button', text: 'Dùng lại văn phòng mặc định', onclick: () => { Stage.useDefault(); toast('Đã dùng lại văn phòng mặc định.'); openScene(); } }) : null),
+      h('div', { class: 'row2' }, h('label', { class: 'pick', for: 'char-who' }, 'Nhân vật cho', who), h('button', { class: 'btn sm', type: 'button', text: 'Chọn file nhân vật', onclick: () => charIn.click() }), info.chars.length ? h('button', { class: 'btn sm', type: 'button', text: 'Bỏ nhân vật đã thả', onclick: () => { Stage.resetCharacters(); openScene(); } }) : null),
+      h('small', { text: 'File chỉ mở trên máy này và mất khi đóng app. Muốn giữ lâu dài, hãy gửi file cho Claude để đưa vào app.' }), officeIn, charIn) : null,
+    h('h3', { text: 'Đặt tên trong file 3D để app hiểu' }),
+    h('div', { class: 'tbl' }, h('table', null, h('tbody', null,
+      [['SEAT_Mia, SEAT_Leo, SEAT_Olivia, SEAT_Peter, SEAT_Lucas, SEAT_Ava, SEAT_Daniel, SEAT_You', 'Chỗ ngồi làm việc. Empty đặt trên ghế; trục +Y của empty trong Blender là hướng người ngồi nhìn.'],
+        ['MEET_Daniel, MEET_Mia… (hoặc MEET_1, MEET_2…)', 'Ghế phòng họp. Thiếu thì team đứng quanh phòng họp.'],
+        ['STAND_Report', 'Chỗ Daniel đứng khi mang báo cáo tới bàn duyệt.'],
+        ['DESK_<tên>, SCREEN_<tên>', 'Bàn bấm vào để chọn người; màn hình sáng màu khi người đó làm việc.'],
+        ['POI_<tên>, ZONE_<tên>', 'Chỗ nhân viên đi dạo lúc rảnh (pantry, sofa); nhãn khu vực (ZONE_Meeting, ZONE_Director, ZONE_Approval…).'],
+        ['Nhân vật', 'File .glb có xương và hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Đặt tên file Mia.glb… để tự gán, staff.glb cho cả team.'],
+        ['Cách xuất', 'Blender: File › Export › glTF 2.0, định dạng glTF Binary (.glb), +Y Up, không nén Draco. Đơn vị mét, sàn ở cao độ 0.']]
+        .map(([a, b]) => h('tr', null, h('td', null, h('code', { text: a })), h('td', { text: b })))))),
+    ok ? h('div', { class: 'row2' }, h('button', { class: 'btn sm', type: 'button', text: info.shadows ? 'Tắt bóng đổ (nhẹ máy hơn)' : 'Bật bóng đổ', onclick: () => { Stage.setShadows(!info.shadows); openScene(); } })) : null);
+}
+function openHelp() {
+  const rows = [['Kéo chuột trái', 'Di chuyển văn phòng'], ['Chuột phải hoặc Shift + kéo', 'Xoay góc nhìn'], ['Cuộn chuột, chụm hai ngón', 'Phóng to, thu nhỏ'], ['W A S D hoặc phím mũi tên', 'Di chuyển'], ['Q và E', 'Xoay 45 độ'], ['Bấm vào một người', 'Xem họ đang làm gì, giao việc riêng'], ['Bấm đúp vào một người hoặc F', 'Bay tới và đi theo người đó'], ['Home hoặc R', 'Về góc nhìn ban đầu'], ['H', 'Ẩn hoặc hiện các thẻ'], ['Esc', 'Bỏ chọn']];
+  openSheet('Cách điều khiển', h('div', { class: 'kbd' }, rows.flatMap(([a, b]) => [h('b', { text: a }), h('span', { text: b })])),
+    h('p', { text: 'Trên điện thoại: một ngón để kéo, hai ngón để phóng to và xoay.' }));
+}
+async function takeFile(file, target) {
+  if (!Stage.ok) { toast(Stage.reason || 'Máy này chưa hiển thị được 3D.'); return; }
+  if (/\.gltf$/i.test(file.name)) { toast('File .gltf cần kèm file .bin và ảnh. Hãy xuất dạng .glb (một file).', 5000); return; }
+  if (!/\.glb$/i.test(file.name)) { toast('Chỉ nhận file .glb (glTF Binary).'); return; }
+  if (file.size > 300 * 1024 * 1024) { toast('File lớn hơn 300 MB, hãy giảm bớt texture rồi xuất lại.', 5000); return; }
+  const base = file.name.replace(/\.glb$/i, '').toLowerCase().trim();
+  let who = target;
+  if (!who) who = ['Daniel', ...STAFF].find(id => id.toLowerCase() === base) || (/^(you|ban|user)$/.test(base) ? 'You' : /^(staff|team|character|characters|nhan.?vat|nhan.?vien|people)$/.test(base) ? '*' : 'office');
+  toast(`Đang mở ${file.name}…`, 20000);
+  try {
+    const buf = await file.arrayBuffer();
+    if (who === 'office') { const info = await Stage.loadOffice(buf, file.name); toast(info.missing.length ? `Đã mở ${file.name}. Còn thiếu ${info.missing.length} điểm neo, xem trong Cảnh 3D.` : `Đã mở ${file.name}. Team đã vào chỗ.`, 5000); }
+    else { const r = await Stage.loadCharacter(buf, file.name, who); toast(`Đã dùng ${file.name} cho ${who === '*' ? 'cả team' : who === 'You' ? 'bạn' : who}${r.clips.length ? `, ${r.clips.length} hoạt ảnh` : ', file chưa có hoạt ảnh'}.`, 5000); }
+  } catch (e) { toast(String(e && e.message || e), 7000); }
+}
+let dragDepth = 0;
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+window.addEventListener('dragenter', e => { if (!hasFiles(e)) return; dragDepth++; $('#drop').hidden = false; e.preventDefault(); });
+window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#drop').hidden = true; });
+window.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth = 0; $('#drop').hidden = true; const f = e.dataTransfer.files[0]; if (f) takeFile(f, null); });
+
+/* ================= layout of the chrome around the scene ================= */
+function freeRect() {
+  const W = app.clientWidth, H = app.clientHeight, phone = W < 720, hud = !app.classList.contains('hud-off');
+  const topEl = $('.top'), stripEl = $('#strip'), left = $('#left'), panel = $('#panel'), dock = $('#dock');
+  const ar = app.getBoundingClientRect(), below = el => el.getBoundingClientRect().bottom - ar.top + 4;
+  let top = below(topEl);
+  if (hud) for (const el of [$('.tabs'), stripEl]) if (getComputedStyle(el).display !== 'none') top = Math.max(top, below(el));
+  const lw = hud && getComputedStyle(left).display !== 'none' ? left.offsetLeft + left.offsetWidth + 8 : 0;
+  const open = panel.classList.contains('open');
+  let rw = open && !phone ? W - panel.offsetLeft + 8 : 0, bottom = (dock.offsetHeight || 120) + 24;
+  if (open && phone) bottom = H - panel.offsetTop + 8;
+  if (rw > W * .62) rw = 0;
+  return { x: lw, y: top, w: Math.max(160, W - lw - rw), h: Math.max(140, H - top - bottom) };
+}
+function layoutChrome() {
+  const f = freeRect(), W = app.clientWidth;
+  app.style.setProperty('--fl', f.x + 'px'); app.style.setProperty('--fr', Math.max(0, W - f.x - f.w) + 'px');
+  Stage.layout(); positionCard();
+}
+
+/* ================= saving (private to each person) ================= */
+const mine = () => S.db.collection('data/users/' + S.uid);
+const tasksCol = () => S.db.doc('data/users/' + S.uid + '/store').collection('tasks');
+function pack(task, cap) {
+  const cut = (t, n) => (t || '').slice(0, n);
+  return { id: task.id, text: cut(task.text, 6000), title: cut(task.title, 120), direct: task.direct || null, createdAt: task.createdAt, updatedAt: Date.now(), status: task.status, met: !!task.met, report: cut(task.report, 16000), approvedAt: task.approvedAt || null,
+    plan: task.plan ? { understanding: task.plan.understanding, questions: task.plan.questions, meeting: task.plan.meeting, steps: task.plan.steps.map(s => ({ id: s.id, agent: s.agent, brief: s.brief, deliverable: s.deliverable, needs: s.needs, status: s.status === 'done' ? 'done' : 'pending', text: s.status === 'done' ? cut(s.text, cap) : '', truncated: !!s.truncated })) } : null };
+}
+function save(task) {
+  if (!S.db || !S.uid) return;
+  task.saveQ = task.saveQ.then(async () => {
+    let data = pack(task, 40000);
+    for (const cap of [20000, 9000, 4000]) { if (new Blob([JSON.stringify(data)]).size < 230000) break; data = pack(task, cap); }
+    await tasksCol().doc(task.id).set(data);
+  }).catch(() => {});
+}
+function unpack(o) {
+  const t = newTask(str(o.text, 6000), STAFF.includes(o.direct) ? o.direct : null); t.id = str(o.id, 40) || t.id; t.title = str(o.title, 120); t.createdAt = +o.createdAt || Date.now(); t.report = str(o.report, 16000); t.approvedAt = o.approvedAt || null; t.met = !!o.met;
+  t.status = LIVE.has(o.status) ? 'stopped' : (PILL[o.status] ? o.status : 'stopped');
+  if (o.plan && Array.isArray(o.plan.steps)) {
+    t.plan = { understanding: str(o.plan.understanding, 600), questions: (o.plan.questions || []).map(q => str(q, 260)), meeting: (o.plan.meeting || []).filter(m => m && WHO[m.who]).map(m => ({ who: m.who, say: str(m.say, 240) })),
+      steps: o.plan.steps.filter(s => s && STAFF.includes(s.agent)).map(s => ({ id: str(s.id, 12), agent: s.agent, brief: str(s.brief, 700), deliverable: str(s.deliverable, 90), needs: (s.needs || []).map(n => str(n, 12)), status: s.status === 'done' ? 'done' : 'pending', text: str(s.text, 40000), truncated: !!s.truncated, err: null, feedback: null, prev: null, ui: null })) };
+    t.said = t.met ? t.plan.meeting.length : 0;
+    if (!t.plan.steps.length) t.plan = null;
+  }
+  return t;
+}
+async function connectStore() {
+  if (!window.claude || typeof window.claude.use !== 'function') { S.histRead = true; return; }
+  let db, user;
+  try { [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]); } catch (_) { S.histRead = true; return; }
+  if (!db || !user) { S.histRead = true; return; }
+  let uid = null; try { uid = await user.id(); } catch (_) {}
+  if (!uid) { S.histRead = true; return; }
+  S.db = db; S.uid = uid;
+  const timer = setTimeout(() => { S.histRead = true; if (S.tab === 'work' && S.view === 'list') renderHistory(); }, 10000);
+  try {
+    const [b, n] = await Promise.all([mine().doc('brain').get(), mine().doc('notes').get()]);
+    if (b.exists) { const d = b.data() || {}; for (const [k] of BRAIN_FIELDS) if (typeof d[k] === 'string') S.brain[k] = d[k]; }
+    if (n.exists) { const d = n.data() || {}; for (const t of TEAM) if (typeof d[t.id] === 'string') S.notes[t.id] = d[t.id]; }
+    S.brainRead = !(b.metadata && b.metadata.fromCache && !b.exists); S.notesRead = !(n.metadata && n.metadata.fromCache && !n.exists);
+  } catch (_) {}
+  try {
+    const q = await tasksCol().orderBy('createdAt', 'desc').limit(30).get();
+    const live = new Set(S.history.map(t => t.id));
+    for (const d of q.docs) { const o = d.data(); if (o && !live.has(o.id)) S.history.push(unpack(JSON.parse(JSON.stringify(o)))); }
+    S.history.sort((a, b) => b.createdAt - a.createdAt);
+  } catch (_) {}
+  clearTimeout(timer); S.histRead = true;
+  renderOverview();
+  if (S.tab !== 'office') renderPanel();
+  const waiting = S.history.filter(t => t.status === 'review');
+  if (waiting.length && !S.run) { setAgent('You', { st: 'wait', note: waiting[0].title }); Stage.inbox(waiting.length); if (!S.shown) S.shown = waiting[0]; toast(`Có ${waiting.length} việc đang chờ bạn duyệt trong tab Công việc.`, 5000); }
+}
+
+/* ================= start ================= */
+async function fetchBuf(url, label) {
+  const r = await fetch(url); if (!r.ok) throw new Error('không tải được ' + url);
+  const total = +r.headers.get('content-length') || 0, note = $('#stage-note');
+  if (!r.body || !r.body.getReader) return r.arrayBuffer();
+  const reader = r.body.getReader(), parts = []; let got = 0;
+  note.hidden = false;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; note.textContent = `Đang tải ${label}… ${(got / 1048576).toFixed(1)} MB${total ? ' / ' + (total / 1048576).toFixed(1) + ' MB' : ''}`; }
+  const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  return buf.buffer;
+}
+const safeFile = f => typeof f === 'string' && /^[\w./-]+\.glb$/i.test(f) && !f.includes('..') && !f.startsWith('/');
+async function loadManifestScene() {
+  if (!Stage.ok) return;
+  let man = null;
+  try { const r = await fetch('scene/scene.json', { cache: 'no-cache' }); if (r.ok) man = await r.json(); } catch (_) {}
+  const model = man && safeFile(man.model) ? man.model : null;
+  if (model) {
+    try { await Stage.loadOffice(await fetchBuf('scene/' + model, 'văn phòng 3D'), model); }
+    catch (e) { Stage.useDefault(); toast('Chưa mở được file 3D của văn phòng: ' + String(e && e.message || e).slice(0, 120) + '. Đang dùng văn phòng mặc định.', 6000); }
+  } else Stage.useDefault();
+  const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {};
+  for (const [who, file] of Object.entries(ch)) {
+    if (!(who === '*' || (WHO[who] && who !== '*')) || !safeFile(file)) continue;
+    try { await Stage.loadCharacter(await fetchBuf('scene/' + file, 'nhân vật'), file, who); }
+    catch (e) { toast('Chưa mở được nhân vật ' + file + '.', 5000); }
+  }
+  $('#stage-note').hidden = true;
+}
+function start(data) {
+  Stage = makeStage();
+  if (!Stage.ok) { const n = $('#stage-note'); n.textContent = Stage.reason; n.hidden = false; }
+  Stage.freeRect = freeRect;
+  Stage.onPick = id => {
+    if (id === 'You') { const w = S.history.find(t => t.status === 'review'); if (w) showTask(w); else { selectAgent(null); $('#task').focus(); } return; }
+    selectAgent(id);
+  };
+  Stage.onFrame = positionCard;
+  Stage.hud = () => { const off = app.classList.toggle('hud-off'); layoutChrome(); if (off) toast('Đã ẩn các thẻ. Bấm H để hiện lại.'); };
+  buildTeamList(); for (const t of TEAM) renderTeamRow(t.id);
+  renderOverview(); renderDock(); updateHint();
+  if (data && typeof data === 'object') {
+    if (typeof data.draft === 'string') { taskBox.value = data.draft.slice(0, 4000); grow(); }
+    if (data.assignee && WHO[data.assignee] && data.assignee !== 'You') { $('#assignee').value = data.assignee; updateHint(); }
+  }
+  const hot = window.claude && window.claude.hot;
+  if (hot && typeof hot.snapshot === 'function') { try { hot.snapshot(() => ({ draft: taskBox.value, assignee: $('#assignee').value })); } catch (_) {} }
+  $('#b-scene').append(icon('cube')); $('#b-help').append(icon('help')); $('#b-install').prepend(icon('down'));
+  $('#v-in').append(icon('plus')); $('#v-out').append(icon('minus')); $('#v-rl').append(icon('rotl')); $('#v-rr').append(icon('rotr')); $('#v-home').append(icon('fit'));
+  $('#b-scene').addEventListener('click', openScene); $('#b-help').addEventListener('click', openHelp);
+  $('#v-in').addEventListener('click', () => Stage.zoomBy(1.35)); $('#v-out').addEventListener('click', () => Stage.zoomBy(1 / 1.35));
+  $('#v-rl').addEventListener('click', () => Stage.rotate(-1)); $('#v-rr').addEventListener('click', () => Stage.rotate(1)); $('#v-home').addEventListener('click', () => Stage.reset());
+  new ResizeObserver(() => layoutChrome()).observe(app);
+  layoutChrome();
+  loadManifestScene().then(layoutChrome);
+  S.ready = (async () => {
+    if (!window.claude || typeof window.claude.use !== 'function') return null;
+    try { return await window.claude.use('sample'); } catch (_) { return null; }
+  })();
+  S.ready.then(s => { if (!s) samplingOff('App chưa gọi được Claude ở chế độ xem này. Hãy mở app ngay trong Claude để giao việc.'); });
+  (async () => {
+    try {
+      const d = window.claude && typeof window.claude.use === 'function' && await window.claude.use('desktop'); if (!d || !d.install) return;
+      const st = await d.install.state(), b = $('#b-install');
+      if (st === 'available') { b.hidden = false; b.addEventListener('click', () => { try { d.install.request(); } catch (_) {} }); }
+      else if (st === 'installed' && typeof d.install.open === 'function') { b.lastChild.textContent = 'Mở app đã cài'; b.setAttribute('aria-label', 'Mở app đã cài'); b.title = 'Mở app đã cài'; b.hidden = false; b.addEventListener('click', () => { try { d.install.open(); } catch (_) {} }); }
+    } catch (_) {}
+  })();
+  connectStore();
+}
+const hot = window.claude && window.claude.hot;
+if (hot && typeof hot.ready === 'function') { try { hot.ready(start); } catch (_) { start({}); } } else start((hot && hot.data) || {});
+}
+</script>
+</body>
+</html>

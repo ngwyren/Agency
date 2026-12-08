@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "about": "Cảnh 3D của DMC AI Office. Để thay văn phòng: thêm file .glb vào thư mục scene/ và ghi tên file vào model. Để thay nhân vật: ghi file .glb vào characters (theo tên người, hoặc \"*\" cho cả team).",
+  "model": null,
+  "characters": {},
+  "floorY": 0
+}

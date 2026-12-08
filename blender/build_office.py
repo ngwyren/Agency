@@ -69,6 +69,19 @@ def box(sx, sy, sz, x, y, z, m=WHITE, bevel=.03, rot=0):
     o = bpy.context.object; o.scale = (sx, sy, sz); bpy.ops.object.transform_apply(scale=True)
     return finish(o, m, bevel)
 
+def prism(pts, z0, z1, m=WHITE, bevel=.03):
+    """Khối đùn thẳng đứng từ đa giác pts (ngược chiều kim đồng hồ khi nhìn từ trên xuống), từ z0 đến z1."""
+    import bmesh
+    bm = bmesh.new()
+    lo = [bm.verts.new((x, y, z0)) for x, y in pts]; hi = [bm.verts.new((x, y, z1)) for x, y in pts]
+    bm.faces.new(lo[::-1]); bm.faces.new(hi)
+    for i in range(len(pts)):
+        j = (i + 1) % len(pts); bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    me = bpy.data.meshes.new('prism'); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new('prism', me); bpy.context.collection.objects.link(o)
+    return finish(o, m, bevel)
+
 def cyl(r, h, x, y, z, m=WHITE, verts=48, bevel=.02, rot=(0, 0, 0)):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=(x, y, z), rotation=rot)
     return finish(bpy.context.object, m, bevel)
@@ -92,8 +105,9 @@ box(22.4, 16.4, .04, 0, 0, .02, FLOOR, bevel=.02)            # floor finish
 FLOOR_Z = .04                                                 # top of the floor finish: furniture and plants stand on it
 for i in range(-10, 11, 2):                                   # subtle floor lines like ref
     box(.015, 16.2, .005, i, 0, .045, WHITE2, bevel=0)
-box(22.425, .35, 3.6, -.0125, 8.05, 1.8, WHITE, bevel=.06)    # back wall  } both reach the shared outer corner
-box(.35, 16.425, 3.6, -11.05, .0125, 1.8, WHITE, bevel=.06)   # left wall  } (x -11.225, y 8.225): no gap at the top
+# back wall (y 7.875..8.225) + left wall (x -11.225..-10.875) as ONE L-shaped solid. Two boxes either leave a notch
+# at the corner or, when they overlap, coincident faces that Cycles renders as a black speck on top of the corner.
+prism([(-11.225, -8.2), (-10.875, -8.2), (-10.875, 7.875), (11.2, 7.875), (11.2, 8.225), (-11.225, 8.225)], 0., 3.6, WHITE, bevel=.06)
 for x in (-6, -1.5, 6.5):                                     # windows in back wall
     box(3.0, .1, 2.0, x, 7.85, 2.0, WHITE, bevel=.03)
     box(2.7, .06, 1.75, x, 7.8, 2.0, mat('window', '#cfdcff', .1, emit=.6), bevel=.02)
