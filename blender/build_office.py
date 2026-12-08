@@ -452,9 +452,6 @@ for i, (lab, val) in enumerate(CARDS):
     box(.06, w * .55, .05, x, cy0, .06 + h * .72, FROST_B, .02)                       # glowing header strip
     text(lab, x + .04, cy0, .06 + h * .52, .17, INK, rot=RX)
     text(val, x + .04, cy0, .06 + h * .28, .3, mat('blue_ink', '#2f5bff', .4), rot=RX)
-    box(.13, .13, .13, x - .62, cy0, .1, CUBE_B if i % 2 == 0 else CUBE_L, .015)      # data cube on the line
-for k in range(9):                                                                     # bits streaming into the last card
-    box(.07, .07, .07, 3.0 + k * .11, cy0 + (k % 3 - 1) * .1, .9 + (k % 2) * .1, CUBE_B if k % 3 else CUBE_L, .01)
 
 # 2) hub: white plinth with a frosted glass box holding blue bar blocks (UAE pipeline by grade)
 HX, HY = 5.75, 5.25
@@ -504,7 +501,6 @@ def flow(points, m=None, z=.09):
             acc = 0.; k += 1
             ang = math.atan2(p1.y - p0.y, p1.x - p0.x)
             (sph(.035, p0.x, p0.y, z + .01, GREEN_D) if k % 6 == 0 else box(.1, .03, .015, p0.x, p0.y, z, GLOW_B, .006, rot=ang))
-    for (x, y) in (points[0], points[-1]): box(.12, .12, .12, x, y, z + .04, CUBE_B, .015)
 flow([(-1.95, 3.3), (-.4, 2.9), (.85, 3.3)])
 flow([(.85, 3.3), (2.2, 2.9), (3.65, 3.3)])
 flow([(3.65, 3.3), (5.0, 2.7), (5.9, 2.3)])
