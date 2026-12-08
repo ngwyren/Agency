@@ -628,18 +628,6 @@ function makeStage() {
     ground.rotation.x = -Math.PI / 2; ground.position.y = -.9; ground.renderOrder = -2; ground.userData = { keep: true, noNav: true }; root.add(ground);
     box(root, .3, 3, 16.6, -11.15, 1.5, 0, C.wall, .04);
     box(root, 22.3, 3, .3, .15, 1.5, -8.15, C.wall, .04);
-    const zone = (x0, z0, x1, z1, color, line, op) => {
-      const p = new T.Mesh(new T.PlaneGeometry(x1 - x0, z1 - z0), new T.MeshStandardMaterial({ color, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
-      p.rotation.x = -Math.PI / 2; p.position.set((x0 + x1) / 2, .006, (z0 + z1) / 2); p.receiveShadow = true; root.add(p);
-      const pts = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([a, b]) => new T.Vector3(a, .014, b));
-      root.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: line, transparent: true, opacity: op })));
-    };
-    zone(-5.2, -5.6, 7.2, 1.4, 0xedf2ff, 0x2f5bff, .45);
-    zone(7.6, -7.8, 11.0, 2.6, 0xf0f1fb, 0x2f5bff, .4);
-    zone(-10.95, -7.95, -5.45, -2.25, 0xe6edff, 0x2f5bff, .35);
-    zone(-10.4, .7, -5.8, 3.7, 0xfff5df, 0xf2a600, .65);
-    zone(7.6, 4.2, 11.0, 7.9, 0xf1f3f6, 0x98a2b5, .45);
-    zone(-10.9, 4.2, -6.2, 7.9, 0xf1f3f6, 0x98a2b5, .45);
     zones.push({ key: 'meet', label: 'Phòng họp', x: -8.2, y: .3, z: -2.2, color: '#2f5bff' }, { key: 'staff', label: 'Khu nhân viên', x: 1.0, y: .3, z: 1.4, color: '#2f5bff' },
       { key: 'dir', label: 'Khu Giám đốc', x: 9.3, y: .3, z: 2.6, color: '#2f5bff' }, { key: 'you', label: 'Bàn duyệt của bạn', x: -8.1, y: .3, z: 3.7, color: '#f2a600' },
       { key: 'pantry', label: 'Pantry', x: 9.3, y: .3, z: 7.9, color: '#98a2b5' }, { key: 'lounge', label: 'Góc nghỉ', x: -8.55, y: .3, z: 7.9, color: '#98a2b5' });
@@ -709,36 +697,7 @@ function makeStage() {
       anchors.MEET_Daniel = { x: -6.009, z: -5.0, yaw: -Math.PI / 2, sit: true };
       const M = { Mia: [-6.765, -6.225, 0], Leo: [-7.59, -6.225, 0], Olivia: [-8.416, -6.225, 0], Peter: [-6.765, -3.775, Math.PI], Lucas: [-7.59, -3.775, Math.PI], Ava: [-8.416, -3.775, Math.PI] };
       for (const [id, [x, z, yaw]] of Object.entries(M)) anchors['MEET_' + id] = { x, z, yaw, sit: true };
-      box(root, .06, 1.34, 2.34, -10.97, 1.55, -5.1, C.dark, .015);
-      const tv = ctex(1024, 576, (g, w, hh, text) => {
-        g.fillStyle = '#0f1a33'; g.fillRect(0, 0, w, hh);
-        g.fillStyle = '#7f9cff'; g.font = `600 40px ${FONT}`; g.fillText(text ? 'Họp khởi động' : 'DMC Export Sales', 64, 120);
-        g.fillStyle = '#ffffff'; g.font = `700 64px ${FONT}`; wrapText(g, text || 'Phòng họp', 64, 230, w - 128, 82, 3);
-      });
-      const scr = new T.Mesh(new T.PlaneGeometry(2.2, 1.24), new T.MeshBasicMaterial({ map: tv.tex, toneMapped: false }));
-      scr.rotation.y = Math.PI / 2; scr.position.set(-10.935, 1.55, -5.1); scr.userData.keep = true; root.add(scr);
-      G.tvTex = tv;
       plant(root, -10.5, -7.5, 1, 0, rnd);
-    }
-    // live boards on the back wall
-    {
-      ['Việc đã giao', 'Đang xử lý', 'Chờ duyệt', 'Đã duyệt'].forEach((label, i) => {
-        const x = -1.6 + i * 1.6;
-        box(root, 1.46, .92, .04, x, 1.75, -7.98, C.dark, .012);
-        const b = ctex(512, 320, (g, w, hh, val, sub) => {
-          g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, hh);
-          g.fillStyle = i === 2 ? '#f2a600' : i === 3 ? '#0aac23' : '#2f5bff'; g.beginPath(); g.arc(46, 62, 11, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#4b566d'; g.font = `600 34px ${FONT}`; g.fillText(label, 70, 74);
-          g.fillStyle = '#121826'; g.font = `700 128px ${FONT}`; g.fillText(String(val == null ? 0 : val), 36, 222);
-          g.fillStyle = '#6b7488'; g.font = `500 30px ${FONT}`; g.fillText(sub || '', 40, 282);
-        });
-        const p = new T.Mesh(new T.PlaneGeometry(1.4, .86), new T.MeshBasicMaterial({ map: b.tex, toneMapped: false }));
-        p.position.set(x, 1.75, -7.955); p.userData.keep = true; root.add(p); boards.push(b);
-      });
-      const sign = ctex(1024, 256, g => { g.fillStyle = '#2f5bff'; g.font = `700 120px ${FONT}`; g.fillText('DMC', 20, 140); g.fillStyle = '#4b566d'; g.font = `600 46px ${FONT}`; g.fillText('Export Sales Office', 330, 128); });
-      const sp = new T.Mesh(new T.PlaneGeometry(3.2, .8), new T.MeshBasicMaterial({ map: sign.tex, transparent: true, toneMapped: false }));
-      sp.position.set(-3.65, 2.05, -7.985); sp.userData.keep = true; root.add(sp);
-      G.signTex = sign;
     }
     // lounge and pantry
     box(root, .9, .42, 2.4, -10.3, .21, 6.2, C.sofa, .09); box(root, .22, .55, 2.4, -10.7, .6, 6.2, C.sofa, .08);
@@ -748,7 +707,7 @@ function makeStage() {
     cyl(root, .4, .4, .04, 8.6, .74, 6.5, C.white, 24); cyl(root, .05, .05, .72, 8.6, .37, 6.5, C.mid, 10);
     for (const [x, z] of [[-4.95, -7.55], [7.3, -7.55], [10.75, -7.55], [10.75, 3.3], [-4.9, 3.2], [6.6, 7.6]]) plant(root, x, z, 1, 0, rnd);
     pois.push({ key: 'coffee', x: 9.9, z: 5.9, yaw: Math.PI / 2 }, { key: 'coffee', x: 9.9, z: 7.0, yaw: Math.PI / 2 }, { key: 'lounge', x: -8.7, z: 5.5, yaw: -Math.PI / 2 },
-      { key: 'board', x: 0.0, z: -6.9, yaw: Math.PI }, { key: 'board', x: 1.6, z: -6.9, yaw: Math.PI }, { key: 'table', x: 8.0, z: 6.0, yaw: Math.PI / 2 });
+      { key: 'table', x: 8.0, z: 6.0, yaw: Math.PI / 2 });
     mergeStatic(root);
     return { root, anchors, pois, zones, screens, hits, boards, name: 'Văn phòng mặc định', custom: false };
   }
