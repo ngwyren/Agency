@@ -184,9 +184,12 @@ def _all_objs(c):
     out = list(c.objects)
     for ch in c.children: out += _all_objs(ch)
     return out
-def lib(name):
+POT_MATS = {'painted_concrete_02.002', 'Pot', 'Clay Pot', 'ceramic_bumped_grey'}
+POT_WHITE = mat('pot_white', '#f4f4f2', .35)
+PLANTS = os.path.join(OUT, 'assets', 'plants')      # free BlenderKit plants (snake, tropical, monstera, indoor, potted)
+def lib(name, path=None):
     if name not in _lib:
-        with bpy.data.libraries.load(ASSET_LIB, link=False) as (src, dst):
+        with bpy.data.libraries.load(path or ASSET_LIB, link=False) as (src, dst):
             dst.collections = [name]
         c = dst.collections[0]
         if 'ASSET_LIBRARY' not in bpy.data.collections:
@@ -199,12 +202,15 @@ def lib(name):
         pts = [o.matrix_world @ Vector(v) for o in obs for v in o.bound_box]
         lo = Vector([min(q[i] for q in pts) for i in range(3)]); hi = Vector([max(q[i] for q in pts) for i in range(3)])
         c.instance_offset = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)     # bottom-centre becomes the origin
+        for o in obs:                                                           # white ceramic pots for every plant
+            for slot in o.material_slots:
+                if slot.material and slot.material.name in POT_MATS: slot.material = POT_WHITE
         lc.exclude = True
         print('asset', name, tuple(round(v, 2) for v in hi - lo))
         _lib[name] = (c, hi - lo)
     return _lib[name]
-def asset(name, x, y, rz=0., z=0., s=1.):
-    c, _ = lib(name)
+def asset(name, x, y, rz=0., z=0., s=1., path=None):
+    c, _ = lib(name, path)
     e = bpy.data.objects.new(name, None); e.instance_type = 'COLLECTION'; e.instance_collection = c
     e.location = (x, y, z); e.rotation_euler[2] = rz; e.scale = (s, s, s)
     S.collection.objects.link(e); return e
@@ -378,12 +384,26 @@ def plant(x, y, s=1.):
     for i in range(10):
         a = i * 2.4; h = (.75 + (i % 4) * .17) * s
         sph(.19 * s, x + math.cos(a) * .2 * s, y + math.sin(a) * .2 * s, h, LEAF if i % 2 else LEAF2, (.8, .8, 1.4))
-plant(-10.3, 7.4, 1.5); plant(-4.9, 2.6, .9); plant(5.0, 7.4, 1.3); plant(-10.3, -7.3, 1.2); plant(-2.6, -2.2, 1.0)
+PLANT_FILES = {'tropical': 'Large Tropical Indoor Plant with Pot', 'snake': 'Snake plant in a pot',
+               'monstera': 'Indoor Monstera Plant on Green Pot', 'potted': 'Potted Plant', 'indoor': 'Indoor potted plant'}
+def real_plant(kind, x, y, rz=0., z=0., s=1.):
+    return asset(PLANT_FILES[kind], x, y, rz, z, s, path=os.path.join(PLANTS, kind + '.blend'))
+if USE_ASSETS and os.path.isdir(PLANTS):
+    for kind, x, y, rz, s in [('tropical', -10.2, 7.3, .3, 1.0), ('snake', -4.9, 2.6, 1., 1.), ('tropical', 5.0, 7.3, 2., .9),
+                              ('snake', -10.3, -7.2, .4, 1.1), ('monstera', -2.6, -2.2, .8, 1.3), ('monstera', 2.6, -5.0, 2.4, 1.2),
+                              ('snake', 5.2, -.6, 0., .9), ('tropical', -5.0, 7.5, 1.2, .85), ('potted', -4.0, -5.6, .5, 1.6)]:
+        real_plant(kind, x, y, rz, 0., s)
+    # small plants on a few desks (desk-local positions near the back corner)
+    for who, kind in [('Mia', 'indoor'), ('Olivia', 'potted'), ('Lucas', 'indoor'), ('Ava', 'potted')]:
+        x, y, rz = DESKS[who]
+        real_plant(kind, x + .72, y + .25, rnd.uniform(0, 6), TOP_Z.get(LOOK[who]['desk'], lib(LOOK[who]['desk'])[1].z), .55)
+else:
+    plant(-10.3, 7.4, 1.5); plant(-4.9, 2.6, .9); plant(5.0, 7.4, 1.3); plant(-10.3, -7.3, 1.2); plant(-2.6, -2.2, 1.0)
 # lounge sofa near front
 if USE_ASSETS:
     asset('Esra Lounge Chair', .0, -4.3, -.5); asset('Esra Lounge Chair', 2.0, -4.3, .5)
     asset('Upholstered Accent Chair', 1.0, -6.3, math.pi)
-    asset('Office Move', 6.4, 5.6, -2.2)
+    asset('Office Move', 7.7, 3.4, -2.2)
 else:
     box(3, 1.1, .45, 1.0, -4.0, .35, mat('sofa', '#dde2fb', .8), .2)
     box(3, .3, .8, 1.0, -3.55, .7, mat('sofa', '#dde2fb', .8), .14)
@@ -407,20 +427,69 @@ edge_rect(8.9, 2.6, 4.4, 10.4)            # export zone
 for (x, y) in [(9.8, 7.2), (9.8, 2.0), (6.9, 7.75), (-10.6, 7.6)]:
     sph(.07, x, y, 2.65 if x > 9 else 2.75, GLOW_O)
 
-# floating dashboard (UAE pipeline), turned to the camera
-r45 = radians(45); cx, cy, cz = 5.2, 5.4, 4.3
-def at(dx, dz, dn=0):  # local (dx along panel, dz up, dn toward camera)
-    return (cx + dx * math.cos(r45) + dn * math.sin(r45), cy + dx * math.sin(r45) - dn * math.cos(r45), cz + dz)
-box(4.6, .08, 2.8, *at(0, 0), WHITE, .06, rot=r45)
-box(4.7, .04, 2.9, *at(0, 0, -.05), BLUE, .04, rot=r45)
-text('UAE Pipeline · BLACK ROUGE', *at(-2.0, 1.05, .06), .2, INK, rot=(radians(90), 0, r45), align='LEFT')
-bars = [('A', 11), ('B', 7), ('C', 1), ('Drafts', 5), ('Leads', 19)]
+# ---------- data visualisation (ref: frosted-glass cards, blue data cubes, glass box with bars, donut on a plinth) ----------
+FROST  = mat('frost_glass', '#bfd2ff', .3, trans=1., ior=1.45)
+FROST_B= mat('frost_blue', '#5f86ff', .25, trans=.7, ior=1.45, emit=1.2)
+CUBE_B = mat('data_cube', '#2f6bff', .3)
+CUBE_L = mat('data_cube_l', '#9db8ff', .3, trans=.5)
+GREEN_D= mat('data_green', '#22c98d', .3, emit=2.)
+LINE_M = mat('data_line', '#c4d2ff', .4, emit=.6)
+MUTE   = mat('mute', '#8b90a0', .5)
+RX = (radians(90), 0, radians(90))          # text on a face that looks toward +x (camera side)
+RY = (radians(90), 0, 0)                     # text on a face that looks toward -y (camera side)
+
+def plinth(x, y, w, d, h=.22):
+    box(w, d, h, x, y, h / 2, WHITE, .05); box(w - .12, d - .12, .01, x, y, h + .004, WHITE2, .004)
+    return h
+
+def thin_line(pts, z=.03):
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        L = math.hypot(x1 - x0, y1 - y0)
+        box(L, .02, .01, (x0 + x1) / 2, (y0 + y1) / 2, z, LINE_M, 0, rot=math.atan2(y1 - y0, x1 - x0))
+
+# 1) sales pipeline as a row of frosted glass cards: Leads -> Emails -> Quotes -> PO
+CARDS = [('Leads', '19'), ('Emails', '5'), ('Quotes', '0'), ('PO', '0')]
+cy0 = 6.55
+thin_line([(-1.6, cy0), (4.0, cy0), (4.9, 5.6)])
+for i, (lab, val) in enumerate(CARDS):
+    x = -1.0 + i * 1.25; h = .95 + i * .28; w = .85 + i * .12
+    box(.05, w, h, x, cy0, .06 + h / 2, FROST, .03)
+    box(.06, w * .55, .05, x, cy0, .06 + h * .72, FROST_B, .02)                       # glowing header strip
+    text(lab, x + .04, cy0, .06 + h * .52, .17, INK, rot=RX)
+    text(val, x + .04, cy0, .06 + h * .28, .3, mat('blue_ink', '#2f5bff', .4), rot=RX)
+    box(.13, .13, .13, x - .62, cy0, .1, CUBE_B if i % 2 == 0 else CUBE_L, .015)      # data cube on the line
+for k in range(9):                                                                     # bits streaming into the last card
+    box(.07, .07, .07, 3.0 + k * .11, cy0 + (k % 3 - 1) * .1, .9 + (k % 2) * .1, CUBE_B if k % 3 else CUBE_L, .01)
+
+# 2) hub: white plinth with a frosted glass box holding blue bar blocks (UAE pipeline by grade)
+HX, HY = 5.75, 5.25
+ph = plinth(HX, HY, 1.9, 1.9, .26)
+box(1.3, 1.3, 1.2, HX, HY, ph + .6, FROST, .04)
+for dx in (-.65, .65):
+    for dy in (-.65, .65): box(.025, .025, 1.2, HX + dx, HY + dy, ph + .6, mat('edge_w', '#ffffff', .2, emit=.8), 0)
+bars = [('A', 11), ('B', 7), ('C', 1), ('Drafts', 5)]
 for i, (lab, v) in enumerate(bars):
-    h = .15 + 1.55 * v / 19; x = -1.6 + i * .8
-    box(.42, .1, h, *at(x, -1.05 + h/2, .08), BLUE if lab == 'Leads' else BLUE_L, .02, rot=r45)
-    text(lab, *at(x, -1.22, .07), .13, mat('mute', '#8b90a0', .5), rot=(radians(90), 0, r45))
-    text(str(v), *at(x, -1.05 + h + .14, .07), .15, INK, rot=(radians(90), 0, r45))
-box(.04, .04, 1.4, *at(0, -2.1), GREY, 0)   # stand
+    hb = .12 + .8 * v / 11
+    box(.2, .2, hb, HX - .42 + i * .28, HY - .1, ph + hb / 2 + .02, CUBE_B if lab == 'A' else FROST_B, .02)
+text('UAE Pipeline', HX, HY - .96, ph * .55, .12, INK, rot=RY)
+text("BLACK ROUGE · A 11  B 7  C 1  Drafts 5", HX, HY - .96, ph * .2, .07, MUTE, rot=RY)
+sph(.07, HX + .95, HY + .6, ph + .02, GREEN_D)
+
+# 3) donut chart on a small plinth (lead mix by channel)
+DX0, DY0 = -3.55, 6.3
+ph = plinth(DX0, DY0, 1.3, 1.3, .2)
+segs = [(0., .55, CUBE_B), (.57, .8, mat('donut_o', '#ff8a4c', .35)), (.82, .98, mat('donut_g', '#22c98d', .35))]
+for a0, a1, m in segs:
+    cdat = bpy.data.curves.new('donut', 'CURVE'); cdat.dimensions = '3D'; cdat.bevel_depth = .07; cdat.bevel_resolution = 6
+    sp = cdat.splines.new('POLY'); n = 64; sp.points.add(n)
+    for j in range(n + 1):
+        t = (a0 + (a1 - a0) * j / n) * math.tau
+        sp.points[j].co = (math.cos(t) * .38, math.sin(t) * .38, 0, 1)
+    o = bpy.data.objects.new('donut', cdat); S.collection.objects.link(o); o.data.materials.append(m)
+    o.location = (DX0, DY0, ph + .09); o.scale = (1, 1, .6)
+for k, m in enumerate([CUBE_B, mat('donut_o', '#ff8a4c', .35), mat('donut_g', '#22c98d', .35)]):
+    sph(.035, DX0 - .45, DY0 - .66 - k * 0, ph + .02, m) if False else None
+text('Leads by channel', DX0, DY0 - .66, ph * .5, .08, INK, rot=RY)
 
 # data-flow line: Leo -> Olivia -> Daniel -> You (glowing tube on the floor)
 GLOW_B = mat('dot_blue', '#2f6bff', .3, emit=5)
@@ -440,8 +509,8 @@ def flow(points, m=None, z=.09):
         if acc >= .16:
             acc = 0.; k += 1
             ang = math.atan2(p1.y - p0.y, p1.x - p0.x)
-            box(.09, .035, .02, p0.x, p0.y, z, GLOW_O if k % 7 == 0 else GLOW_B, .008, rot=ang)
-    for (x, y) in (points[0], points[-1]): sph(.07, x, y, z + .01, GLOW_O)
+            (sph(.035, p0.x, p0.y, z + .01, GREEN_D) if k % 6 == 0 else box(.1, .03, .015, p0.x, p0.y, z, GLOW_B, .006, rot=ang))
+    for (x, y) in (points[0], points[-1]): box(.12, .12, .12, x, y, z + .04, CUBE_B, .015)
 flow([(-1.95, 3.3), (-.4, 2.9), (.85, 3.3)])
 flow([(.85, 3.3), (2.2, 2.9), (3.65, 3.3)])
 flow([(3.65, 3.3), (5.0, 2.7), (5.9, 2.3)])
@@ -456,6 +525,10 @@ if CLOSEUP:
 bpy.ops.object.empty_add(location=(1.0, 2.1, .75) if CLOSEUP else (0, 1.5, 1.0)); foc = bpy.context.object
 cam.data.dof.use_dof = True; cam.data.dof.focus_object = foc; cam.data.dof.aperture_fstop = 1.8
 cam.location = (26 + 2.2, -26 + 2.6, 24 + .75) if CLOSEUP else (26 - .6, -26 - 2.2, 24 + 1.2)
+if os.environ.get('DMC_FOCUS'):          # e.g. DMC_FOCUS="3.5,5.5,8" -> close-up centred on (x, y) with that ortho scale
+    fx, fy, fs = map(float, os.environ['DMC_FOCUS'].split(','))
+    cam.location = (26 + fx, -26 + fy, 24 + .75); cam.data.ortho_scale = fs; cam.data.shift_x = cam.data.shift_y = 0
+    foc.location = (fx, fy, .75)
 
 bpy.ops.object.light_add(type='SUN', rotation=(radians(42), radians(-12), radians(-28)))
 sun = bpy.context.object; sun.data.energy = 3.2; sun.data.angle = radians(14); sun.data.color = (1, .97, .94)
