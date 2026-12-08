@@ -1697,7 +1697,7 @@ function setAgent(id, patch) {
 }
 const waitingCount = () => S.history.filter(t => t.status === 'review').length;
 function newTask(text, direct) {
-  return { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, direct: direct || null, title: '', createdAt: Date.now(), status: 'planning', plan: null, met: false, said: 0, report: '', reportDone: false, err: null, running: false, ctl: null, skip: false, ui: null, saveQ: Promise.resolve(), approvedAt: null };
+  return { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, direct: direct || null, title: '', createdAt: Date.now(), status: 'planning', plan: null, met: false, said: 0, report: '', reportDone: false, prevStatus: null, oldReport: false, err: null, running: false, ctl: null, skip: false, ui: null, saveQ: Promise.resolve(), approvedAt: null };
 }
 function directPlan(task, who) {
   return { understanding: '', questions: [], meeting: [], title: '', steps: [{ id: 's1', agent: who, brief: task.text, deliverable: 'Kết quả cho yêu cầu của bạn', needs: [], status: 'pending', text: '', truncated: false, err: null, feedback: null, prev: null, ui: null }] };
@@ -1727,15 +1727,18 @@ const progressOf = len => Math.min(.95, 1 - Math.exp(-len / 2600));
 async function advance(task) {
   if (task.running || (S.run && S.run !== task)) return;
   // Claim the team before the first await, so a second submit, retry or double click cannot start a parallel run.
-  task.running = true; task.err = null; task.skip = false; task.ctl = new AbortController(); S.run = task;
+  task.running = true; task.err = null; task.skip = false; task.ctl = new AbortController(); S.run = task; task.claimedAt = performance.now();
   task.status = task.plan ? (task.met ? 'working' : 'meeting') : 'planning';
   const sig = task.ctl.signal;
   renderAll(task);
+  if (task.plan) save(task);                     // a reload during the run keeps the revision request and the earlier version
   const sample = await untilAbort(S.ready, sig);
   if (sig.aborted || !sample) {                  // never started: leave the office as it is
-    if (sig.aborted) task.status = 'stopped';
+    if (sig.aborted) { if (!undoRevision(task)) task.status = 'stopped'; }
     else { task.status = 'error'; task.err = ERR.unavailable; samplingOff(task.err); }
     task.running = false; if (S.run === task) S.run = null;
+    if (A.You.st === 'wait' && !S.history.some(t => t.status === 'review')) setAgent('You', { st: 'idle', note: '' });
+    Stage.inbox(waitingCount());
     renderAll(task); renderBadges(); save(task);
     return;
   }
@@ -1762,11 +1765,11 @@ async function advance(task) {
     }
     const work = runSteps(task, sample); work.catch(() => {});
     if (!task.met) await meeting(task);
-    if (sig.aborted) throw { code: 'cancelled' };
+    if (sig.aborted) { await work.catch(() => {}); throw { code: 'cancelled' }; }   // release the team only once the stopped calls settle
     if (task.plan.steps.some(s => s.status !== 'done')) { task.status = 'working'; renderAll(task); renderOverview(); }
     await work;
     if (!task.direct && !task.reportDone) {      // a report cut short by Stop or an error is written again, never handed in
-      task.status = 'reviewing'; task.report = ''; task.plan.steps.forEach(s => { if (s.ui) s.ui.det.open = false; });
+      task.status = 'reviewing'; task.report = ''; task.oldReport = false; task.plan.steps.forEach(s => { if (s.ui) s.ui.det.open = false; });
       renderAll(task); if (S.shown === task && S.tab === 'work') pbody.scrollTo({ top: 0, behavior: REDUCE ? 'auto' : 'smooth' });
       setAgent('Daniel', { st: 'review', note: 'Rà soát kết quả của cả team' }); Stage.say('Daniel', 'Đang rà soát kết quả của cả team', 'work');
       let last = 0;
@@ -1774,7 +1777,7 @@ async function advance(task) {
       task.report = res.text; task.reportDone = true; renderReport(task);
       setAgent('Daniel', { st: 'idle', note: '' }); Stage.say('Daniel', null);
     }
-    task.status = 'review'; renderAll(task); save(task); renderOverview();
+    task.status = 'review'; task.prevStatus = null; task.oldReport = false; renderAll(task); save(task); renderOverview();
     say('Kết quả đã sẵn sàng để bạn duyệt.');
     deliverReport(task);
   } catch (e) {
@@ -1877,6 +1880,25 @@ async function doStep(task, s, sample) {
   }
 }
 function stopTask(task) { if (task && task.ctl) task.ctl.abort(); }
+// the second click of a double click on 'Giao việc' or 'Tiếp tục' lands on 'Dừng': ignore it
+function stopByClick(e, task) { if (!task || (e && e.detail > 1) || performance.now() - (task.claimedAt || 0) < 450) return; stopTask(task); }
+// drop the revision requests that never ran and give back the earlier versions; true when the task is back as it was
+function undoRevision(task) {
+  if (!task.plan || !task.prevStatus) return false;
+  const steps = task.plan.steps;
+  if (steps.some(s => s.status !== 'done' && !s.feedback)) return false;
+  steps.forEach(s => { if (s.feedback && s.status !== 'done') { s.text = s.prev || s.text; s.status = 'done'; s.feedback = s.prev = s.err = null; renderStep(task, s); } });
+  if (task.oldReport && task.report) { task.status = task.prevStatus; task.reportDone = true; task.prevStatus = null; task.oldReport = false; task.err = null; return true; }
+  return false;
+}
+// a revision that failed or was stopped: keep the earlier version instead
+function keepOld(task, s) {
+  if (S.run || task.running) { toast('Team đang làm một việc khác. Hãy đợi việc đó xong.'); return; }
+  s.text = s.prev || s.text; s.status = 'done'; s.feedback = s.prev = s.err = null;
+  if (task.plan.steps.every(x => x.status === 'done') && undoRevision(task)) { renderAll(task); save(task); renderOverview(); renderBadges(); if (task.status === 'review') { setAgent('You', { st: 'wait', note: task.title }); Stage.inbox(waitingCount()); } return; }
+  renderStep(task, s); save(task);
+  if (!S.off) advance(task);
+}
 function approve(task) {
   task.status = 'approved'; task.approvedAt = Date.now();
   const waiting = waitingCount();
@@ -1891,7 +1913,9 @@ function approve(task) {
 }
 function revise(task, s, feedback) {
   if (S.run || task.running) return;
-  s.feedback = feedback; s.prev = s.text; s.status = 'pending'; task.report = ''; task.reportDone = false;
+  // keep Daniel's report and the task's state until the revised part is really written
+  if (!task.prevStatus && (task.status === 'review' || task.status === 'approved')) { task.prevStatus = task.status; task.oldReport = !!task.reportDone; }
+  s.feedback = feedback; s.prev = s.text; s.status = 'pending'; s.err = null; task.reportDone = false;
   Stage.fly('You', s.agent, '#5b6478');
   advance(task);
 }
@@ -1952,6 +1976,7 @@ function renderPlan(task, light) {
   }
 }
 const STEP_PILL = { pending: ['Chờ', 'mute'], working: ['Đang làm', ''], done: ['Xong', 'ok'], error: ['Lỗi', 'bad'] };
+const FB_MAX = 8000;   // one limit for the feedback box, the saved record and loading it back
 function renderStepBody(s) { if (s.ui) s.ui.body.replaceChildren(s.text ? md(s.text) : ''); }
 function renderStep(task, s, focus) {
   const u = s.ui; if (!u) return;
@@ -1962,18 +1987,22 @@ function renderStep(task, s, focus) {
     s.status === 'error' ? h('div', { class: 'callout bad', text: s.err || ERR.upstream_error }) : null,
     s.feedback && s.status !== 'done' ? h('div', { class: 'callout', text: (s.status === 'working' ? `${s.agent} đang sửa theo góp ý của bạn: ` : 'Bên dưới là bản trước khi sửa. Góp ý của bạn: ') + `“${s.feedback}”` }) : null,
     s.status === 'done' && s.truncated ? h('div', { class: 'callout', text: 'Phần này bị cắt vì quá dài. Hãy yêu cầu sửa và chia nhỏ việc.' }) : null);
-  const canRevise = s.status === 'done' && !task.running && ['review', 'approved', 'stopped', 'error'].includes(task.status);
+  const halted = !task.running && ['review', 'approved', 'stopped', 'error'].includes(task.status);
+  const pendingFix = !!s.feedback && s.status !== 'done' && halted && (task.status === 'stopped' || task.status === 'error');
+  const canRevise = (s.status === 'done' || pendingFix) && halted;
   u.act.replaceChildren(); if (!(canRevise && u.fb.firstChild)) u.fb.replaceChildren();
-  if (s.status !== 'done') return;
-  u.act.append(copyBtn(() => s.text, 'Sao chép'));
+  if (s.status !== 'done' && !pendingFix) return;
+  if (s.text) u.act.append(copyBtn(() => s.text, 'Sao chép'));
   if (!canRevise) return;
-  u.act.append(h('button', { class: 'btn sm', type: 'button', text: 'Yêu cầu sửa', onclick: () => {
+  if (pendingFix) u.act.append(h('button', { class: 'btn sm', type: 'button', text: 'Giữ bản cũ', onclick: () => keepOld(task, s) }));
+  u.act.append(h('button', { class: 'btn sm', type: 'button', text: pendingFix ? 'Sửa góp ý' : 'Yêu cầu sửa', onclick: () => {
     if (u.fb.firstChild) { u.fb.replaceChildren(); return; }
-    const ta = h('textarea', { id: 'fb-' + task.id + '-' + s.id, 'aria-label': 'Góp ý cho ' + s.agent, placeholder: `Bạn muốn ${s.agent} sửa gì?` });
+    const ta = h('textarea', { id: 'fb-' + task.id + '-' + s.id, 'aria-label': 'Góp ý cho ' + s.agent, placeholder: `Bạn muốn ${s.agent} sửa gì?`, maxlength: FB_MAX });
+    if (pendingFix) ta.value = s.feedback;
     const keep = h('input', { type: 'checkbox', id: 'keep-' + task.id + '-' + s.id, checked: true });
     u.fb.append(h('div', { class: 'fb' }, ta,
       h('label', { class: 'keep', for: keep.id }, keep, `Ghi nhớ góp ý này cho các việc sau của ${s.agent}`),
-      h('div', { class: 'st-act', style: 'margin-top:0' }, h('button', { class: 'btn sm pri', type: 'button', text: `Gửi cho ${s.agent}`, disabled: !!S.run || !!S.off, onclick: () => {
+      h('div', { class: 'st-act', style: 'margin-top:0' }, h('button', { class: 'btn sm pri', type: 'button', text: `Gửi cho ${s.agent}`, disabled: !!S.off, onclick: () => {
         const v = ta.value.trim(); if (!v) { ta.focus(); return; }
         if (S.run) { toast('Team đang làm một việc khác. Hãy đợi việc đó xong.'); return; }
         if (keep.checked) { learn(s.agent, v); toast(`${s.agent} sẽ nhớ góp ý này cho các việc sau.`); }
@@ -1991,11 +2020,12 @@ function renderReport(task) {
   const el = task.ui.report;
   if (!task.report) { el.replaceChildren(); return; }
   const partial = !task.reportDone && task.status !== 'reviewing';
-  put(el, h('h3', { text: 'Báo cáo của Daniel' }), partial ? h('div', { class: 'callout', text: 'Daniel chưa viết xong báo cáo này. Khi team làm tiếp, Daniel sẽ viết lại từ đầu.' }) : null, md(task.report));
+  const note = task.oldReport ? 'Báo cáo này viết trước khi bạn yêu cầu sửa. Khi phần sửa xong, Daniel sẽ viết lại.' : 'Daniel chưa viết xong báo cáo này. Khi team làm tiếp, Daniel sẽ viết lại từ đầu.';
+  put(el, h('h3', { text: 'Báo cáo của Daniel' }), partial ? h('div', { class: 'callout', text: note }) : null, md(task.report));
 }
 function allText(task) {
   const parts = [`# ${task.title || 'Việc'}`, `Yêu cầu: ${task.text}`];
-  if (task.report) parts.push(task.reportDone ? '## Báo cáo của Daniel' : '## Báo cáo của Daniel (chưa viết xong)', task.report);
+  if (task.report) parts.push(task.reportDone ? '## Báo cáo của Daniel' : task.oldReport ? '## Báo cáo của Daniel (trước khi sửa)' : '## Báo cáo của Daniel (chưa viết xong)', task.report);
   if (task.plan) for (const s of task.plan.steps) if (s.text) parts.push(`---\n## ${s.agent}: ${s.deliverable}${s.feedback && s.status !== 'done' ? ' (bản trước khi sửa)' : ''}`, s.text);
   return parts.join('\n\n');
 }
@@ -2013,7 +2043,7 @@ function renderFoot(task) {
   el.replaceChildren();
   if (LIVE.has(st) && task.running) {
     if (st === 'meeting') row.append(h('button', { class: 'btn sm', type: 'button', text: 'Bỏ qua phần họp', onclick: () => { task.skip = true; } }));
-    row.append(h('button', { class: 'btn sm', type: 'button', text: 'Dừng', onclick: () => stopTask(task) }));
+    row.append(h('button', { class: 'btn sm', type: 'button', text: 'Dừng', onclick: e => stopByClick(e, task) }));
     el.append(row);
   } else if (st === 'review') {
     row.append(h('button', { class: 'btn pri', type: 'button', text: 'Duyệt kết quả', onclick: () => approve(task) }), copyBtn(() => allText(task), 'Sao chép tất cả'));
@@ -2023,7 +2053,7 @@ function renderFoot(task) {
     el.append(h('small', { text: 'Bạn đã duyệt lúc ' + when(task.approvedAt) + '. Việc gửi email hay báo giá vẫn do bạn thực hiện.' }), row);
   } else if (st === 'stopped' || st === 'error') {
     if (task.err) el.append(h('div', { class: 'callout bad', text: task.err }));
-    if (!S.off) row.append(h('button', { class: 'btn pri sm', type: 'button', text: st === 'error' ? 'Thử lại' : 'Tiếp tục', disabled: !!(S.run && S.run !== task), onclick: () => advance(task) }));
+    if (!S.off) row.append(h('button', { class: 'btn pri sm', type: 'button', text: st === 'error' ? 'Thử lại' : 'Tiếp tục', onclick: () => { if (S.run && S.run !== task) { toast('Team đang làm một việc khác. Hãy đợi việc đó xong.'); return; } advance(task); } }));
     if (task.plan && task.plan.steps.some(s => s.text)) row.append(copyBtn(() => allText(task), 'Sao chép phần đã có'));
     el.append(row);
   }
@@ -2231,7 +2261,7 @@ $('#dock').addEventListener('submit', e => {
   renderOverview(); showTask(task); advance(task);
 });
 $('#run-view').addEventListener('click', () => { if (S.run) showTask(S.run); });
-$('#run-stop').addEventListener('click', () => stopTask(S.run));
+$('#run-stop').addEventListener('click', e => stopByClick(e, S.run));
 
 /* ================= dialogs: 3D scene, help ================= */
 const wrap = $('#sheet-wrap'), sheet = $('#sheet'); let lastFocus = null;
@@ -2325,9 +2355,10 @@ const tasksCol = () => S.db.doc('data/users/' + S.uid + '/store').collection('ta
 function pack(task, cap) {
   const cut = (t, n) => (t || '').slice(0, n);
   return { id: task.id, text: cut(task.text, 6000), title: cut(task.title, 120), direct: task.direct || null, createdAt: task.createdAt, updatedAt: Date.now(), status: task.status, met: !!task.met, report: cut(task.report, 16000), reportDone: !!task.reportDone, approvedAt: task.approvedAt || null,
+    err: task.status === 'error' || task.status === 'stopped' ? cut(task.err, 400) || null : null, prevStatus: task.prevStatus || null, oldReport: !!task.oldReport,
     plan: task.plan ? { understanding: task.plan.understanding, questions: task.plan.questions, meeting: task.plan.meeting, steps: task.plan.steps.map(s => {
       const done = s.status === 'done', redo = !done && !!s.feedback;   // a revision not finished yet keeps the earlier version and the feedback
-      return { id: s.id, agent: s.agent, brief: s.brief, deliverable: s.deliverable, needs: s.needs, status: done ? 'done' : 'pending', text: done ? cut(s.text, cap) : redo ? cut(s.prev, cap) : '', truncated: !!s.truncated, feedback: redo ? cut(s.feedback, 2000) : null };
+      return { id: s.id, agent: s.agent, brief: s.brief, deliverable: s.deliverable, needs: s.needs, status: done ? 'done' : s.status === 'error' ? 'error' : 'pending', text: done ? cut(s.text, cap) : redo ? cut(s.prev, cap) : '', truncated: !!s.truncated, feedback: redo ? cut(s.feedback, FB_MAX) : null, err: done ? null : cut(s.err, 400) || null };
     }) } : null };
 }
 function save(task) {
@@ -2342,12 +2373,14 @@ function unpack(o) {
   const t = newTask(str(o.text, 6000), STAFF.includes(o.direct) ? o.direct : null); t.id = str(o.id, 40) || t.id; t.title = str(o.title, 120); t.createdAt = +o.createdAt || Date.now(); t.report = str(o.report, 16000); t.approvedAt = o.approvedAt || null; t.met = !!o.met;
   t.status = LIVE.has(o.status) ? 'stopped' : (PILL[o.status] ? o.status : 'stopped');
   // older records have no reportDone: only a report that reached review or approval is complete
+  t.err = t.status === 'error' || t.status === 'stopped' ? str(o.err, 400) || null : null;
+  t.prevStatus = o.prevStatus === 'review' || o.prevStatus === 'approved' ? o.prevStatus : null; t.oldReport = !!o.oldReport && !!t.prevStatus;
   t.reportDone = typeof o.reportDone === 'boolean' ? o.reportDone : !!t.report && (o.status === 'review' || o.status === 'approved');
   if (o.plan && Array.isArray(o.plan.steps)) {
     t.plan = { understanding: str(o.plan.understanding, 600), questions: (o.plan.questions || []).map(q => str(q, 260)), meeting: (o.plan.meeting || []).filter(m => m && WHO[m.who]).map(m => ({ who: m.who, say: str(m.say, 240) })),
       steps: o.plan.steps.filter(s => s && STAFF.includes(s.agent)).map(s => {
-        const done = s.status === 'done', text = str(s.text, 40000), feedback = done ? null : str(s.feedback, 2000) || null;
-        return { id: str(s.id, 12), agent: s.agent, brief: str(s.brief, 700), deliverable: str(s.deliverable, 90), needs: (s.needs || []).map(n => str(n, 12)), status: done ? 'done' : 'pending', text, truncated: !!s.truncated, err: null, feedback, prev: feedback ? text : null, ui: null };
+        const done = s.status === 'done', text = str(s.text, 40000), feedback = done ? null : str(s.feedback, FB_MAX) || null, err = done ? null : str(s.err, 400) || null;
+        return { id: str(s.id, 12), agent: s.agent, brief: str(s.brief, 700), deliverable: str(s.deliverable, 90), needs: (s.needs || []).map(n => str(n, 12)), status: done ? 'done' : err ? 'error' : 'pending', text, truncated: !!s.truncated, err, feedback, prev: feedback ? text : null, ui: null };
       }) };
     t.said = t.met ? t.plan.meeting.length : 0;
     if (!t.plan.steps.length) t.plan = null;
