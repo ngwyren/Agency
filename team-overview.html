@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team AI Export Sales</title>
+<meta name="claude:search" content="Sơ đồ trực quan của một team AI bán hàng xuất khẩu mỹ phẩm B2B gồm 1 giám đốc và 6 nhân viên. Trang có sơ đồ tổ chức, bảng swimlane cho từng giai đoạn từ tìm khách đến reorder, bảng đối chiếu với mô tả công việc, ví dụ luồng xử lý một yêu cầu và các điểm cần con người duyệt. Giống một slide giới thiệu cơ cấu tổ chức kèm quy trình bán hàng.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+<style>
+/* VOICE work: an internal briefing a sales lead shows their manager
+   IDEA a lip-tint swatch card: each staff member is a shade, the sales route is the strip they are swatched along
+   PICTURE org chart of director + 6 shaded staff, then a swimlane of the 8 sales stages with who leads and who supports
+   COLOUR white ground, deep rouge band, blush fields, six staff shades, plum ink; night is plum-black
+   TYPE Be Vietnam Pro 800 for titles, Be Vietnam Pro for text (full Vietnamese diacritics)
+   LAYOUT rouge title band with key figures; org chart full width; swimlane full width; then two-column details; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#170910);--ink:light-dark(#2a0a17,#f7e9ee);--mute:light-dark(#6d5560,#c9aab6);--rouge:#a3102f;--band:light-dark(#a3102f,#5c0a1d);--blush:light-dark(#fdebef,#2a1119);--line:light-dark(#ecd3da,#47222f);--card:light-dark(#ffffff,#21101a);
+--a1:#2f7d8c;--a2:#d0682a;--a3:#c21d4b;--a4:#7a3fa0;--a5:#3a6fc2;--a6:#2e8f5a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.4vw,50px)}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:10px}
+h3{font-size:18px;line-height:1.25}
+p{margin:0 0 12px;max-width:70ch}
+.hero{background:var(--band);color:#fff}
+.hero p{color:#fbdde5;font-size:17px;margin-top:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:1px;margin-top:28px;background:rgba(255,255,255,.25);border:1px solid rgba(255,255,255,.25);border-radius:10px;overflow:hidden}
+.kpi{background:var(--band);padding:14px 16px}
+.kpi b{display:block;font-size:clamp(28px,3.4vw,40px);line-height:1}
+.kpi span{font-size:14px;color:#fbdde5}
+.lede{color:var(--mute)}
+.fig{position:relative;min-height:340px;margin-top:18px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.lane{display:grid;grid-template-columns:200px repeat(8,minmax(92px,1fr));min-width:980px;border-top:1px solid var(--line)}
+.lane>div{border-bottom:1px solid var(--line);padding:10px 8px;font-size:14px;display:flex;align-items:center}
+.lane .hd{font-weight:700;font-size:13px;color:var(--mute);align-items:flex-end;line-height:1.25}
+.lane .who{font-weight:600;gap:8px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--c)}
+.cell{justify-content:center}
+.lead,.sup{display:block;width:100%;border-radius:6px;padding:6px 4px;text-align:center;font-size:13px;line-height:1.2}
+.lead{background:var(--c);color:#fff;font-weight:700}
+.sup{border:1.5px dashed var(--c);color:var(--ink)}
+.gate{background:var(--ink);color:var(--bg);font-weight:700}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px;color:var(--mute);margin-top:12px;align-items:center}
+.legend i{display:inline-block;width:28px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:6px}
+.alt{background:var(--blush)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px;margin-top:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;border-top:6px solid var(--c)}
+.card h3{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.card code{font-size:13px;color:var(--c);font-weight:600}
+.card ul{margin:8px 0 10px;padding-left:18px;font-size:15px}
+.card li{margin-bottom:3px}
+.out{font-size:13px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:700}
+.chip{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:600;font-size:14px;margin:0 8px 4px 0}
+.steps{list-style:none;padding:0;margin:14px 0 0;counter-reset:s}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.steps li::before{counter-increment:s;content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--c,var(--ink));color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
+.steps b{display:block}
+.steps span{font-size:15px;color:var(--mute)}
+.rules{list-style:none;padding:0;margin:12px 0 0}
+.rules li{padding:10px 0 10px 30px;border-bottom:1px solid var(--line);position:relative}
+.rules li::before{content:"";position:absolute;left:0;top:15px;width:16px;height:16px;border-radius:4px;background:var(--rouge)}
+.files{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:8px;margin-top:12px}
+.files div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:14px}
+.files b{display:block;font-size:14px}
+.note{font-size:13px;color:var(--mute);margin-top:12px}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute);font-weight:700}}
+@media(prefers-reduced-motion:no-preference){.lead{animation:sw .6s ease-out both}@keyframes sw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+  <div class="in">
+    <h1>Team AI Export Sales của DMC: 1 giám đốc, 6 nhân viên, phủ trọn quy trình từ tìm khách đến reorder</h1>
+    <p>Team hỗ trợ xuất khẩu B2B cho BLACK ROUGE, CAT'S LAB và các dự án OEM/ODM. Giám đốc AI nhận việc, chia cho đúng nhân viên, kiểm tra kết quả. Mọi thứ gửi ra ngoài công ty đều chờ người duyệt.</p>
+    <div class="kpis">
+      <div class="kpi"><b>7</b><span>vai trò AI (1 giám đốc + 6)</span></div>
+      <div class="kpi"><b>8</b><span>giai đoạn sales được theo dõi</span></div>
+      <div class="kpi"><b>9/9</b><span>nhiệm vụ trong JD có người phụ trách</span></div>
+      <div class="kpi"><b>0</b><span>email, báo giá, PO gửi đi khi chưa duyệt</span></div>
+    </div>
+  </div>
+</header>
+
+<section class="band">
+  <div class="in">
+    <h2>Cơ cấu: giám đốc điều phối, sáu nhân viên chia theo chuyên môn</h2>
+    <p class="lede">Người dùng (Sales Executive hoặc leader) chỉ cần giao việc cho Giám đốc. Giám đốc giao lại cho nhân viên, có thể cho nhiều người làm song song.</p>
+    <div class="fig" id="orgfig"><svg id="org" role="img" aria-label="Sơ đồ tổ chức: Leader DMC giao việc cho Giám đốc AI, Giám đốc giao cho 6 nhân viên"></svg></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="in">
+    <h2>Ai làm gì ở từng giai đoạn sales</h2>
+    <p class="lede">Ô đặc là người phụ trách chính, ô viền đứt là người hỗ trợ. Hàng cuối là các điểm bắt buộc phải có người thật duyệt.</p>
+    <div class="scroll" style="margin-top:14px"><div class="lane" id="lane"></div></div>
+    <div class="legend"><span><i style="background:var(--a3)"></i>Phụ trách chính</span><span><i style="border:1.5px dashed var(--a3)"></i>Hỗ trợ</span><span><i style="background:var(--ink)"></i>Người duyệt</span><span>Trên điện thoại, vuốt ngang để xem hết bảng.</span></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in">
+    <h2>Hồ sơ từng nhân viên</h2>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="in grid2">
+    <div>
+      <h2>Mọi nhiệm vụ trong 2 JD đều có người nhận</h2>
+      <p class="lede">Đối chiếu với JD Export Sales Executive và Sales Intern.</p>
+      <table class="stack">
+        <thead><tr><th>Nhiệm vụ trong JD</th><th>Phụ trách</th></tr></thead>
+        <tbody id="jd"></tbody>
+      </table>
+    </div>
+    <div>
+      <h2>Ví dụ: một yêu cầu chạy qua team như thế nào</h2>
+      <p class="lede">Yêu cầu: “Tìm 20 distributor K-beauty ở UAE cho BLACK ROUGE và soạn email chào hàng.”</p>
+      <ol class="steps" id="steps"></ol>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="in grid2">
+    <div>
+      <h2>Giới hạn an toàn: team soạn, con người quyết</h2>
+      <ul class="rules">
+        <li>Không tự gửi email, xác nhận PO, ký hợp đồng hay chuyển tiền.</li>
+        <li>Không tự đặt giá, MOQ hay hứa chứng nhận. Chỉ dùng dữ liệu công ty cung cấp.</li>
+        <li>Thông tin chưa kiểm chứng được ghi rõ là “CẦN XÁC MINH”.</li>
+        <li>Kiểm tra chính sách phân phối độc quyền trước khi chào hàng một thị trường.</li>
+        <li>Giá trong email phải khớp báo giá; PI phải khớp PO và chứng từ.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Công ty cần cung cấp để team chạy được</h2>
+      <p class="lede">Đặt trong thư mục <b>workspace/products/</b>. Đây là nguồn dữ liệu chuẩn duy nhất của team.</p>
+      <div class="files" id="files"></div>
+    </div>
+  </div>
+</section>
+
+<footer class="band alt">
+  <div class="in">
+    <p>Team chạy trên Claude Code: Giám đốc là phiên chính (file CLAUDE.md), 6 nhân viên là subagent (thư mục .claude/agents/). Mọi kết quả được lưu trong thư mục workspace/ để cả team cùng xem.</p>
+  </div>
+</footer>
+
+<script>
+{
+const A=[
+ {id:'market-researcher',n:'Nghiên cứu thị trường',c:'--a1',t:['Quy mô thị trường, xu hướng K-beauty, kênh bán','Đối thủ cùng phân khúc và giá bán lẻ','Quy định mỹ phẩm: CPNP, MoCRA, ASEAN, Halal…','Thuế và ưu đãi FTA với Hàn Quốc'],o:'workspace/markets/'},
+ {id:'lead-hunter',n:'Tìm kiếm khách hàng',c:'--a2',t:['Distributor, retailer, beauty store, nhà bán TMĐT','Brand owner cần OEM/ODM','Chấm điểm lead A/B/C, loại trừ thị trường độc quyền','Chọn triển lãm, lập danh sách buyer cần gặp'],o:'workspace/leads/, exhibitions/'},
+ {id:'outreach-writer',n:'Chào hàng và giao tiếp',c:'--a3',t:['Cold email và chuỗi 4 email follow-up','Trả lời inquiry, tư vấn sản phẩm, meeting','Catalogue, company profile, product list','Brief nội bộ gửi R&D, Marketing, nhà máy (Việt/Hàn)'],o:'workspace/emails/, sales-kit/, internal/'},
+ {id:'pricing-quotation',n:'Báo giá và đàm phán',c:'--a4',t:['Bảng giá theo SKU, MOQ, bậc số lượng','Giá EXW/FOB/CIF/DDP, Proforma Invoice','Báo giá OEM/ODM: công thức, bao bì, gia công','Chiến lược đàm phán, cảnh báo dưới giá sàn'],o:'workspace/quotes/'},
+ {id:'logistics-docs',n:'Logistics và chứng từ',c:'--a5',t:['Gửi sample, kế hoạch shipment','CI, PL, B/L, C/O, CFS, MSDS, COA','Hồ sơ đăng ký mỹ phẩm tại nước nhập','Đối chiếu PO và L/C với PI; hàng mẫu đi triển lãm'],o:'workspace/shipments/'},
+ {id:'account-manager',n:'Chăm sóc khách và CRM',c:'--a6',t:['Pipeline từ lead đến reorder','Nhắc follow-up, báo giá sắp hết hạn','Theo dõi chu kỳ reorder của nhà phân phối','Báo cáo doanh số tuần, tháng; xử lý khiếu nại'],o:'workspace/crm/'}
+];
+const S=['Tìm khách','Inquiry và tư vấn','Sample','Quotation','Negotiation','PO','Shipment','Chăm sóc, reorder'];
+// L = lead, s = support, per stage
+const M={'market-researcher':'s.......s','lead-hunter':'L.......','outreach-writer':'LLLss..s','pricing-quotation':'...LLs..','logistics-docs':'..s..LL.','account-manager':'sssssssL'};
+const G=['Duyệt email','','Duyệt gửi mẫu','Duyệt giá','Chốt điều kiện','Xác nhận PO','Duyệt chứng từ',''];
+
+const lane=document.getElementById('lane');
+let h='<div class="hd">Nhân viên</div>'+S.map(s=>`<div class="hd cell" style="justify-content:flex-start">${s}</div>`).join('');
+for(const a of A){
+  const m=M[a.id];
+  h+=`<div class="who" style="--c:var(${a.c})"><span class="dot"></span>${a.n}</div>`;
+  h+=S.map((s,i)=>{const k=m[i];return `<div class="cell" style="--c:var(${a.c})">${k==='L'?'<span class="lead">Chính</span>':k==='s'?'<span class="sup">Hỗ trợ</span>':''}</div>`}).join('');
+}
+h+='<div class="who">Leader / bạn</div>'+G.map(g=>`<div class="cell">${g?`<span class="lead gate">${g}</span>`:''}</div>`).join('');
+lane.innerHTML=h;
+
+document.getElementById('cards').innerHTML=A.map(a=>`<article class="card" style="--c:var(${a.c})"><h3>${a.n} <code>${a.id}</code></h3><ul>${a.t.map(x=>`<li>${x}</li>`).join('')}</ul><div class="out">Lưu kết quả tại ${a.o}</div></article>`).join('');
+
+const chip=i=>`<span class="chip" style="--c:var(${A[i].c})"><span class="dot"></span>${A[i].n}</span>`;
+const JD=[
+ ['Tìm kiếm khách hàng B2B quốc tế: distributor, retailer, beauty store',[1]],
+ ['Nghiên cứu thị trường, đối thủ, cơ hội mới',[0]],
+ ['Catalogue, company profile, product list, tài liệu bán hàng',[2]],
+ ['Email, online meeting, nền tảng B2B, follow-up, tư vấn sản phẩm',[2]],
+ ['Báo giá, MOQ, điều kiện thương mại, đàm phán',[3]],
+ ['Theo dõi inquiry, sample, quotation, negotiation, PO, shipment',[5,4]],
+ ['Chứng từ đơn hàng, thông tin sản phẩm',[4]],
+ ['Triển lãm ở nước ngoài, buyer meeting',[1,2,4]],
+ ['Database khách hàng, tracking sales, báo cáo định kỳ, chăm sóc khách hiện tại',[5]]
+];
+document.getElementById('jd').innerHTML=JD.map(r=>`<tr><td data-l="Nhiệm vụ">${r[0]}</td><td data-l="Phụ trách">${r[1].map(chip).join('')}</td></tr>`).join('');
+
+const ST=[
+ [null,'Giám đốc nhận yêu cầu','Kiểm tra workspace/products/: UAE đã có nhà phân phối độc quyền chưa? Còn thiếu dữ liệu gì?'],
+ [0,'Nghiên cứu thị trường UAE','Kênh bán chính, đối thủ K-beauty, yêu cầu đăng ký mỹ phẩm và Halal tại UAE.'],
+ [1,'Lập danh sách 20 distributor','Chạy song song với bước 2. Chấm điểm A/B/C, bỏ những khách đã có trong pipeline.'],
+ [2,'Soạn email chào hàng','Một email riêng cho từng khách hạng A, kèm chuỗi follow-up.'],
+ [5,'Cập nhật pipeline','Thêm lead vào CRM ở giai đoạn “lead”, đặt ngày follow-up.'],
+ [null,'Giám đốc kiểm tra và báo cáo','Tóm tắt bằng tiếng Việt, liệt kê những gì leader cần duyệt trước khi gửi.']
+];
+document.getElementById('steps').innerHTML=ST.map(s=>`<li style="${s[0]!==null?`--c:var(${A[s[0]].c})`:''}"><div><b>${s[1]}</b><span>${s[2]}</span></div></li>`).join('');
+
+const F=[['Catalogue','BLACK ROUGE, CAT\'S LAB: SKU, INCI, quy cách'],['Bảng giá xuất khẩu','Giá theo SKU, MOQ, chiết khấu, giá sàn'],['Năng lực OEM/ODM','MOQ sản xuất, lead time, dòng sản phẩm'],['Chứng nhận','CGMP, ISO 22716, CFS, Halal, Vegan…'],['Chính sách phân phối','Thị trường độc quyền, giá bán tối thiểu, kênh online']];
+document.getElementById('files').innerHTML=F.map(f=>`<div><b>${f[0]}</b>${f[1]}</div>`).join('');
+
+// Org chart
+const svg=document.getElementById('org'),box=document.getElementById('orgfig');
+const node=(x,y,w,h,fill,t1,t2,light)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" style="fill:${fill};stroke:${light?fill:'var(--line)'}" stroke-width="1.5"/>`+
+ `<text x="${x+w/2}" y="${y+h/2-(t2?3:-5)}" text-anchor="middle" font-size="15" font-weight="700" style="fill:${light?'#fff':'var(--ink)'};stroke:${fill}">${t1}</text>`+
+ (t2?`<text x="${x+w/2}" y="${y+h/2+16}" text-anchor="middle" font-size="13" style="fill:${light?'#fde3ea':'var(--ink)'};stroke:${fill}">${t2}</text>`:'');
+const draw=()=>{
+  const W=box.clientWidth;
+  const cols=W>=1000?6:W>=560?3:2, rows=Math.ceil(6/cols);
+  const gap=14, nw=(W-gap*(cols-1))/cols, nh=64;
+  const top=0, dy=nh+46, H=top+nh+46+nh+46+rows*(nh+gap)-gap+2;
+  box.style.height=H+'px';
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const dw=Math.min(300,W-20), dx=(W-dw)/2;
+  let s='<g style="color:var(--ink)">';
+  s+=node(dx,top,dw,nh,'var(--blush)','Leader / Sales Executive DMC','Giao việc, duyệt kết quả',false);
+  const y2=top+dy;
+  s+=`<line x1="${W/2}" y1="${top+nh}" x2="${W/2}" y2="${y2}" stroke="currentColor" stroke-width="1.5"/>`;
+  s+=`<text x="${W/2+8}" y="${top+nh+28}" font-size="13" fill="currentColor">giao việc ↓  báo cáo ↑</text>`;
+  s+=node(dx,y2,dw,nh,'#a3102f','Giám đốc AI','Lập kế hoạch, giao việc, kiểm duyệt',true);
+  const y3=y2+nh+46, bus=y2+nh+22;
+  s+=`<line x1="${W/2}" y1="${y2+nh}" x2="${W/2}" y2="${bus}" stroke="currentColor" stroke-width="1.5"/>`;
+  const xs=[];
+  A.forEach((a,i)=>{
+    const c=i%cols,r=Math.floor(i/cols),x=c*(nw+gap),y=y3+r*(nh+gap);xs.push(x+nw/2);
+    if(r===0) s+=`<line x1="${x+nw/2}" y1="${bus}" x2="${x+nw/2}" y2="${y}" stroke="currentColor" stroke-width="1.5"/>`;
+    if(r>0) s+=`<line x1="${x+nw/2}" y1="${y-gap}" x2="${x+nw/2}" y2="${y}" stroke="currentColor" stroke-width="1.5"/>`;
+    s+=node(x,y,nw,nh,`var(${a.c})`,a.n,W<560?'':a.id,true);
+  });
+  s+=`<line x1="${Math.min(...xs.slice(0,cols))}" y1="${bus}" x2="${Math.max(...xs.slice(0,cols))}" y2="${bus}" stroke="currentColor" stroke-width="1.5"/>`;
+  svg.innerHTML=s+'</g>';
+};
+const ro=new ResizeObserver(draw);ro.observe(box);
+}
+</script>
+</body>
+</html>

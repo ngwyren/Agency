@@ -1,0 +1,20 @@
+company,country,type,brand_or_oem,stage,last_contact,next_action,next_action_date,est_value_usd,probability,po_value_usd,notes
+Centrepoint (Landmark Group),UAE,retailer,brand,lead,,Leader duyệt email chào hàng,2026-12-10,,,,"2026-12-08: Score A. Buyer contact [CẦN XÁC MINH]; đã có son tint Hàn đối thủ (rom&nd, Peripera, TIRTIR). Nguồn: leads/uae-2026-12-08.csv"
+Crescite Beauty,UAE,ecommerce,brand,lead,,Leader duyệt email chào hàng,2026-12-10,,,,2026-12-08: Score A. Trang liên hệ [CẦN XÁC MINH]; nhập từ nhà cung cấp ủy quyền tại Hàn. Nguồn: leads/uae-2026-12-08.csv
+Gomi Mall General Trading (GOMI MALL UAE),UAE,distributor,brand,lead,,Leader duyệt email chào hàng,2026-12-10,,,,2026-12-08: Score A. Website/liên hệ [CẦN XÁC MINH]; danh mục thiên skincare; đang bị Assemble Corp mua 51%. Nguồn: leads/uae-2026-12-08.csv
+Koen Commerce,UAE,distributor,brand,lead,,Leader duyệt email chào hàng,2026-12-10,,,,2026-12-08: Score A. Website/liên hệ [CẦN XÁC MINH]; đang làm TIRTIR (đối thủ son tint). Nguồn: leads/uae-2026-12-08.csv
+Life Healthcare Group (Life Pharmacy),UAE,retailer,brand,lead,,Leader duyệt email chào hàng,2026-12-10,,,,2026-12-08: Score A. Website/liên hệ [CẦN XÁC MINH]; có thể ưu tiên brand do Olive Young tuyển chọn. Nguồn: leads/uae-2026-12-08.csv
+noon (Korean Beauty store),UAE,ecommerce,brand,lead,,Xác minh liên hệ,2026-12-12,,,,2026-12-08: Score A. Vendor contact [CẦN XÁC MINH]; vào qua brand store chính thức hoặc NPP địa phương. Nguồn: leads/uae-2026-12-08.csv
+Namshi,UAE,ecommerce,brand,lead,,Xác minh liên hệ,2026-12-12,,,,2026-12-08: Score A. Buyer contact [CẦN XÁC MINH]; đang làm TIRTIR (đối thủ). Nguồn: leads/uae-2026-12-08.csv
+K-Secret,UAE,retailer,brand,lead,,Xác minh liên hệ,2026-12-12,,,,2026-12-08: Score A. Domain website [CẦN XÁC MINH] (lấy từ báo chí). Nguồn: leads/uae-2026-12-08.csv
+K-Beauty ON (by KSouk),UAE,retailer,brand,lead,,Xác minh liên hệ,2026-12-12,,,,2026-12-08: Score A. Website/liên hệ [CẦN XÁC MINH]. Nguồn: leads/uae-2026-12-08.csv
+Lamise Beauty,UAE,retailer,brand,lead,,Xác minh liên hệ,2026-12-12,,,,"2026-12-08: Score A. Website/liên hệ [CẦN XÁC MINH]; thiên skincare, chưa rõ mảng trang điểm. Nguồn: leads/uae-2026-12-08.csv"
+Bellavest,UAE,distributor,brand,lead,,Xác minh liên hệ,2026-12-12,,,,2026-12-08: Score A. Thành phố và danh sách brand [CẦN XÁC MINH]. Nguồn: leads/uae-2026-12-08.csv
+Mamoso K-Beauty (kbeauty.ae),UAE,distributor,brand,lead,,Xác minh liên hệ,2026-12-15,,,,2026-12-08: Score B. Thông tin từ 2022 - hoạt động hiện tại [CẦN XÁC MINH]. Nguồn: leads/uae-2026-12-08.csv
+Sephora Middle East,UAE,retailer,brand,lead,,Xác minh liên hệ,2026-12-15,,,,2026-12-08: Score B. Rất chọn lọc; thực tế chỉ vào qua NPP địa phương; buyer contact [CẦN XÁC MINH]. Nguồn: leads/uae-2026-12-08.csv
+Faces (Chalhoub Group),UAE,retailer,brand,lead,,Xác minh liên hệ,2026-12-15,,,,2026-12-08: Score B. Mức độ K-beauty hiện tại [CẦN XÁC MINH]. Nguồn: leads/uae-2026-12-08.csv
+Seoul Routine,UAE,ecommerce,brand,lead,,Xác minh liên hệ,2026-12-15,,,,2026-12-08: Score B. Quy mô nhỏ; chưa rõ mảng trang điểm. Nguồn: leads/uae-2026-12-08.csv
+NOK (Natural Beauty of Korea),UAE,retailer,brand,lead,,Xác minh liên hệ,2026-12-15,,,,2026-12-08: Score B. Chỉ 1 nguồn thứ cấp; thông tin công ty [CẦN XÁC MINH]. Nguồn: leads/uae-2026-12-08.csv
+Al Ghurair Retail,UAE,retailer,brand,lead,,Xác minh liên hệ,2026-12-15,,,,"2026-12-08: Score C. Vận hành The Face Shop - phù hợp gián tiếp, có thể xung đột. Nguồn: leads/uae-2026-12-08.csv"
+National Distribution Company (NDC),Saudi Arabia,distributor,brand,lead,,Xác minh liên hệ,2026-12-15,,,,2026-12-08: Score B. Thị trường Saudi (overflow); hồ sơ 2019; K-beauty [CẦN XÁC MINH]. Nguồn: leads/uae-2026-12-08.csv
+Whites,Saudi Arabia,retailer,brand,lead,,Xác minh liên hệ,2026-12-15,,,,2026-12-08: Score B. Thị trường Saudi (overflow); kênh qua chương trình K-beauty của Chính phủ Hàn (06/2026). Nguồn: leads/uae-2026-12-08.csv

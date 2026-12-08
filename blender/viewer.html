@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agency</title>
+<meta name="claude:search" content="Mô hình 3D isometric của văn phòng một team bán hàng xuất khẩu, dựng trong Blender, màu trắng với điểm nhấn xanh tím, có bàn làm việc, phòng kính giám đốc, kệ hàng mỹ phẩm và container xuất khẩu. Người xem xoay bằng chuột trái, di chuyển bằng chuột giữa hoặc chuột phải, lăn chuột để phóng to.">
+<style>
+/* VOICE Apple-clean product render you can hold: white, quiet, one blue-violet accent
+   IDEA a Blender viewport stripped to the model, with Blender's own mouse habits
+   PICTURE the GLB office model fills the whole window
+   COLOUR #f3f5fc ground fading to white, ink #2b2f3a, accent #4b5be0
+   TYPE system UI (SF/Inter) only for the loader and a fading hint
+   LAYOUT full-screen canvas; one hint pill bottom-left that fades away */
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(90% 80% at 50% 45%,#ffffff 0%,#f3f5fc 70%,#e9edf8 100%);font:14px/1.4 Inter,-apple-system,system-ui,sans-serif;color:#2b2f3a}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none}
+#load div{background:rgba(255,255,255,.85);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:12px 18px;border-radius:999px;box-shadow:0 6px 24px rgba(40,50,90,.1)}
+#hint{position:fixed;left:16px;bottom:16px;background:rgba(255,255,255,.85);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);padding:9px 14px;border-radius:999px;font-size:13px;color:#5b6070;box-shadow:0 4px 16px rgba(40,50,90,.08);transition:opacity 1s;max-width:calc(100vw - 32px)}
+#hint b{color:#2b2f3a;font-weight:600}
+@media(prefers-reduced-motion:reduce){#hint{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="Mô hình 3D văn phòng DMC Export Sales"></canvas>
+<div id="load"><div id="lt">Đang tải mô hình 3D…</div></div>
+<div id="hint"><b>Chuột trái</b> xoay · <b>Chuột giữa</b> hoặc <b>chuột phải</b> di chuyển · <b>Lăn</b> phóng to · <b>Home</b> về góc đầu</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script>
+{
+const lt=document.getElementById('lt'),load=document.getElementById('load'),hint=document.getElementById('hint');
+if(!window.THREE||!THREE.GLTFLoader){lt.textContent='Không tải được thư viện 3D.';}
+else{
+const T=THREE,cv=document.getElementById('c');
+const R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(2,devicePixelRatio));R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.toneMappingExposure=1.15;
+R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;
+const S=new T.Scene();S.fog=new T.Fog(0xf3f5fc,62,105);
+S.add(new T.HemisphereLight(0xffffff,0xdfe4f5,.95));
+const sun=new T.DirectionalLight(0xfff6ee,1.25);sun.position.set(-12,26,18);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);
+Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:80});sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;S.add(sun);
+const fill=new T.DirectionalLight(0xe6ecff,.35);fill.position.set(20,10,-10);S.add(fill);
+
+// orthographic camera, Blender-style orbit around a target
+const cam=new T.OrthographicCamera(-1,1,1,-1,.1,400);
+const tgt=new T.Vector3(),home={th:Math.PI/4,ph:1.0,zoom:1,t:new T.Vector3(0,.8,0)};
+let th,ph,zoom,view=24;
+const reset=()=>{th=home.th;ph=home.ph;zoom=home.zoom;tgt.copy(home.t)};reset();
+const place=()=>{const d=60;cam.position.set(tgt.x+d*Math.sin(ph)*Math.sin(th),tgt.y+d*Math.cos(ph),tgt.z+d*Math.sin(ph)*Math.cos(th));cam.up.set(0,1,0);cam.lookAt(tgt);cam.zoom=zoom;cam.updateProjectionMatrix()};
+const size=()=>{const w=innerWidth,h=innerHeight,a=w/h,V=Math.max(view,view*1.25/a);R.setSize(w,h,false);cam.left=-V*a/2;cam.right=V*a/2;cam.top=V/2;cam.bottom=-V/2;cam.updateProjectionMatrix()};
+addEventListener('resize',size);size();
+
+// pan in screen space
+const pan=(dx,dy)=>{const h=(cam.top-cam.bottom)/cam.zoom/innerHeight;const right=new T.Vector3().setFromMatrixColumn(cam.matrix,0),up=new T.Vector3().setFromMatrixColumn(cam.matrix,1);tgt.addScaledVector(right,-dx*h).addScaledVector(up,dy*h)};
+const orbit=(dx,dy)=>{th-=dx*.006;ph=Math.min(1.5,Math.max(.12,ph-dy*.006))};
+
+// left = orbit, middle or right = pan, wheel = zoom toward the cursor
+let mode=null,lx=0,ly=0;const touches=new Map();let pinch=0,mid=null;
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'){touches.set(e.pointerId,[e.clientX,e.clientY]);cv.setPointerCapture(e.pointerId);return}
+  e.preventDefault();cv.focus();
+  mode=e.button===0?'orbit':'pan';lx=e.clientX;ly=e.clientY;cv.setPointerCapture(e.pointerId);cv.style.cursor=mode==='pan'?'move':'grabbing';fadeHint()});
+cv.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});
+cv.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch'){if(!touches.has(e.pointerId))return;const p=touches.get(e.pointerId);const dx=e.clientX-p[0],dy=e.clientY-p[1];touches.set(e.pointerId,[e.clientX,e.clientY]);
+    if(touches.size===1)orbit(dx,dy);else if(touches.size===2){const [a,b]=[...touches.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2];if(pinch)zoom=Math.min(8,Math.max(.4,zoom*d/pinch));if(mid)pan(m[0]-mid[0],m[1]-mid[1]);pinch=d;mid=m}fadeHint();return}
+  if(!mode)return;const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;mode==='pan'?pan(dx,dy):orbit(dx,dy)});
+const end=e=>{if(e.pointerType==='touch'){touches.delete(e.pointerId);pinch=0;mid=null;return}mode=null;cv.style.cursor=''};
+cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+cv.addEventListener('wheel',e=>{e.preventDefault();
+  // zoom toward the cursor
+  const r=cv.getBoundingClientRect(),nx=(e.clientX-r.left)/r.width*2-1,ny=-(e.clientY-r.top)/r.height*2+1;
+  const before=new T.Vector3(nx,ny,0).unproject(cam);zoom=Math.min(8,Math.max(.4,zoom*(e.deltaY<0?1.12:1/1.12)));cam.zoom=zoom;cam.updateProjectionMatrix();
+  const after=new T.Vector3(nx,ny,0).unproject(cam);tgt.add(before.sub(after));fadeHint()},{passive:false});
+cv.addEventListener('keydown',e=>{if(e.key==='Home'||e.key==='.'){reset();e.preventDefault()}
+  const k={ArrowLeft:[20,0],ArrowRight:[-20,0],ArrowUp:[0,20],ArrowDown:[0,-20]}[e.key];if(k){pan(-k[0],-k[1]);e.preventDefault()}
+  if(e.key==='+'||e.key==='=')zoom=Math.min(8,zoom*1.15);if(e.key==='-')zoom=Math.max(.4,zoom/1.15)});
+let faded=false;const fadeHint=()=>{if(faded)return;faded=true;setTimeout(()=>hint.style.opacity='0',4000)};
+setTimeout(fadeHint,6000);
+
+const onModel=g=>{
+  const m=g.scene;m.traverse(o=>{if(o.isMesh){const mt=o.material;o.receiveShadow=true;o.castShadow=!(mt&&mt.transparent);
+    if(mt&&mt.transparent){mt.depthWrite=false;mt.side=T.DoubleSide}if(mt&&mt.map)mt.map.anisotropy=8}});
+  S.add(m);home.t.set(.8,.8,-1);view=21;size();reset();
+  load.style.display='none'};
+// glTF JSON with the buffer embedded; stream it to show real progress, then parse
+(async()=>{try{const r=await fetch('office-model.json');const rd=r.body.getReader();const parts=[];let n=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;lt.textContent=`Đang tải mô hình 3D… ${(n/1048576).toFixed(1)} MB`}
+  const buf=new Uint8Array(n);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}
+  lt.textContent='Đang dựng cảnh…';new T.GLTFLoader().parse(buf.buffer,'',onModel,()=>{lt.textContent='Không đọc được mô hình 3D.'})}
+ catch(e){lt.textContent='Không tải được mô hình 3D.'}})();
+
+const loop=()=>{requestAnimationFrame(loop);place();R.render(S,cam)};loop();
+}
+}
+</script>
+</body>
+</html>

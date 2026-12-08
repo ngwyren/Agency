@@ -1,0 +1,342 @@
+"""Dựng văn phòng AI Export Sales DMC trong Blender (isometric, trắng + xanh tím).
+Chạy:  python build_office.py [--preview]   (cần module bpy, hoặc: blender -b -P build_office.py)
+Xuất:  office.blend và render PNG trong cùng thư mục.
+"""
+import bpy, math, os, sys
+from math import radians
+
+OUT = os.path.dirname(os.path.abspath(__file__))
+PREVIEW = '--preview' in sys.argv
+CLOSEUP = '--closeup' in sys.argv
+FONT = '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+S = bpy.context.scene
+
+# ---------- materials ----------
+def hexc(h, a=1.0):
+    h = h.lstrip('#'); r, g, b = (int(h[i:i+2], 16) / 255 for i in (0, 2, 4))
+    lin = lambda c: c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+    return (lin(r), lin(g), lin(b), a)
+
+_mats = {}
+def mat(name, color, rough=.55, metal=0., emit=0., trans=0., ior=1.45, alpha=1.):
+    if name in _mats: return _mats[name]
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    b = m.node_tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = hexc(color)
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    b.inputs['IOR'].default_value = ior
+    if trans: b.inputs['Transmission Weight'].default_value = trans
+    if emit:
+        b.inputs['Emission Color'].default_value = hexc(color)
+        b.inputs['Emission Strength'].default_value = emit
+    if alpha < 1: b.inputs['Alpha'].default_value = alpha
+    _mats[name] = m; return m
+
+WHITE  = mat('white', '#f7f8fb', .45)
+WHITE2 = mat('white_soft', '#eceef4', .6)
+FLOOR  = mat('floor', '#e9ecf4', .7)
+GREY   = mat('grey', '#c9cdd8', .5)
+DARK   = mat('dark', '#2b2f3a', .45)
+BLUE   = mat('blue', '#4b5be0', .35)
+BLUE_L = mat('blue_light', '#aab4f5', .5)
+PINK   = mat('pink', '#f4a7b6', .5)
+PINK_L = mat('pink_light', '#fbd9e0', .6)
+WOOD   = mat('oak', '#e6d4bd', .55)
+SKIN   = mat('skin', '#f2cdb4', .6)
+HAIR   = mat('hair', '#3a3440', .5)
+GLASS  = mat('glass', '#d6e0ff', .02, alpha=.16)
+SCREEN = mat('screen', '#9fb4ff', .3, emit=2.2)
+LEAF   = mat('leaf', '#4b5be0', .55)
+LEAF2  = mat('leaf2', '#6c7cf0', .55)
+INK    = mat('ink', '#2b2f3a', .5)
+
+def finish(o, m, bevel=.03, seg=3, smooth=True):
+    o.data.materials.append(m)
+    if bevel:
+        bm = o.modifiers.new('bevel', 'BEVEL'); bm.width = bevel; bm.segments = seg; bm.limit_method = 'ANGLE'
+    if smooth:
+        for p in o.data.polygons: p.use_smooth = True
+    return o
+
+def box(sx, sy, sz, x, y, z, m=WHITE, bevel=.03, rot=0):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, z), rotation=(0, 0, rot))
+    o = bpy.context.object; o.scale = (sx, sy, sz); bpy.ops.object.transform_apply(scale=True)
+    return finish(o, m, bevel)
+
+def cyl(r, h, x, y, z, m=WHITE, verts=48, bevel=.02, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=(x, y, z), rotation=rot)
+    return finish(bpy.context.object, m, bevel)
+
+def sph(r, x, y, z, m=WHITE, scale=(1, 1, 1)):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=r, location=(x, y, z))
+    o = bpy.context.object; o.scale = scale
+    return finish(o, m, 0)
+
+def text(body, x, y, z, size=.22, m=INK, rot=(radians(90), 0, 0), align='CENTER'):
+    bpy.ops.object.text_add(location=(x, y, z), rotation=rot)
+    o = bpy.context.object; o.data.body = body; o.data.size = size; o.data.extrude = .006
+    o.data.align_x = align; o.data.align_y = 'CENTER'
+    try: o.data.font = bpy.data.fonts.load(FONT, check_existing=True)
+    except Exception: pass
+    o.data.materials.append(m); return o
+
+# ---------- room (camera looks toward -x,+y; back walls at y=+8 and x=-11) ----------
+box(23, 17, .6, 0, 0, -.3, WHITE, bevel=.25)                 # floating slab
+box(22.4, 16.4, .04, 0, 0, .02, FLOOR, bevel=.02)            # floor finish
+for i in range(-10, 11, 2):                                   # subtle floor lines like ref
+    box(.015, 16.2, .005, i, 0, .045, WHITE2, bevel=0)
+box(22.4, .35, 3.6, 0, 8.05, 1.8, WHITE, bevel=.06)           # back wall
+box(.35, 16.4, 3.6, -11.05, 0, 1.8, WHITE, bevel=.06)         # left wall
+for x in (-6, -1.5, 6.5):                                     # windows in back wall
+    box(3.0, .1, 2.0, x, 7.85, 2.0, WHITE, bevel=.03)
+    box(2.7, .06, 1.75, x, 7.8, 2.0, mat('window', '#cfdcff', .1, emit=.6), bevel=.02)
+# brand wall
+box(5.2, .08, 1.3, 2.3, 7.85, 2.5, WHITE, bevel=.04)
+text('DMC Export Sales', 2.3, 7.8, 2.65, .42, INK)
+text("BLACK ROUGE · CAT'S LAB · OEM/ODM", 2.3, 7.8, 2.2, .16, mat('mute', '#8b90a0', .5))
+
+# ---------- director glass office (back-left corner) ----------
+box(5.6, .06, 2.6, -8.2, 2.2, 1.3, GLASS, bevel=.01)         # front glass
+box(.06, 5.8, 2.6, -5.4, 5.1, 1.3, GLASS, bevel=.01)          # side glass
+box(5.6, .1, .08, -8.2, 2.2, 2.62, WHITE, .02); box(.1, 5.8, .08, -5.4, 5.1, 2.62, WHITE, .02)
+box(5.4, 5.6, .03, -8.2, 5.1, .055, BLUE_L, bevel=.01)        # carpet
+
+# ---------- shared team table (concept: one long communal table, people around it) ----------
+ALU    = mat('aluminium', '#c9ccd1', .28, metal=.85)
+ALU_D  = mat('aluminium_dark', '#9da1a8', .35, metal=.8)
+BEZEL  = mat('bezel', '#121316', .3)
+KEYS   = mat('keys', '#2a2b30', .6)
+LCD    = mat('lcd', '#dfe7ff', .2, emit=1.6)
+CHAIRY = mat('chair_yellow', '#d9c445', .45, metal=.2)
+PLY    = mat('plywood', '#dcc7a6', .6)
+PAPER  = mat('paper', '#fbfbfa', .9)
+GREEN_G= mat('bottle_glass', '#5f8f62', .08, alpha=.75)
+LIPS   = mat('lipstick', '#b5122e', .35)
+GOLD   = mat('gold', '#c9a45a', .25, metal=.9)
+
+def parent(objs, x, y, rz, z=0.):
+    bpy.ops.object.empty_add(location=(x, y, z)); e = bpy.context.object; e.rotation_euler[2] = rz
+    for o in objs: o.parent = e
+    return e
+
+def macbook(x, y, rz, lid_open=radians(108), z=.75):
+    """Aluminium laptop (MacBook-style, no logo). Local frame: user sits at -y, screen at +y."""
+    parts = []
+    parts.append(box(.312, .218, .014, 0, 0, .007, ALU, .004))
+    parts.append(box(.27, .1, .002, 0, .035, .0145, KEYS, .001))                  # keyboard well
+    parts.append(box(.13, .075, .001, 0, -.06, .0145, ALU_D, .001))               # trackpad
+    bpy.ops.object.empty_add(location=(0, .109, .014)); hinge = bpy.context.object
+    lid = [box(.312, .006, .214, 0, 0, .107, ALU, .003), box(.3, .002, .2, 0, -.0035, .109, BEZEL, .001),
+           box(.285, .001, .18, 0, -.0048, .112, LCD, 0)]
+    for o in lid: o.parent = hinge
+    hinge.rotation_euler[0] = lid_open - radians(90)
+    parts.append(hinge)
+    return parent(parts, x, y, rz, z)
+
+def chair(x, y, rz):
+    parts = [box(.46, .44, .03, 0, 0, .46, PLY, .012), box(.44, .03, .26, 0, -.21, .74, PLY, .012)]
+    for dx in (-.2, .2):
+        for dy in (-.18, .18):
+            parts.append(cyl(.013, .46, dx, dy, .23, CHAIRY, 12, .004))
+        parts.append(cyl(.012, .32, dx, -.21, .6, CHAIRY, 12, .004))
+    return parent(parts, x, y, rz)
+
+TX, TY, TL, TW, TH = 1.0, 2.1, 7.4, 1.7, .75
+box(TL, TW, .045, TX, TY, TH - .022, mat('oak_top', '#8a6a4c', .5), .01)          # walnut-brown top like the concept
+for ex in (-TL/2 + .45, TL/2 - .45):                                              # plywood cabinet legs
+    box(.7, TW - .25, TH - .05, TX + ex, TY, (TH - .05) / 2, PLY, .01)
+    box(.6, .02, .25, TX + ex, TY - (TW - .25)/2 - .005, .2, mat('ply_dark', '#cdb68f', .6), .004)
+box(.7 * 0 + TL - 1.6, .04, .3, TX, TY, .5, PLY, .005)                            # stretcher
+
+SEATS = {   # name: (x, y, facing rz) ; rz=0 faces +y (toward the table from the near side)
+    'Mia':    (-1.6, TY + 1.15, math.pi), 'Leo':    (1.0, TY + 1.15, math.pi), 'Olivia': (3.6, TY + 1.15, math.pi),
+    'Peter':  (-1.6, TY - 1.15, 0.),      'Lucas':  (1.0, TY - 1.15, 0.),      'Ava':    (3.6, TY - 1.15, 0.),
+}
+ROLE = {'Mia': 'Market Research', 'Leo': 'Lead Generation', 'Olivia': 'Outreach',
+        'Peter': 'Pricing', 'Lucas': 'Logistics', 'Ava': 'Account Mgmt'}
+r45 = radians(45)
+def nameplate(label, x, y, z=2.05):
+    pw = max(1.5, len(label) * .12 + .35)
+    box(pw, .04, .38, x, y, z, WHITE, .035, rot=r45)
+    text(label, x + .03 * math.sin(r45), y - .03 * math.cos(r45), z, .17, INK, rot=(radians(90), 0, r45))
+
+import random
+rnd = random.Random(7)
+for name, (x, y, rz) in SEATS.items():
+    cx, cy = x, y
+    chair(cx, cy, rz)
+    # laptop on the table in front of the seat
+    d = .62 if rz == 0 else -.62
+    macbook(cx + rnd.uniform(-.08, .08), cy + d, rz + rnd.uniform(-.12, .12))
+    nameplate(f'{name} · {ROLE[name]}', cx, cy)
+    # seat marker for the DAZ figure (empty: import script snaps figures here)
+    bpy.ops.object.empty_add(type='ARROWS', location=(cx, cy, .46)); m = bpy.context.object
+    m.name = f'SEAT_{name}'; m.rotation_euler[2] = rz
+# Daniel stands at the head of the table
+bpy.ops.object.empty_add(type='ARROWS', location=(TX + TL/2 + .75, TY, 0)); m = bpy.context.object
+m.name = 'STAND_Daniel'; m.rotation_euler[2] = math.pi / 2
+nameplate('Daniel · Director', TX + TL/2 + .75, TY, 2.35)
+macbook(TX + TL/2 - .35, TY + .25, math.pi / 2 + .2)
+
+# table clutter: papers, catalogues, lipsticks, product boxes, bottles, mugs
+for i in range(26):
+    px, py = TX + rnd.uniform(-TL/2 + .3, TL/2 - .3), TY + rnd.uniform(-.55, .55)
+    box(.21, .297, .002, px, py, TH + .002 + i * .0004, PAPER, 0, rot=rnd.uniform(-.6, .6))
+for i in range(5):
+    px = TX + rnd.uniform(-TL/2 + .5, TL/2 - .5)
+    for k in range(rnd.randint(2, 4)):
+        box(.21, .28, .006, px, TY + rnd.uniform(-.1, .1), TH + .005 + k * .007, PINK_L if k % 2 else WHITE, .002, rot=rnd.uniform(-.3, .3))
+for i in range(9):    # lipstick samples
+    px, py = TX + rnd.uniform(-TL/2 + .4, TL/2 - .4), TY + rnd.uniform(-.35, .35)
+    cyl(.011, .06, px, py, TH + .03, INK, 16, .002); cyl(.008, .02, px, py, TH + .07, LIPS if i % 3 else GOLD, 16, .002)
+for i in range(4):    # product boxes
+    box(.06, .06, .14, TX + rnd.uniform(-3, 3), TY + rnd.uniform(-.4, .4), TH + .07, PINK if i % 2 else WHITE, .004, rot=rnd.uniform(0, 1))
+for i in range(3):    # water bottles
+    px, py = TX + rnd.uniform(-3, 3), TY + rnd.uniform(-.3, .3)
+    cyl(.035, .24, px, py, TH + .12, GREEN_G, 24, .01); cyl(.016, .03, px, py, TH + .255, WHITE, 16, .003)
+for i in range(4):    # mugs
+    cyl(.045, .09, TX + rnd.uniform(-3.2, 3.2), TY + rnd.uniform(-.45, .45), TH + .045, WHITE if i % 2 else BLUE_L, 24, .006)
+
+# ---------- approval desk (you) ----------
+box(1.8, .9, .045, -8.0, -1.6, .73, WHITE, .015)
+for dx in (-.82, .82): box(.05, .8, .7, -8.0 + dx, -1.6, .35, WHITE, .01)
+chair(-8.0, -2.35, 0.); macbook(-8.0, -1.75, 0., z=.755)
+bpy.ops.object.empty_add(type='ARROWS', location=(-8.0, -2.35, .46)); bpy.context.object.name = 'SEAT_You'
+for k in range(5): box(.21, .297, .006, -7.4, -1.5, .755 + k * .007, WHITE if k % 2 else PINK_L, .002)
+nameplate('You · Approval Desk', -8.0, -2.35)
+
+# ---------- meeting room (glass room) ----------
+cyl(.95, .045, -8.2, 5.1, .74, WHITE, 64, .015); cyl(.08, .72, -8.2, 5.1, .36, GREY, 24)
+for k in range(6):
+    a = k / 6 * math.tau
+    chair(-8.2 + math.cos(a) * 1.45, 5.1 + math.sin(a) * 1.45, a + math.pi / 2)
+nameplate('Meeting Room', -8.2, 5.1, 2.0)
+# whiteboard on left wall with pipeline bars
+box(.06, 3.6, 1.9, -10.84, -4.6, 1.9, WHITE, .03)
+text('Pipeline UAE', -10.78, -3.1, 2.55, .2, INK, rot=(radians(90), 0, radians(90)), align='RIGHT')
+for k, (n, m) in enumerate([(19, mat('bar1', '#4b5be0', .4)), (5, PINK), (0, GREY)]):
+    box(.02, max(.15, 2.8 * n / 19), .16, -10.8, -3.1 - max(.15, 2.8 * n / 19) / 2, 2.2 - k * .35, m, 0)
+
+# ---------- export corner: shelving with cosmetic cartons, pallets, container ----------
+def shelf(x, y):
+    for dx in (-1.2, 1.2):
+        for dy in (-.4, .4): box(.07, .07, 2.6, x + dx, y + dy, 1.3, BLUE, .01)
+    for z in (.25, .95, 1.65, 2.35):
+        box(2.5, .9, .05, x, y, z, BLUE, .01)
+        xx = x - 1.05
+        while xx < x + 1.0:
+            w = .32 + (abs(math.sin(xx * 7.3 + z)) * .18)
+            h = .3 + abs(math.cos(xx * 3.1 + z)) * .22
+            box(w, .7, h, xx + w / 2, y, z + .03 + h / 2, PINK_L if int(xx * 9 + z * 5) % 4 == 0 else WHITE, .02)
+            xx += w + .04
+shelf(6.9, 7.2)
+def pallet(x, y, stack=2, pink=False):
+    for k in range(3): box(1.2, .1, .1, x, y - .45 + k * .45, .05, WOOD, .01)
+    box(1.25, 1.1, .05, x, y, .13, WOOD, .01)
+    for i in range(2):
+        for j in range(2):
+            for s in range(stack):
+                box(.55, .5, .4, x - .3 + i * .6, y - .27 + j * .55, .36 + s * .42, PINK if (pink and s == stack - 1) else WHITE, .02)
+pallet(8.0, 1.2, 2, pink=True); pallet(8.0, -.4, 1); pallet(8.0, -2.0, 2)
+# shipping container (export)
+box(2.4, 5.0, 2.5, 9.8, 4.6, 1.29, BLUE, .05)
+for k in range(11): box(.02, .04, 2.2, 11.01, 2.6 + k * .4, 1.29, mat('blue_d', '#3e4cc4', .4), 0)
+box(2.2, .02, 2.2, 9.8, 2.09, 1.29, mat('blue_d', '#3e4cc4', .4), .01)
+text('EXPORT', 9.8, 2.06, 1.95, .38, WHITE)
+text('BUSAN → DUBAI', 9.8, 2.06, 1.5, .2, WHITE)
+
+# ---------- plants ----------
+def plant(x, y, s=1.):
+    cyl(.28 * s, .5 * s, x, y, .25 * s, WHITE, 40, .03)
+    for i in range(10):
+        a = i * 2.4; h = (.75 + (i % 4) * .17) * s
+        sph(.19 * s, x + math.cos(a) * .2 * s, y + math.sin(a) * .2 * s, h, LEAF if i % 2 else LEAF2, (.8, .8, 1.4))
+plant(-10.3, 7.4, 1.5); plant(-4.9, 2.6, .9); plant(5.0, 7.4, 1.3); plant(-10.3, -7.3, 1.2); plant(-2.6, -2.2, 1.0)
+# lounge sofa near front
+box(3, 1.1, .45, 1.0, -4.0, .35, mat('sofa', '#dde2fb', .8), .2)
+box(3, .3, .8, 1.0, -3.55, .7, mat('sofa', '#dde2fb', .8), .14)
+cyl(.6, .06, 1.0, -5.4, .5, WHITE, 48, .02); cyl(.08, .45, 1.0, -5.4, .25, GREY, 16)
+
+
+# ---------- ref-style extras: ground grid, glowing zone edges, dashboard, data-flow lines ----------
+GLOW = mat('glow', '#5b6cff', .3, emit=6.0)
+GLOW_O = mat('glow_orange', '#ff8a4c', .3, emit=8.0)
+GRIDM = mat('gridline', '#dfe3ee', .8)
+box(90, 90, .02, 0, 0, -.62, mat('ground', '#f1f3f9', .9), bevel=0)
+bpy.ops.mesh.primitive_grid_add(x_subdivisions=46, y_subdivisions=46, size=90, location=(0, 0, -.6))
+g = bpy.context.object; w = g.modifiers.new('wire', 'WIREFRAME'); w.thickness = .02; g.data.materials.append(GRIDM)
+
+def edge_rect(cx, cy, w, h, z=.075, t=.04, m=GLOW):
+    box(w, t, t, cx, cy - h/2, z, m, 0); box(w, t, t, cx, cy + h/2, z, m, 0)
+    box(t, h, t, cx - w/2, cy, z, m, 0); box(t, h, t, cx + w/2, cy, z, m, 0)
+edge_rect(1.0, 2.1, 12.4, 7.0)            # staff zone
+edge_rect(-8.2, 5.1, 5.4, 5.6)            # meeting room
+edge_rect(8.9, 2.6, 4.4, 10.4)            # export zone
+for (x, y) in [(9.8, 7.2), (9.8, 2.0), (6.9, 7.75), (-10.6, 7.6)]:
+    sph(.07, x, y, 2.65 if x > 9 else 2.75, GLOW_O)
+
+# floating dashboard (UAE pipeline), turned to the camera
+r45 = radians(45); cx, cy, cz = 5.2, 5.4, 4.3
+def at(dx, dz, dn=0):  # local (dx along panel, dz up, dn toward camera)
+    return (cx + dx * math.cos(r45) + dn * math.sin(r45), cy + dx * math.sin(r45) - dn * math.cos(r45), cz + dz)
+box(4.6, .08, 2.8, *at(0, 0), WHITE, .06, rot=r45)
+box(4.7, .04, 2.9, *at(0, 0, -.05), BLUE, .04, rot=r45)
+text('UAE Pipeline · BLACK ROUGE', *at(-2.0, 1.05, .06), .2, INK, rot=(radians(90), 0, r45), align='LEFT')
+bars = [('A', 11), ('B', 7), ('C', 1), ('Drafts', 5), ('Leads', 19)]
+for i, (lab, v) in enumerate(bars):
+    h = .15 + 1.55 * v / 19; x = -1.6 + i * .8
+    box(.42, .1, h, *at(x, -1.05 + h/2, .08), BLUE if lab == 'Leads' else BLUE_L, .02, rot=r45)
+    text(lab, *at(x, -1.22, .07), .13, mat('mute', '#8b90a0', .5), rot=(radians(90), 0, r45))
+    text(str(v), *at(x, -1.05 + h + .14, .07), .15, INK, rot=(radians(90), 0, r45))
+box(.04, .04, 1.4, *at(0, -2.1), GREY, 0)   # stand
+
+# data-flow line: Leo -> Olivia -> Daniel -> You (glowing tube on the floor)
+def flow(points, m=GLOW):
+    cd = bpy.data.curves.new('flow', 'CURVE'); cd.dimensions = '3D'; cd.bevel_depth = .03; cd.bevel_resolution = 4
+    sp = cd.splines.new('BEZIER'); sp.bezier_points.add(len(points) - 1)
+    for bp, (x, y) in zip(sp.bezier_points, points):
+        bp.co = (x, y, .09); bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    o = bpy.data.objects.new('flow', cd); bpy.context.collection.objects.link(o); o.data.materials.append(m)
+    for (x, y) in (points[0], points[-1]): sph(.12, x, y, .1, m)
+    return o
+flow([(1.0, 3.6), (2.3, 3.9), (3.6, 3.6)])
+flow([(3.6, 3.6), (5.6, 3.4), (5.15, 2.1)])
+flow([(5.15, 2.1), (4.0, -.4), (-2.0, -1.2), (-7.2, -1.6)])
+
+# ---------- camera, light, render ----------
+bpy.ops.object.camera_add(location=(26, -26, 24), rotation=(radians(58), 0, radians(45)))
+cam = bpy.context.object; cam.data.type = 'ORTHO'; cam.data.ortho_scale = 27.5; cam.data.shift_x = .075; cam.data.shift_y = .02; S.camera = cam
+if CLOSEUP:
+    cam.location = (26 + 1.0, -26 + 2.1, 24 + .75); cam.data.ortho_scale = 8.5; cam.data.shift_x = cam.data.shift_y = 0
+bpy.ops.object.empty_add(location=(1.0, 2.1, .75) if CLOSEUP else (0, 1.5, 1.0)); foc = bpy.context.object
+cam.data.dof.use_dof = True; cam.data.dof.focus_object = foc; cam.data.dof.aperture_fstop = 1.8
+cam.location = (26 + 1.0, -26 + 2.1, 24 + .75) if CLOSEUP else (26 - .6, -26 - 2.2, 24 + 1.2)
+
+bpy.ops.object.light_add(type='SUN', rotation=(radians(42), radians(-12), radians(-28)))
+sun = bpy.context.object; sun.data.energy = 3.2; sun.data.angle = radians(14); sun.data.color = (1, .97, .94)
+bpy.ops.object.light_add(type='AREA', location=(0, -6, 14)); fill = bpy.context.object
+fill.data.energy = 900; fill.data.size = 20; fill.data.color = (.92, .95, 1)
+
+world = bpy.data.worlds.new('w'); S.world = world; world.use_nodes = True
+bg = world.node_tree.nodes['Background']; bg.inputs['Color'].default_value = hexc('#f3f5fc'); bg.inputs['Strength'].default_value = 1.25
+
+S.render.engine = 'CYCLES'
+S.cycles.device = 'CPU'
+S.cycles.samples = 24 if PREVIEW else 96
+S.cycles.use_denoising = True
+S.cycles.max_bounces = 6
+S.render.resolution_x, S.render.resolution_y = (1000, 750) if PREVIEW else (2000, 1500)
+S.render.film_transparent = False
+S.view_settings.view_transform = 'AgX'
+try: S.view_settings.look = 'AgX - Medium High Contrast'
+except Exception: pass
+S.view_settings.exposure = .55
+
+bpy.ops.file.pack_all()
+if not CLOSEUP: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'office.blend'))
+S.render.filepath = os.path.join(OUT, ('closeup-' if CLOSEUP else '') + ('preview.png' if PREVIEW else 'office-render.png'))
+bpy.ops.render.render(write_still=True)
+print('DONE', S.render.filepath)
