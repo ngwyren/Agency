@@ -1,3 +1,5 @@
 blender/office.glb
+blender/office.blend
+blender/assets/
 *.blend1
 __pycache__/

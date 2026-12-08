@@ -3,6 +3,7 @@ Chạy:  python build_office.py [--preview]   (cần module bpy, hoặc: blender
 Xuất:  office.blend và render PNG trong cùng thư mục.
 """
 import bpy, math, os, sys
+from mathutils import Vector
 from math import radians
 
 OUT = os.path.dirname(os.path.abspath(__file__))
@@ -174,6 +175,39 @@ def nameplate(label, x, y, z=1.7):
 
 import random
 rnd = random.Random(7)
+
+# ---------- asset library (user's Assets.blend): collections are appended once and instanced ----------
+ASSET_LIB = os.environ.get('DMC_ASSETS', os.path.join(OUT, 'assets', 'Assets.blend'))
+USE_ASSETS = os.path.exists(ASSET_LIB) and '--no-assets' not in sys.argv
+_lib = {}
+def _all_objs(c):
+    out = list(c.objects)
+    for ch in c.children: out += _all_objs(ch)
+    return out
+def lib(name):
+    if name not in _lib:
+        with bpy.data.libraries.load(ASSET_LIB, link=False) as (src, dst):
+            dst.collections = [name]
+        c = dst.collections[0]
+        if 'ASSET_LIBRARY' not in bpy.data.collections:
+            holder = bpy.data.collections.new('ASSET_LIBRARY'); S.collection.children.link(holder)
+            bpy.context.view_layer.layer_collection.children['ASSET_LIBRARY'].exclude = True
+        bpy.data.collections['ASSET_LIBRARY'].children.link(c)
+        lc = bpy.context.view_layer.layer_collection.children['ASSET_LIBRARY']
+        lc.exclude = False; bpy.context.view_layer.update()                    # evaluate parents so matrix_world is real
+        obs = [o for o in _all_objs(c) if o.type == 'MESH' and not o.hide_render]
+        pts = [o.matrix_world @ Vector(v) for o in obs for v in o.bound_box]
+        lo = Vector([min(q[i] for q in pts) for i in range(3)]); hi = Vector([max(q[i] for q in pts) for i in range(3)])
+        c.instance_offset = ((lo.x + hi.x) / 2, (lo.y + hi.y) / 2, lo.z)     # bottom-centre becomes the origin
+        lc.exclude = True
+        print('asset', name, tuple(round(v, 2) for v in hi - lo))
+        _lib[name] = (c, hi - lo)
+    return _lib[name]
+def asset(name, x, y, rz=0., z=0., s=1.):
+    c, _ = lib(name)
+    e = bpy.data.objects.new(name, None); e.instance_type = 'COLLECTION'; e.instance_collection = c
+    e.location = (x, y, z); e.rotation_euler[2] = rz; e.scale = (s, s, s)
+    S.collection.objects.link(e); return e
 def desk(x, y, rz, w=1.5, d=.8):
     """White top on a thin metal frame (minimal studio desk) + monitor and clutter."""
     parts = [box(w, d, .035, 0, 0, TH - .018, WHITE, .008)]
@@ -210,31 +244,99 @@ def seat_at(name, x, y, rz):
     m.name = f'SEAT_{name}'; m.rotation_euler[2] = rz
     nameplate(f'{name} · {ROLE[name]}', cx, cy)
 
+def clutter(x, y, rz, top):
+    """Small cosmetics / mug next to the laptop, in desk-local coordinates."""
+    parts = []
+    for i in range(rnd.randint(1, 3)):
+        px, py = rnd.uniform(-.75, -.5), rnd.uniform(-.1, .2)
+        parts += [cyl(.011, .06, px, py, top + .03, INK, 16, .002), cyl(.008, .02, px, py, top + .07, LIPS if i % 2 else GOLD, 16, .002)]
+    for k in range(rnd.randint(1, 3)):
+        parts.append(box(.21, .28, .006, -.55, .22, top + .005 + k * .007, PINK_L if k % 2 else WHITE, .002, rot=rnd.uniform(-.2, .2)))
+    if rnd.random() < .6:
+        parts.append(cyl(.045, .09, .7, -.2, top + .045, WHITE if rnd.random() < .5 else BLUE_L, 24, .006))
+    else:
+        parts += [cyl(.035, .24, .7, -.18, top + .12, GREEN_G, 24, .01), cyl(.016, .03, .7, -.18, top + .255, WHITE, 16, .003)]
+    return parent(parts, x, y, rz)
+
+# each person gets a slightly different setup (desk, chair, computer, extras); dx, dy in desk-local metres
+LOOK = {
+    'Mia':    dict(desk='Ikea Desk', chair='HM Embody Chair White/White',
+                   items=[('Apple MacBook Pro 14 M4 silver', -.1, -.1, 0, 1), ('E700 Wireless Bluetooth Headphones', .55, .1, .4, 1),
+                          ('Paper piles', .45, .15, .3, .35)]),
+    'Leo':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
+                   items=[('Apple iMac 2024', 0, .1, 0, 1), ('Logitech MX4 White Ergonomic Mouse', .35, -.15, .2, 1)]),
+    'Olivia': dict(desk='Ikea Desk With two Drawer', chair='Office Chair',
+                   items=[('Apple MacBook Pro 14 M4 silver', -.05, -.08, -.1, 1), ('IPhone 17 Pro and MacBook M4 Pro Set', .4, .1, .5, .8)]),
+    'Peter':  dict(desk='Desk', chair='Office Chair',
+                   items=[('Apple iMac 2024', -.2, .1, 0, 1), ('Paper piles', .55, 0, -.2, .35), ('Apple keyboard wireless', .5, -.25, .1, 1)]),
+    'Lucas':  dict(desk='IKEA EKEDALEN table 180 white', chair='HM Embody Chair White/White',
+                   items=[('Apple MacBook Pro 14 M4 silver', -.2, -.1, .1, 1), ('Apple Mac Mini M6', .45, .2, 0, 1),
+                          ('Paper piles', .55, -.1, .5, .4)]),
+    'Ava':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
+                   items=[('Apple MacBook Pro 14 M4 silver', -.25, -.1, .15, 1), ('Apple iMac 2024', .35, .15, -.15, .85),
+                          ('Razer Viper Mini Signature Edition', .65, -.2, .3, 1)]),
+}
+TOP_Z = {'Ikea Desk': .76}      # desks whose bounding box includes parts above the top
+
+def workstation(name, x, y, rz):
+    L = LOOK[name]
+    c, s_ = math.cos(rz), math.sin(rz)
+    loc = lambda dx, dy: (x + dx * c - dy * s_, y + dx * s_ + dy * c)
+    top = TOP_Z.get(L['desk'], lib(L['desk'])[1].z)
+    asset(L['desk'], x, y, rz)
+    cx, cy = loc(0, -.72)
+    asset(L['chair'], cx, cy, rz + math.pi + rnd.uniform(-.3, .3))
+    for item, dx, dy, r, sc in L['items']:
+        asset(item, *loc(dx, dy), rz + r, top, sc)
+    clutter(x, y, rz, top)
+    bpy.ops.object.empty_add(type='ARROWS', location=(cx, cy, .46)); m = bpy.context.object
+    m.name = f'SEAT_{name}'; m.rotation_euler[2] = rz
+    nameplate(f'{name} · {ROLE[name]}', cx, cy)
+
 for name, (x, y, rz) in DESKS.items():
-    desk(x, y, rz); seat_at(name, x, y, rz)
+    if USE_ASSETS: workstation(name, x, y, rz)
+    else: desk(x, y, rz); seat_at(name, x, y, rz)
 
 # Daniel: his own larger desk facing the team; marker for a standing figure beside it
 DX, DY = 5.75, 2.6
-desk(DX, DY, math.pi / 2, 1.8, .9)
-chair(DX + .65, DY - .15, math.pi / 2)
-macbook(DX + .1, DY - .15, math.pi / 2 + .1)
-bpy.ops.object.empty_add(type='ARROWS', location=(DX + .25, DY - 1.25, 0)); m = bpy.context.object
+if USE_ASSETS:
+    asset('Desk', DX, DY, math.pi / 2)
+    asset('Executive Chair', DX + .75, DY, -math.pi / 2)
+    top = lib('Desk')[1].z
+    asset('Apple iMac 2024', DX - .1, DY + .1, math.pi / 2, top)
+    asset('Apple MacBook Pro 14 M4 silver', DX + .1, DY - .55, math.pi / 2 + .25, top)
+    asset('Paper piles', DX - .05, DY - 1.0, .3, top, .8)
+else:
+    desk(DX, DY, math.pi / 2, 1.8, .9)
+    chair(DX + .65, DY - .15, math.pi / 2)
+    macbook(DX + .1, DY - .15, math.pi / 2 + .1)
+bpy.ops.object.empty_add(type='ARROWS', location=(DX + .25, DY - 1.5, 0)); m = bpy.context.object
 m.name = 'STAND_Daniel'; m.rotation_euler[2] = math.pi / 2
-nameplate('Daniel · Director', DX + .25, DY - 1.25, 2.1)
+nameplate('Daniel · Director', DX + .25, DY - 1.5, 2.1)
 
 # ---------- approval desk (you) ----------
-box(1.8, .9, .045, -8.0, -1.6, .73, WHITE, .015)
-for dx in (-.82, .82): box(.05, .8, .7, -8.0 + dx, -1.6, .35, WHITE, .01)
-chair(-8.0, -2.35, 0.); macbook(-8.0, -1.75, 0., z=.755)
+if USE_ASSETS:
+    asset('Ikea Desk With two Drawer', -8.0, -1.6, 0.)
+    top = lib('Ikea Desk With two Drawer')[1].z
+    asset('HM Embody Chair White/White', -8.0, -2.3, math.pi)
+    asset('Apple iMac 2024', -8.0, -1.45, 0., top)
+    asset('Logitech MX4 White Ergonomic Mouse', -7.6, -1.75, .2, top)
+else:
+    box(1.8, .9, .045, -8.0, -1.6, .73, WHITE, .015)
+    for dx in (-.82, .82): box(.05, .8, .7, -8.0 + dx, -1.6, .35, WHITE, .01)
+    chair(-8.0, -2.35, 0.); macbook(-8.0, -1.75, 0., z=.755)
 bpy.ops.object.empty_add(type='ARROWS', location=(-8.0, -2.35, .46)); bpy.context.object.name = 'SEAT_You'
 for k in range(5): box(.21, .297, .006, -7.4, -1.5, .755 + k * .007, WHITE if k % 2 else PINK_L, .002)
 nameplate('You · Approval Desk', -8.0, -2.35)
 
 # ---------- meeting room (glass room) ----------
-cyl(.95, .045, -8.2, 5.1, .74, WHITE, 64, .015); cyl(.08, .72, -8.2, 5.1, .36, GREY, 24)
-for k in range(6):
-    a = k / 6 * math.tau
-    chair(-8.2 + math.cos(a) * 1.45, 5.1 + math.sin(a) * 1.45, a + math.pi / 2)
+if USE_ASSETS:
+    asset('Modern White Conference Room Set', -8.2, 5.0, math.pi / 2)
+else:
+    cyl(.95, .045, -8.2, 5.1, .74, WHITE, 64, .015); cyl(.08, .72, -8.2, 5.1, .36, GREY, 24)
+    for k in range(6):
+        a = k / 6 * math.tau
+        chair(-8.2 + math.cos(a) * 1.45, 5.1 + math.sin(a) * 1.45, a + math.pi / 2)
 nameplate('Meeting Room', -8.2, 5.1, 2.0)
 # whiteboard on left wall with pipeline bars
 box(.06, 3.6, 1.9, -10.84, -4.6, 1.9, WHITE, .03)
@@ -278,9 +380,14 @@ def plant(x, y, s=1.):
         sph(.19 * s, x + math.cos(a) * .2 * s, y + math.sin(a) * .2 * s, h, LEAF if i % 2 else LEAF2, (.8, .8, 1.4))
 plant(-10.3, 7.4, 1.5); plant(-4.9, 2.6, .9); plant(5.0, 7.4, 1.3); plant(-10.3, -7.3, 1.2); plant(-2.6, -2.2, 1.0)
 # lounge sofa near front
-box(3, 1.1, .45, 1.0, -4.0, .35, mat('sofa', '#dde2fb', .8), .2)
-box(3, .3, .8, 1.0, -3.55, .7, mat('sofa', '#dde2fb', .8), .14)
-cyl(.6, .06, 1.0, -5.4, .5, WHITE, 48, .02); cyl(.08, .45, 1.0, -5.4, .25, GREY, 16)
+if USE_ASSETS:
+    asset('Esra Lounge Chair', .0, -4.3, -.5); asset('Esra Lounge Chair', 2.0, -4.3, .5)
+    asset('Upholstered Accent Chair', 1.0, -6.3, math.pi)
+    asset('Office Move', 6.4, 5.6, -2.2)
+else:
+    box(3, 1.1, .45, 1.0, -4.0, .35, mat('sofa', '#dde2fb', .8), .2)
+    box(3, .3, .8, 1.0, -3.55, .7, mat('sofa', '#dde2fb', .8), .14)
+cyl(.45, .05, 1.0, -5.2, .42, WHITE, 48, .02); cyl(.06, .4, 1.0, -5.2, .2, GREY, 16)
 
 
 # ---------- ref-style extras: ground grid, glowing zone edges, dashboard, data-flow lines ----------
