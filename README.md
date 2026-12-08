@@ -37,6 +37,8 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 - Dữ liệu chưa xác minh được đánh dấu `[CẦN XÁC MINH]`.
 
 ## App văn phòng AI (`app/`)
+**Hiện app đang ở bản sạch:** chỉ hiện văn phòng 3D và các nhân viên. Các phần khác của giao diện đang ẩn và sẽ được thêm lại dần, gồm thanh trên cùng, khung giao việc, nút góc nhìn, bảng tổng quan, hàng avatar, nhãn tên và thẻ thông tin. Danh sách phần đang ẩn nằm trong CSS, ở dòng `.clean … {display:none}`. Bỏ một mục khỏi danh sách để hiện lại phần đó, hoặc bỏ `class="clean"` ở `#app` để hiện lại tất cả.
+
 Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Daniel mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
 
 - `index.html`: toàn bộ app.

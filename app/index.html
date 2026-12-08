@@ -39,6 +39,9 @@ button{cursor:pointer}
 .stage-note{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:5;max-width:min(440px,82%);padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.9);color:var(--ink-2);font-weight:500;text-align:center}
 .card{background:var(--card);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--shadow)}
 .hud-off .top .tabs,.hud-off #left,.hud-off #strip,.hud-off .viewctl{display:none!important}
+/* Clean base: only the 3D office is shown for now. Each selector below is one part of the interface;
+   take a selector out of this list to bring that part back (remove class="clean" on #app for all of them). */
+.clean .top,.clean #left,.clean #strip,.clean .viewctl,.clean .dock-wrap,.clean #pins,.clean #card,.clean #panel{display:none!important}
 
 /* top bar */
 .top{position:absolute;left:0;right:0;top:0;z-index:30;display:flex;align-items:center;gap:12px;padding:12px 16px;pointer-events:none}
@@ -304,8 +307,8 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
 </style>
 </head>
 <body>
-<div id="app">
-  <canvas id="gl" tabindex="0" aria-label="Văn phòng 3D. Kéo để di chuyển, chuột phải hoặc Shift kéo để xoay, cuộn để phóng to, bấm vào một nhân viên để xem việc của họ."></canvas>
+<div id="app" class="clean">
+  <canvas id="gl" tabindex="0" aria-label="Văn phòng 3D. Kéo để di chuyển, chuột phải hoặc Shift kéo để xoay, cuộn để phóng to."></canvas>
   <div id="pins" aria-hidden="true"></div>
   <div class="stage-note" id="stage-note">Đang dựng văn phòng 3D…</div>
 
@@ -387,7 +390,8 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
 /* ================= helpers ================= */
 const $ = (s, el = document) => el.querySelector(s);
 const app = $('#app');
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const isClean = () => app.classList.contains('clean');   // clean base: the interface is hidden, only the 3D office shows
+const clamp =(v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => (t < .5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
 const easeOut = t => 1 - (1 - t) ** 3;
@@ -2340,11 +2344,12 @@ function freeRect() {
   const W = app.clientWidth, H = app.clientHeight, phone = W < 720, hud = !app.classList.contains('hud-off');
   const topEl = $('.top'), stripEl = $('#strip'), left = $('#left'), panel = $('#panel'), dock = $('#dock');
   const ar = app.getBoundingClientRect(), below = el => el.getBoundingClientRect().bottom - ar.top + 4;
-  let top = below(topEl);
-  if (hud) for (const el of [$('.tabs'), stripEl]) if (getComputedStyle(el).display !== 'none') top = Math.max(top, below(el));
-  const lw = hud && getComputedStyle(left).display !== 'none' ? left.offsetLeft + left.offsetWidth + 8 : 0;
-  const open = panel.classList.contains('open');
-  let rw = open && !phone ? W - panel.offsetLeft + 8 : 0, bottom = (dock.offsetHeight || 120) + 24;
+  const shown = el => el.getClientRects().length > 0;   // false when the element or a parent is hidden (clean base, H key)
+  let top = shown(topEl) ? below(topEl) : 12;
+  if (hud) for (const el of [$('.tabs'), stripEl]) if (shown(el)) top = Math.max(top, below(el));
+  const lw = hud && shown(left) ? left.offsetLeft + left.offsetWidth + 8 : 0;
+  const open = panel.classList.contains('open') && shown(panel);
+  let rw = open && !phone ? W - panel.offsetLeft + 8 : 0, bottom = shown(dock) ? dock.offsetHeight + 24 : 12;
   if (open && phone) bottom = H - panel.offsetTop + 8;
   if (rw > W * .62) rw = 0;
   return { x: lw, y: top, w: Math.max(160, W - lw - rw), h: Math.max(140, H - top - bottom) };
@@ -2415,7 +2420,7 @@ async function connectStore() {
   renderOverview();
   if (S.tab !== 'office') renderPanel();
   const waiting = S.history.filter(t => t.status === 'review');
-  if (waiting.length && !S.run) { setAgent('You', { st: 'wait', note: waiting[0].title }); Stage.inbox(waiting.length); if (!S.shown) S.shown = waiting[0]; toast(`Có ${waiting.length} việc đang chờ bạn duyệt trong tab Công việc.`, 5000); }
+  if (waiting.length && !S.run) { setAgent('You', { st: 'wait', note: waiting[0].title }); Stage.inbox(waiting.length); if (!S.shown) S.shown = waiting[0]; if (!isClean()) toast(`Có ${waiting.length} việc đang chờ bạn duyệt trong tab Công việc.`, 5000); }
 }
 
 /* ================= start ================= */
@@ -2452,11 +2457,12 @@ function start(data) {
   if (!Stage.ok) { const n = $('#stage-note'); n.textContent = Stage.reason; n.hidden = false; }
   Stage.freeRect = freeRect;
   Stage.onPick = id => {
+    if (isClean()) return;                       // nothing to open while the interface is hidden
     if (id === 'You') { const w = S.history.find(t => t.status === 'review'); if (w) showTask(w); else { selectAgent(null); $('#task').focus(); } return; }
     selectAgent(id);
   };
   Stage.onFrame = positionCard;
-  Stage.hud = () => { const off = app.classList.toggle('hud-off'); layoutChrome(); if (off) toast('Đã ẩn các thẻ. Bấm H để hiện lại.'); };
+  Stage.hud = () => { if (isClean()) return; const off =app.classList.toggle('hud-off'); layoutChrome(); if (off) toast('Đã ẩn các thẻ. Bấm H để hiện lại.'); };
   buildTeamList(); for (const t of TEAM) renderTeamRow(t.id);
   renderOverview(); renderDock(); updateHint();
   if (data && typeof data === 'object') {
