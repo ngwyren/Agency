@@ -1,9 +1,9 @@
 """Ghép nhân vật xuất từ DAZ Studio vào office.blend.
 
 Đặt file vào thư mục  blender/daz/  với tên trùng tên nhân vật:
-    Mia, Leo, Olivia, Peter, Lucas, Ava, You   (tư thế ngồi gõ phím)
+    Mia, CJ, Olivia, Peter, Jason, Lucia, You   (tư thế ngồi gõ phím)
     Daniel                                     (tư thế đứng)
-Mỗi người một file .fbx hoặc .obj (kèm thư mục texture). Ví dụ: daz/Leo.fbx, daz/Mia/Mia.obj
+Mỗi người một file .fbx hoặc .obj (kèm thư mục texture). Ví dụ: daz/CJ.fbx, daz/Mia/Mia.obj
 
 Chạy:  python daz_import.py [--render] [--preview]
 Script tự đổi đơn vị (DAZ dùng cm), xoay người quay vào bàn, đặt lưng sát lưng ghế,

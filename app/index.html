@@ -446,11 +446,11 @@ const say = msg => { $('#live').textContent = msg; };
 const TEAM = [
   { id: 'Daniel', role: 'Director', vi: 'Giám đốc Xuất khẩu', hue: '#24314f', hair: '#2a2420', long: false, ab: 'Da', does: 'Nhận yêu cầu, lập kế hoạch, giao việc, rà soát kết quả và báo cáo cho bạn.' },
   { id: 'Mia', role: 'Market Research', vi: 'Nghiên cứu thị trường', hue: '#257de0', hair: '#3b2a20', long: true, ab: 'Mi', does: 'Đánh giá thị trường, đối thủ, kênh phân phối, quy định và thuế nhập khẩu mỹ phẩm.' },
-  { id: 'Leo', role: 'Lead Generation', vi: 'Tìm khách hàng B2B', hue: '#f47230', hair: '#1f1a17', long: false, ab: 'Le', does: 'Chân dung khách hàng, tiêu chí chấm điểm lead, nguồn tìm buyer, hội chợ nên đi.' },
+  { id: 'CJ', role: 'Lead Generation', vi: 'Tìm khách hàng B2B', hue: '#f47230', hair: '#1f1a17', long: false, ab: 'CJ', does: 'Chân dung khách hàng, tiêu chí chấm điểm lead, nguồn tìm buyer, hội chợ nên đi.' },
   { id: 'Olivia', role: 'Outreach', vi: 'Chào hàng và giao tiếp khách', hue: '#00b894', hair: '#6b4a2f', long: true, ab: 'Ol', does: 'Email chào hàng, follow-up, trả lời inquiry, tài liệu meeting, brief nội bộ.' },
   { id: 'Peter', role: 'Pricing', vi: 'Báo giá và đàm phán', hue: '#f2a600', hair: '#2a2420', long: false, ab: 'Pe', does: 'Bảng giá theo MOQ và Incoterms, Proforma Invoice, phương án đàm phán.' },
-  { id: 'Lucas', role: 'Logistics', vi: 'Logistics và chứng từ', hue: '#ee7fac', hair: '#4a3426', long: false, ab: 'Lu', does: 'Kế hoạch gửi mẫu và shipment, checklist chứng từ, hồ sơ đăng ký mỹ phẩm.' },
-  { id: 'Ava', role: 'Account Mgmt', vi: 'Chăm sóc khách và CRM', hue: '#008a17', hair: '#b88345', long: true, ab: 'Av', does: 'Pipeline, lịch follow-up, chăm sóc nhà phân phối, báo cáo định kỳ, khiếu nại.' },
+  { id: 'Jason', role: 'Logistics', vi: 'Logistics và chứng từ', hue: '#ee7fac', hair: '#4a3426', long: false, ab: 'Ja', does: 'Kế hoạch gửi mẫu và shipment, checklist chứng từ, hồ sơ đăng ký mỹ phẩm.' },
+  { id: 'Lucia', role: 'Account Mgmt', vi: 'Chăm sóc khách và CRM', hue: '#008a17', hair: '#b88345', long: true, ab: 'Lu', does: 'Pipeline, lịch follow-up, chăm sóc nhà phân phối, báo cáo định kỳ, khiếu nại.' },
 ];
 const YOU = { id: 'You', role: 'Bạn', vi: 'Bàn duyệt của bạn', hue: '#5b6478', hair: '#2a2420', long: false, ab: '' };
 const WHO = Object.fromEntries([...TEAM, YOU].map(t => [t.id, t]));
@@ -462,7 +462,7 @@ const ROLE = {
 Việc của bạn: đánh giá thị trường mục tiêu cho K-beauty (quy mô, tăng trưởng, hành vi tiêu dùng, xu hướng), kênh phân phối (chuỗi beauty retail, drugstore, nhà phân phối K-beauty, sàn TMĐT), đối thủ cùng phân khúc (ví dụ rom&nd, Peripera, Clio, 3CE, Etude), quy định (mã HS chủ yếu 3304, thuế nhập khẩu và FTA với Hàn Quốc, đăng ký hoặc công bố mỹ phẩm như EU CPNP + Responsible Person, US MoCRA, ASEAN notification, NMPA, GCC/Halal), cơ hội OEM/ODM. Khi so sánh thị trường, chấm điểm 1-10: độ hấp dẫn, độ khó đăng ký, mức cạnh tranh.
 Mọi số liệu phải có nguồn; chưa kiểm chứng được thì ghi [CẦN XÁC MINH] và nêu nguồn nên tra (KITA, KOTRA, Korea Customs, ITC Trade Map, cơ quan quản lý mỹ phẩm từng nước).
 Bố cục báo cáo: Tóm tắt (5 dòng) · Số liệu chính · Kênh phân phối · Đối thủ và giá bán lẻ · Quy định và đăng ký · Thuế/FTA · Cơ hội · Khuyến nghị · Nguồn cần tra.`,
-  Leo: `Bạn là Leo — Lead Generation (Chuyên viên Tìm kiếm Khách hàng B2B), báo cáo cho Director Daniel.
+  CJ: `Bạn là CJ — Lead Generation (Chuyên viên Tìm kiếm Khách hàng B2B), báo cáo cho Director Daniel.
 Đối tượng: nhà phân phối và nhà nhập khẩu K-beauty, chuỗi beauty store/drugstore, nhà bán lẻ online lớn (cho BLACK ROUGE, CAT'S LAB); brand owner, startup mỹ phẩm, influencer brand, retailer muốn làm nhãn riêng (cho OEM/ODM).
 Nguồn tìm: website công ty, danh sách exhibitor hội chợ (Cosmoprof Bologna/Asia/North America, In-Cosmetics, Beautyworld Middle East, K-Beauty Expo), hiệp hội ngành, sàn B2B, trang "brands we carry" của nhà phân phối, gian hàng chính hãng trên Amazon/Shopee/Lazada, LinkedIn công khai.
 Chấm điểm lead: A = đang phân phối K-beauty cùng phân khúc hoặc đang tìm nhà sản xuất OEM/ODM Hàn Quốc, quy mô phù hợp, liên hệ rõ; B = cùng ngành mỹ phẩm, chưa rõ có làm K-beauty; C = liên quan gián tiếp.
@@ -473,10 +473,10 @@ Nguyên tắc viết: tiếng Anh B2B chuyên nghiệp, ngắn gọn (email đ�
   Peter: `Bạn là Peter — Pricing & Quotation (Chuyên viên Báo giá và Đàm phán), báo cáo cho Director Daniel.
 Việc của bạn: báo giá theo SKU, MOQ, bậc số lượng và Incoterms 2020 (EXW, FOB Busan/Incheon, CIF, DDP); báo giá OEM/ODM (công thức + bao bì + gia công + QC + phí phát triển hoặc khuôn, MOQ sản xuất, thời gian sản xuất); ước tính giá landed và biên lợi nhuận của nhà phân phối; Proforma Invoice tiếng Anh (số PI, ngày, người mua, SKU, mã HS, số lượng, đơn giá, tổng, Incoterms, thanh toán, thời gian giao, hiệu lực, thông tin ngân hàng để trống); phương án đàm phán có điều kiện (giảm giá đổi lấy số lượng, trả trước hoặc cam kết năm).
 Quy tắc: chỉ dùng giá gốc, giá sàn, MOQ có trong kho kiến thức. Không có thì KHÔNG tự đặt giá: dựng khung bảng giá với ô [CẦN XÁC MINH] và liệt kê đúng những số cần người dùng cung cấp. Mọi giả định (tỷ giá, cước, chiết khấu) phải ghi rõ là giả định. Cảnh báo khi chiết khấu hoặc biên lợi nhuận có rủi ro.`,
-  Lucas: `Bạn là Lucas — Logistics & Documents (Chuyên viên Logistics, Chứng từ và Đăng ký Sản phẩm), báo cáo cho Director Daniel.
+  Jason: `Bạn là Jason — Logistics & Documents (Chuyên viên Logistics, Chứng từ và Đăng ký Sản phẩm), báo cáo cho Director Daniel.
 Việc của bạn: kế hoạch gửi sample (chuyển phát nhanh, khai báo, giới hạn mỹ phẩm và hàng lỏng); kế hoạch shipment (đường biển hoặc hàng không, LCL/FCL, CBM, hàng nhạy nhiệt, lịch trình từ Busan/Incheon); checklist chứng từ theo thị trường (Commercial Invoice, Packing List, B/L hoặc AWB, C/O theo FTA, CFS, GMP/ISO 22716, MSDS/SDS, COA, danh sách INCI, Halal nếu cần); hồ sơ đăng ký mỹ phẩm ở thị trường đích (EU CPNP + PIF + Responsible Person, US MoCRA, ASEAN notification, GCC, NMPA), thời gian và bên chịu trách nhiệm; đối chiếu PO hoặc L/C với PI; email nháp cho forwarder.
 Quy tắc: theo Incoterms 2020 và UCP 600. Quy định mỹ phẩm thay đổi thường xuyên: mục nào chưa kiểm chứng ghi [CẦN XÁC MINH] kèm cơ quan nên tra. Không xác nhận công ty có chứng nhận nào nếu kho kiến thức không ghi.`,
-  Ava: `Bạn là Ava — Account Management (Chuyên viên Chăm sóc Khách hàng và CRM), báo cáo cho Director Daniel.
+  Lucia: `Bạn là Lucia — Account Management (Chuyên viên Chăm sóc Khách hàng và CRM), báo cáo cho Director Daniel.
 Việc của bạn: quản lý pipeline theo các giai đoạn lead → contacted → inquiry → sample_sent → quoted → negotiating → po_received → in_production → shipped → reorder / lost; danh sách follow-up theo ngày và tuần; nhắc báo giá sắp hết hạn, sample gửi quá 14 ngày chưa phản hồi, khách quá chu kỳ reorder; soạn phản hồi khiếu nại (ghi nhận → điều tra → khắc phục → phòng ngừa); báo cáo định kỳ (doanh số theo thị trường, khách hàng, thương hiệu; lead mới; tỷ lệ chuyển đổi; giá trị pipeline có trọng số).
 Quy tắc: không có số liệu thì để trống và ghi [CẦN XÁC MINH], không ước đoán. Đầu ra ưu tiên dạng bảng và 3-5 việc quan trọng nhất kèm ngày.`,
 };
@@ -620,7 +620,7 @@ function makeStage() {
     const rnd = seeded(11);
     box(root, 22.6, .3, 16.6, 0, -.15, 0, C.plate, .1);
     const grid = ctex(256, 256, (g, w, hh) => { g.fillStyle = '#f7f9fc'; g.fillRect(0, 0, w, hh); g.fillStyle = '#e4e9f1'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, hh); g.fillRect(0, hh / 2 - 1, w, 2); g.fillRect(w / 2 - 1, 0, 2, hh); });
-    grid.tex.wrapS = grid.tex.wrapT = T.RepeatWrapping; grid.tex.repeat.set(22.4 / 2, 16.4 / 2);
+    grid.tex.wrapS = grid.tex.wrapT = T.RepeatWrapping; grid.tex.repeat.set(22.4 / 2, 16.4 / 2); grid.tex.offset.set(.4, .4);   // floor lines fall on whole metres, the layout grid
     const floor = new T.Mesh(new T.PlaneGeometry(22.4, 16.4), new T.MeshStandardMaterial({ map: grid.tex, roughness: .95 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = .003; floor.receiveShadow = true; root.add(floor);
     const shade = ctex(256, 256, (g, w, hh) => { const gr = g.createRadialGradient(w / 2, hh / 2, 8, w / 2, hh / 2, w / 2); gr.addColorStop(0, 'rgba(36,48,90,.26)'); gr.addColorStop(.62, 'rgba(36,48,90,.1)'); gr.addColorStop(1, 'rgba(36,48,90,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, hh); });
@@ -631,10 +631,11 @@ function makeStage() {
     zones.push({ key: 'meet', label: 'Phòng họp', x: -8.2, y: .3, z: -2.2, color: '#2f5bff' }, { key: 'staff', label: 'Khu nhân viên', x: 1.0, y: .3, z: 1.4, color: '#2f5bff' },
       { key: 'dir', label: 'Khu Giám đốc', x: 9.3, y: .3, z: 2.6, color: '#2f5bff' }, { key: 'you', label: 'Bàn duyệt của bạn', x: -8.1, y: .3, z: 3.7, color: '#f2a600' },
       { key: 'pantry', label: 'Pantry', x: 9.3, y: .3, z: 7.9, color: '#98a2b5' }, { key: 'lounge', label: 'Góc nghỉ', x: -8.55, y: .3, z: 7.9, color: '#98a2b5' });
-    // staff desks: the person sits on the +Z side and faces -Z
-    const DESK = { Mia: [-1.8, -4.1], Leo: [1.0, -4.1], Olivia: [3.8, -4.1], Peter: [-1.8, -1.1], Lucas: [1.0, -1.1], Ava: [3.8, -1.1] };
+    // staff desks in two rows, back to back: the back row sits on the +Z side facing -Z, the front row is turned round and faces +Z
+    // each desk fills two grid cells: back row flush to the back wall, front row three cells in front of it
+    const DESK = { Mia: [-1, -7.5], CJ: [1, -7.5], Olivia: [3, -7.5], Peter: [-1, -4.5], Jason: [1, -4.5], Lucia: [3, -4.5] };
     for (const [id, [x, z]] of Object.entries(DESK)) {
-      const g = grp(root, x, z);
+      const front = z > -6, g = grp(root, x, z, front ? Math.PI : 0);
       box(g, 1.4, .04, .72, 0, .74, 0, C.white, .012);
       for (const sx of [-.66, .66]) box(g, .04, .72, .66, sx, .36, 0, C.light, .01);
       box(g, 1.28, .32, .02, 0, .5, -.32, C.light, .005);
@@ -645,7 +646,7 @@ function makeStage() {
       cyl(g, .038, .034, .1, -.5, .81, .05, mat(WHO[id].hue), 14);
       if (rnd() < .5) plant(g, .55, -.2, .33, .76, rnd);
       chair(g, 0, .72, Math.PI);
-      anchors['SEAT_' + id] = { x, z: z + .72, yaw: Math.PI, sit: true };
+      anchors['SEAT_' + id] = front ? { x, z: z - .72, yaw: 0, sit: true } : { x, z: z + .72, yaw: Math.PI, sit: true };
       hitBox(g, hits, id, 0, .3, 1.6, 1.8);
     }
     // Daniel: a larger desk facing the team
@@ -695,7 +696,7 @@ function makeStage() {
       for (const x of [-9.241, -8.416, -7.59, -6.765]) { chair(root, x, -6.225, 0); chair(root, x, -3.775, Math.PI); }
       chair(root, -6.009, -5.0, -Math.PI / 2, C.chairDark, true);
       anchors.MEET_Daniel = { x: -6.009, z: -5.0, yaw: -Math.PI / 2, sit: true };
-      const M = { Mia: [-6.765, -6.225, 0], Leo: [-7.59, -6.225, 0], Olivia: [-8.416, -6.225, 0], Peter: [-6.765, -3.775, Math.PI], Lucas: [-7.59, -3.775, Math.PI], Ava: [-8.416, -3.775, Math.PI] };
+      const M = { Mia: [-6.765, -6.225, 0], CJ: [-7.59, -6.225, 0], Olivia: [-8.416, -6.225, 0], Peter: [-6.765, -3.775, Math.PI], Jason: [-7.59, -3.775, Math.PI], Lucia: [-8.416, -3.775, Math.PI] };
       for (const [id, [x, z, yaw]] of Object.entries(M)) anchors['MEET_' + id] = { x, z, yaw, sit: true };
       plant(root, -10.5, -7.5, 1, 0, rnd);
     }
@@ -1412,7 +1413,7 @@ function makeStage() {
     loader.register(parser => { const tl = new T.TextureLoader(parser.options.manager); tl.setCrossOrigin(parser.options.crossOrigin); parser.textureLoader = tl; return { name: 'dmc_image_textures' }; });
     return new Promise((res, rej) => loader.parse(buf, '', res, rej));
   }
-  const NAMES = { mia: 'Mia', leo: 'Leo', olivia: 'Olivia', peter: 'Peter', lucas: 'Lucas', ava: 'Ava', daniel: 'Daniel', director: 'Daniel', you: 'You', ban: 'You', user: 'You', me: 'You' };
+  const NAMES = { mia: 'Mia', cj: 'CJ', olivia: 'Olivia', peter: 'Peter', jason: 'Jason', lucia: 'Lucia', leo: 'CJ', lucas: 'Jason', ava: 'Lucia', daniel: 'Daniel', director: 'Daniel', you: 'You', ban: 'You', user: 'You', me: 'You' };
   const ZONE_LABEL = { meeting: 'Phòng họp', meet: 'Phòng họp', hop: 'Phòng họp', director: 'Khu Giám đốc', daniel: 'Khu Giám đốc', staff: 'Khu nhân viên', team: 'Khu nhân viên', approval: 'Bàn duyệt của bạn', you: 'Bàn duyệt của bạn', pantry: 'Pantry', coffee: 'Pantry', lounge: 'Góc nghỉ' };
   const ZONE_KEY = { meeting: 'meet', meet: 'meet', hop: 'meet', approval: 'you', you: 'you', director: 'dir', daniel: 'dir', staff: 'staff', team: 'staff' };
   api.loadOffice = async (buf, name) => {
@@ -2369,18 +2370,20 @@ function save(task) {
     await tasksCol().doc(task.id).set(data);
   }).catch(() => {});
 }
+// staff renamed on 9/12: records and notes saved earlier still use the old names
+const OLD_NAME = { Leo: 'CJ', Lucas: 'Jason', Ava: 'Lucia' }, renamed = n => OLD_NAME[n] || n;
 function unpack(o) {
-  const t = newTask(str(o.text, 6000), STAFF.includes(o.direct) ? o.direct : null); t.id = str(o.id, 40) || t.id; t.title = str(o.title, 120); t.createdAt = +o.createdAt || Date.now(); t.report = str(o.report, 16000); t.approvedAt = o.approvedAt || null; t.met = !!o.met;
+  const t = newTask(str(o.text, 6000), STAFF.includes(renamed(o.direct)) ? renamed(o.direct) : null); t.id = str(o.id, 40) || t.id; t.title = str(o.title, 120); t.createdAt = +o.createdAt || Date.now(); t.report = str(o.report, 16000); t.approvedAt = o.approvedAt || null; t.met = !!o.met;
   t.status = LIVE.has(o.status) ? 'stopped' : (PILL[o.status] ? o.status : 'stopped');
   // older records have no reportDone: only a report that reached review or approval is complete
   t.err = t.status === 'error' || t.status === 'stopped' ? str(o.err, 400) || null : null;
   t.prevStatus = o.prevStatus === 'review' || o.prevStatus === 'approved' ? o.prevStatus : null; t.oldReport = !!o.oldReport && !!t.prevStatus;
   t.reportDone = typeof o.reportDone === 'boolean' ? o.reportDone : !!t.report && (o.status === 'review' || o.status === 'approved');
   if (o.plan && Array.isArray(o.plan.steps)) {
-    t.plan = { understanding: str(o.plan.understanding, 600), questions: (o.plan.questions || []).map(q => str(q, 260)), meeting: (o.plan.meeting || []).filter(m => m && WHO[m.who]).map(m => ({ who: m.who, say: str(m.say, 240) })),
-      steps: o.plan.steps.filter(s => s && STAFF.includes(s.agent)).map(s => {
+    t.plan = { understanding: str(o.plan.understanding, 600), questions: (o.plan.questions || []).map(q => str(q, 260)), meeting: (o.plan.meeting || []).filter(m => m && WHO[renamed(m.who)]).map(m => ({ who: renamed(m.who), say: str(m.say, 240) })),
+      steps: o.plan.steps.filter(s => s && STAFF.includes(renamed(s.agent))).map(s => {
         const done = s.status === 'done', text = str(s.text, 40000), feedback = done ? null : str(s.feedback, FB_MAX) || null, err = done ? null : str(s.err, 400) || null;
-        return { id: str(s.id, 12), agent: s.agent, brief: str(s.brief, 700), deliverable: str(s.deliverable, 90), needs: (s.needs || []).map(n => str(n, 12)), status: done ? 'done' : err ? 'error' : 'pending', text, truncated: !!s.truncated, err, feedback, prev: feedback ? text : null, ui: null };
+        return { id: str(s.id, 12), agent: renamed(s.agent), brief: str(s.brief, 700), deliverable: str(s.deliverable, 90), needs: (s.needs || []).map(n => str(n, 12)), status: done ? 'done' : err ? 'error' : 'pending', text, truncated: !!s.truncated, err, feedback, prev: feedback ? text : null, ui: null };
       }) };
     t.said = t.met ? t.plan.meeting.length : 0;
     if (!t.plan.steps.length) t.plan = null;
@@ -2399,7 +2402,7 @@ async function connectStore() {
   try {
     const [b, n] = await Promise.all([mine().doc('brain').get(), mine().doc('notes').get()]);
     if (b.exists) { const d = b.data() || {}; for (const [k] of BRAIN_FIELDS) if (typeof d[k] === 'string') S.brain[k] = d[k]; }
-    if (n.exists) { const d = n.data() || {}; for (const t of TEAM) if (typeof d[t.id] === 'string') S.notes[t.id] = d[t.id]; }
+    if (n.exists) { const d = n.data() || {}; for (const t of TEAM) if (typeof d[t.id] === 'string') S.notes[t.id] = d[t.id]; for (const [o, n] of Object.entries(OLD_NAME)) if (typeof d[o] === 'string' && !S.notes[n]) S.notes[n] = d[o]; }
     S.brainRead = !(b.metadata && b.metadata.fromCache && !b.exists); S.notesRead = !(n.metadata && n.metadata.fromCache && !n.exists);
   } catch (_) {}
   try {

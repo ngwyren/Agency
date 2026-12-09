@@ -63,7 +63,7 @@ Muốn xem thử ngay thì thả file `.glb` vào app hoặc bấm nút **Cảnh
 | `STAND_Report` | Chỗ Daniel đứng khi mang báo cáo tới bàn duyệt. |
 | `ZONE_…`, `POI_…` | Nhãn khu vực (`ZONE_Meeting`, `ZONE_Director`, `ZONE_Approval`…) và chỗ đi dạo lúc rảnh (pantry, sofa). |
 
-`<tên>` là Daniel, Mia, Leo, Olivia, Peter, Lucas, Ava, hoặc `You` cho bàn của bạn. Thiếu điểm nào thì app tự xếp chỗ tạm.
+`<tên>` là Daniel, Mia, CJ, Olivia, Peter, Jason, Lucia, hoặc `You` cho bàn của bạn. Thiếu điểm nào thì app tự xếp chỗ tạm.
 
 Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Ghi vào `characters` theo tên người, ví dụ `{"Mia": "Mia.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team.
 

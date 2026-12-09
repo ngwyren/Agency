@@ -179,11 +179,11 @@ def chair(x, y, rz):
 
 TH = .75
 TOP = mat('oak_top', '#8a6a4c', .5); PLY_D = mat('ply_dark', '#cdb68f', .6)
-ROLE = {'Mia': 'Market Research', 'Leo': 'Lead Generation', 'Olivia': 'Outreach',
-        'Peter': 'Pricing', 'Lucas': 'Logistics', 'Ava': 'Account Mgmt', 'Daniel': 'Director'}
+ROLE = {'Mia': 'Market Research', 'CJ': 'Lead Generation', 'Olivia': 'Outreach',
+        'Peter': 'Pricing', 'Jason': 'Logistics', 'Lucia': 'Account Mgmt', 'Daniel': 'Director'}
 # one desk each, spread over the floor (desk centre x, y, rotation); the person sits on the -y side
-DESKS = {'Mia': (-1.8, 4.1, 0.), 'Leo': (1.0, 4.1, 0.), 'Olivia': (3.8, 4.1, 0.),
-         'Peter': (-1.8, 1.1, 0.), 'Lucas': (1.0, 1.1, 0.), 'Ava': (3.8, 1.1, 0.)}
+DESKS = {'Mia': (-1.8, 4.1, 0.), 'CJ': (1.0, 4.1, 0.), 'Olivia': (3.8, 4.1, 0.),
+         'Peter': (-1.8, 1.1, 0.), 'Jason': (1.0, 1.1, 0.), 'Lucia': (3.8, 1.1, 0.)}
 r45 = radians(45)
 def nameplate(label, x, y, z=1.7):
     pw = max(1.5, len(label) * .12 + .35)
@@ -285,15 +285,15 @@ def clutter(x, y, rz, top):
 LOOK = {
     'Mia':    dict(desk='Ikea Desk', chair='HM Embody Chair White/White',
                    items=[('Apple MacBook Pro 14 M4 silver', -.1, -.1, 0, 1), ('E700 Wireless Bluetooth Headphones', .55, .1, .4, 1)]),
-    'Leo':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
+    'CJ':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
                    items=[('Apple iMac 2024', 0, .1, 0, 1), ('Logitech MX4 White Ergonomic Mouse', .35, -.15, .2, 1)]),
     'Olivia': dict(desk='Ikea Desk With two Drawer', chair='Office Chair',
                    items=[('Apple MacBook Pro 14 M4 silver', -.05, -.08, -.1, 1), ('IPhone 17 Pro and MacBook M4 Pro Set', .4, .1, .5, .8)]),
     'Peter':  dict(desk='Desk', chair='Office Chair',
                    items=[('Apple iMac 2024', -.2, .1, 0, 1), ('Apple keyboard wireless', .5, -.25, .1, 1)]),
-    'Lucas':  dict(desk='IKEA EKEDALEN table 180 white', chair='HM Embody Chair White/White',
+    'Jason':  dict(desk='IKEA EKEDALEN table 180 white', chair='HM Embody Chair White/White',
                    items=[('Apple MacBook Pro 14 M4 silver', -.2, -.1, .1, 1), ('Apple Mac Mini M6', .45, .2, 0, 1)]),
-    'Ava':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
+    'Lucia':    dict(desk='Electric desk', chair='HM Embody Chair White/White',
                    items=[('Apple MacBook Pro 14 M4 silver', -.25, -.1, .15, 1), ('Apple iMac 2024', .35, .15, -.15, .85),
                           ('Razer Viper Mini Signature Edition', .65, -.2, .3, 1)]),
 }
@@ -406,7 +406,7 @@ if USE_ASSETS and os.path.isdir(PLANTS):
                               ('snake', 5.2, -.6, 0., .9), ('tropical', -5.0, 7.5, 1.2, .85), ('snake', -4.0, -5.6, .5, 1.0)]:
         real_plant(kind, x, y, rz, 0., s)
     # small plants on a few desks (desk-local positions near the back corner)
-    for who, kind in [('Mia', 'indoor'), ('Olivia', 'indoor'), ('Lucas', 'indoor'), ('Ava', 'indoor')]:
+    for who, kind in [('Mia', 'indoor'), ('Olivia', 'indoor'), ('Jason', 'indoor'), ('Lucia', 'indoor')]:
         x, y, rz = DESKS[who]
         real_plant(kind, x + .72, y + .25, rnd.uniform(0, 6), TOP_Z.get(LOOK[who]['desk'], lib(LOOK[who]['desk'])[1].z), .55)
 else:
@@ -496,7 +496,7 @@ for k, m in enumerate([CUBE_B, mat('donut_o', '#ff8a4c', .35), mat('donut_g', '#
     sph(.035, DX0 - .45, DY0 - .66 - k * 0, ph + .02, m) if False else None
 text('Leads by channel', DX0, DY0 - .66, ph * .5, .08, INK, rot=RY)
 
-# data-flow line: Leo -> Olivia -> Daniel -> You (glowing tube on the floor)
+# data-flow line: CJ -> Olivia -> Daniel -> You (glowing tube on the floor)
 GLOW_B = mat('dot_blue', '#2f6bff', .3, emit=5)
 def flow(points, m=None, z=.09):
     """Dotted data line: short dashes along a smooth curve, blue with occasional orange."""

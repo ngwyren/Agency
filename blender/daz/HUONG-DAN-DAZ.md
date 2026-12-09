@@ -4,11 +4,11 @@
 | Tên file | Tư thế | Gợi ý trang phục (theo concept) |
 |---|---|---|
 | Mia | Ngồi, hai tay gõ MacBook | Áo len sáng màu, tóc buộc |
-| Leo | Ngồi, gõ phím | Áo sơ mi, kính |
+| CJ | Ngồi, gõ phím | Áo sơ mi, kính |
 | Olivia | Ngồi, gõ phím | Blazer nhẹ, tóc dài |
 | Peter | Ngồi, một tay cầm giấy | Áo thun tối màu |
-| Lucas | Ngồi, gõ phím | Hoodie / áo khoác mỏng |
-| Ava | Ngồi, gõ phím | Áo blouse |
+| Jason | Ngồi, gõ phím | Hoodie / áo khoác mỏng |
+| Lucia | Ngồi, gõ phím | Áo blouse |
 | You | Ngồi, gõ phím | Tuỳ bạn |
 | Daniel | **Đứng**, tay cầm tài liệu hoặc khoanh tay | Sơ mi + quần tây |
 
