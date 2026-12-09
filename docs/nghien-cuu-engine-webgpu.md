@@ -1,0 +1,144 @@
+# Nghiên cứu engine WebGPU để học và tham khảo
+
+Dữ liệu tới ngày 9/12/2026. Nguồn chính:
+- mã nguồn three.js ở tag r187 và nhánh dev
+- các PR trên GitHub
+- npm registry
+
+Môi trường nghiên cứu chặn forum và tài liệu của Babylon, blogs.windows.com và w3.org. Vì vậy phần về Babylon và WGSL dựa trên kết quả tìm kiếm.
+
+## Đã áp dụng vào app văn phòng (`app/index.html`)
+
+| Vấn đề | Đã làm | Kiểm tra |
+|---|---|---|
+| Mảng đen phủ khoảng một phần ba màn hình ở mức High, trên màn hình độ phân giải cao | **Nguyên nhân:** vài điểm ảnh của lượt vẽ chính không phải số (NaN) hoặc sáng vượt dải half-float. Hiệu ứng phát sáng (bloom), chỉ có ở High, làm mờ chúng qua chuỗi mip. Mỗi bước làm mờ kéo điểm lỗi ra thành một hình chữ nhật lớn hơn, nên cuối cùng cả vùng bị đen. TRAA cũng có nguy cơ tương tự vì nó giữ lịch sử khung hình. Bản r187 không kẹp đầu vào; three.js PR #35825 chỉ sửa cho TRAA, từ r188.<br>**Đã sửa:** đưa ảnh qua hàm `finite()` trước khi vào bloom và TRAA. NaN bị đưa về 0; hàm nhận ra NaN bằng các bit số mũ của giá trị, vì trình biên dịch shader có thể coi phép so sánh NaN là luôn sai rồi bỏ đi. Giá trị quá sáng bị kẹp: tối đa 65504 cho TRAA, 16 cho bloom, để một đốm loá chỉ toả sáng nhẹ chứ không tràn cả màn hình. Vẫn giữ bước xoá lịch sử TRAA sau khi tải model. | `app/test/engine-test.cjs`: tỉ lệ điểm ảnh gần đen trên ảnh chụp. Test còn đọc lại ảnh của lượt vẽ chính, đếm các điểm ảnh lỗi và chỉ ra chúng nằm trên đồ vật nào. |
+| Nền đen quanh văn phòng ở mức Low (SMAA) | SMAA đặt lại màu nền của renderer thành đen đục trước khi cảnh được vẽ. Lượt vẽ cảnh chính giờ luôn dùng nền trong suốt. | Như trên, mức Low |
+| Nhân vật đi xuyên qua nhau | Giữ A* trên lưới 0,2 m, thêm bước né nhau mỗi khung hình theo kiểu ORCA/RVO giản lược. Khi sắp chạm thì nghiêng sang một bên, đi ngược chiều thì cả hai giữ bên phải. Sau đó đẩy tách những ai còn đứng quá gần. Kẹt quá 2 giây thì tìm đường lại. | Phần vật lý của bộ test: không cặp nào đứng gần nhau dưới 0,42 m |
+| Cả nhóm chen nhau ở cửa phòng họp | Lập lịch lúc đứng dậy cho các lần di chuyển cả nhóm (vào họp, về bàn), một dạng giữ chỗ theo không gian và thời gian. Đường đi của từng người đã biết trước, nên mỗi người đi vào thời điểm sớm nhất mà không ai đi, đứng dậy hay ngồi xuống trong vòng "khoảng cách giữ với người khác". | Như trên |
+| Hai người chọn cùng một chỗ | Giữ chỗ ở phòng họp, theo ý "Smart Objects" của Unreal: mỗi chỗ chỉ giao cho một người. Mỗi ghế có điểm neo, hướng ngồi, ô bước ra khỏi ghế, và độ ngồi sâu đo bằng tia quét vào lưng ghế và mép bàn. | Kiểm tra ghế: mọi ghế `SEAT_`/`MEET_` đều có bàn phía trước |
+| Đi xuyên tường, xuyên bàn | Lưới đi lại chỉ dùng vùng sàn liền mạch lớn nhất. Chỗ hẹp vẫn đi được nhưng A* tính chi phí gấp 4. Ô bước ra khỏi ghế được chọn sao cho không xuyên qua vật khác. | Đoạn rời ghế và ngồi vào ghế không được đi qua đồ quá 1 m |
+| Đồ lơ lửng hoặc lún xuống sàn | Chưa cần physics engine. Bộ test bắn tia xuống từ đáy mỗi món đồ để kiểm tra. | 108 bản sao đồ nội thất |
+
+Chưa làm, để sau:
+- **Crowd có sẵn (navcat, recast-navigation-js):** chỉ đáng thêm khi số người nhiều hơn khoảng 10. Hiện văn phòng chỉ có 8 người.
+- **Rapier:** chỉ cần khi có vật thể động, ví dụ đẩy ghế hay ném đồ.
+- **three.js r188:** nâng cấp khi bản này phát hành. Bản này chỉ sửa đầu vào của TRAA, nên app vẫn phải tự làm sạch đầu vào của bloom.
+- **Occlusion culling:** ít lợi với góc nhìn isometric và khoảng 100 bản sao đồ.
+- **Texture KTX2:** dùng `gltfpack -tc` khi cần giảm bộ nhớ.
+
+## (A) 5 engine/dự án nên học
+
+1. **three.js nhánh dev (MIT).**
+   - TRAANode mới có:
+     - kiểm tra disocclusion bằng depth
+     - variance clipping
+     - lớp `Reprojection`
+     - chặn NaN/Inf
+   - r188 chưa phát hành; tag mới nhất là r187 (30/10/2026). [PR #35825](https://github.com/mrdoob/three.js/pull/35825)
+2. **Babylon.js 9.x (Apache-2.0, npm 9.39.0).**
+   - [Frame Graph](https://doc.babylonjs.com/features/featuresDeepDive/frameGraph) lên v1 từ bản 9.0: pipeline dạng DAG các task, tái dùng texture.
+   - [Snapshot rendering](https://doc.babylonjs.com/setup/support/webGPU/webGPUOptimization/webGPUSnapshotRendering): ghi lại draw call một lần rồi phát lại, nhưng không thêm hay bớt mesh được.
+   - [GPUPicker](https://doc.babylonjs.com/features/featuresDeepDive/mesh/interactions/picking_collisions) có từ bản 8.0.
+   - Navigation V2 chạy trên recast-navigation-js.
+3. **meshoptimizer 1.x (MIT, v1.3 ra 9/2026).**
+   - `clusterlod.h`: cây cluster kiểu Nanite, có từ v1.0.
+   - meshlet codec, từ v1.1.
+   - `MeshoptClusterizer` cho JS.
+   - [Releases](https://github.com/zeux/meshoptimizer/releases)
+4. **Virtual geometry trên web (chỉ nên coi là tài liệu nghiên cứu).**
+   - [nanite-webgpu](https://github.com/Scthe/nanite-webgpu) (MIT): LOD theo meshlet và Hi-Z từ depth của frame trước. Không có streaming, thiếu `atomic<u64>`, tác giả đã ngừng phát triển.
+   - [three-virtual-geometry](https://github.com/elad12390/three-virtual-geometry) (MIT, 0.1.3): rất mới, chỉ hỗ trợ mesh tĩnh. Occlusion culling của nó tự tắt khi camera không phải perspective, nên không hợp với camera ortho của app.
+5. **[@needle-tools/gltf-progressive](https://www.npmjs.com/package/@needle-tools/gltf-progressive) (MIT, bản alpha).**
+   - Tải LOD mesh và texture theo mật độ điểm ảnh trên màn hình.
+   - Nên đối chiếu với hệ streaming hiện có.
+   - Needle Engine cần license Pro nếu dùng thương mại.
+
+Các engine khác, ưu tiên thấp:
+- **PlayCanvas v2 (MIT):** từ [v2.24](https://newreleases.io/project/github/playcanvas/engine/release/v2.24.0), TAA và temporal upscaling nằm trong CameraFrame.
+- **Bevy:** meshlet chỉ chạy native.
+- **Unity 6.6:** nguồn thứ cấp nói WebGPU đã bỏ nhãn experimental nhưng mặc định vẫn tắt. Chưa kiểm chứng được.
+- **Godot:** chỉ có fork cộng đồng đang beta.
+- **Orillusion:** tự nhận là beta, không khuyến nghị dùng thương mại.
+- **Galacean:** dựa trên WebGL.
+
+## (B) Khuyến nghị, xếp theo giá trị/công sức
+
+### 1. TRAA bị nhiễm vệt đen
+- **[Cao/rất thấp] Vá TRAANode.**
+  - Triệu chứng khớp đúng với PR #35825 (merge 4/12, gắn milestone r188): một texel NaN/Inf nằm lại trong history và lan thêm một texel mỗi frame theo hướng ảnh di chuyển.
+  - Ở r187, mẫu láng giềng chỉ qua `.max(0)` nên không chặn được +Inf; current và history không được kẹp.
+  - Cách sửa: kẹp cả ba vào [0, 65504] (dải giá trị của half-float) trong hàm `resolve` của `TRAANode.js`.
+  - App đã kẹp ở đầu vào: ảnh hiện tại, láng giềng và history đều lấy từ ảnh đã kẹp nên đều hữu hạn.
+  - Trên app này, mảng đen thật ra không do TRAA mà do bloom, vì lỗi chỉ xuất hiện ở mức High, mức duy nhất bật bloom.
+    - Bloom làm mờ ảnh qua nhiều mức mip. Ở mỗi mức, một texel NaN/Inf bị kéo thành hình chữ nhật lớn hơn. Lấy mẫu song tuyến cũng không cứu được, vì 0 × NaN vẫn là NaN.
+    - Vì vậy phép kẹp `[0, 65504]` ở đầu vào TRAA không đủ. App dùng hàm `finite()` cho cả bloom lẫn TRAA, xem bảng ở đầu tài liệu.
+- **[Cao/thấp] Tìm nguồn NaN/Inf.**
+  - Làm debug view tô màu các pixel NaN hoặc lớn hơn 65504 trên từng MRT (output, velocity, normal), rồi bật/tắt lần lượt SSR và GTAO.
+  - Ba giả thuyết, chưa kiểm chứng trên dự án:
+    - highlight vượt dải half-float
+    - normal/tangent bằng 0 ở các LOD đã giản lược
+    - texel NaN trong lightmap EXR từ Cycles
+  - WGSL cho phép trình biên dịch giả định không có NaN/Inf, nên không thể tin hoàn toàn vào `isNan`; kẹp ngay tại nguồn mới chắc ([CTS fp primer](https://github.com/gpuweb/cts/blob/main/docs/fp_primer.md)).
+- **Velocity cho instance mới: không cần làm gì thêm.**
+  - Trong `Instance.js` của r187, lần đầu dùng sẽ clone ma trận instance hiện tại làm "previous", nên velocity ở frame đầu bằng 0. Đó là hành vi đúng.
+  - Vùng mới lộ ra đã có bước so depth của TRAA xử lý.
+  - Lưu ý: tái dùng slot instance cho vật khác sẽ sinh velocity giả trong một frame.
+  - Một InstancedMesh được vẽ trong hai velocity pass cùng frame vẫn là lỗ hổng đã biết ([PR #35236](https://github.com/mrdoob/three.js/pull/35236)).
+- **Quy tắc reset history:**
+  - Chỉ reset khi đổi kích thước hoặc render scale, đổi preset đồ hoạ, hoặc camera cắt cảnh.
+  - Không reset theo streaming.
+- **[Trung bình/thấp] Nâng lên r188 khi phát hành.** Bản này thêm:
+  - fix tangent cho instanced/batched mesh (#35653)
+  - velocity tách theo từng camera (#35775)
+  - lớp `Reprojection` (#35605)
+
+### 2. Nhân vật đi xuyên nhau
+- **[Cao/thấp] Giữ A*, thêm ORCA 2D.**
+  - [RVO2](https://github.com/snape/RVO2) (Apache-2.0, 2D) là bản tham chiếu chuẩn.
+  - Với khoảng 10 agent, tự port vài trăm dòng là đủ; các port JS hiện có đều nhỏ và ít được bảo trì.
+  - Nên thêm cơ chế giữ chỗ ô đích và ghế để hai nhân vật không chọn trùng.
+- **[Cao/trung bình] Hoặc dùng crowd có sẵn** (hai thư viện cùng một tác giả):
+  - [navcat](https://github.com/isaac-mason/navcat) (MIT, thuần JS, 0.4.1):
+    - crowd trong `navcat/blocks` né được agent khác và tường
+    - có sẵn `navcat/three`
+    - còn ở bản 0.x nên API có thể đổi
+  - [recast-navigation-js](https://github.com/isaac-mason/recast-navigation-js) (MIT, 0.44.0):
+    - Detour Crowd với `separationWeight` và `collisionQueryRange`
+    - TileCache cho vật cản động
+    - file wasm khoảng 340 KB chưa nén
+
+### 3. Tính "vật lý"
+- **[Cao/thấp] Chưa cần physics engine.**
+  - Navmesh nướng theo bán kính agent đã đủ chặn va chạm với đồ đạc tĩnh.
+  - Chống lơ lửng: snap Y theo navmesh hoặc raycast xuống bằng [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh).
+  - Ngồi đúng chỗ: coi mỗi ghế là một "slot", theo mẫu [Smart Objects của Unreal](https://dev.epicgames.com/documentation/en-us/unreal-engine/smart-objects-in-unreal-engine---overview).
+    - Mỗi slot có anchor: điểm tiếp cận, vị trí và hướng ngồi, chiều cao ghế.
+    - Có cơ chế giữ chỗ và nhả chỗ.
+- **[Trung bình/trung bình] Khi cần vật thể động (đẩy ghế, ném đồ): dùng Rapier** (Apache-2.0, npm 0.21.0).
+  - three.js có sẵn addon `RapierPhysics.js` và ví dụ `physics_rapier_character_controller`.
+  - [Character controller](https://rapier.rs/docs/user_guides/javascript/character_controller) có autostep và bám mặt sàn, nhưng không tự né nhau, nên vẫn cần crowd.
+  - File wasm khoảng 3,1 MB chưa nén.
+  - Repo rapier.js đã được gộp vào dimforge/rapier từ 7/2026.
+- **Các lựa chọn khác:**
+  - Jolt (MIT, khoảng 2 MB wasm): phải tự giải phóng bộ nhớ.
+  - Havok: đội Babylon không hỗ trợ dùng ngoài Babylon.
+  - cannon-es: bản cuối từ 8/2022, nên tránh.
+
+### LOD/culling
+- Với góc nhìn isometric và khoảng 100 instance, occlusion culling ít lợi. Kitware đo với khoảng 10M tam giác thì frustum culling trên CPU còn nhanh hơn occlusion + frustum trên WebGPU ([bài viết](https://kitware.com/webgpu-occlusion-culling-in-vtk)).
+- Theo nguồn tìm được, multi-draw indirect trên Chrome vẫn là experimental.
+- Nếu muốn thử, three.js có `object.occlusionTest` kèm `renderer.isOccluded()`; kết quả trễ vài frame.
+- Texture: dùng `gltfpack -tc` để chuyển sang KTX2/BasisU.
+
+## (C) Nên học gì tiếp
+1. Đọc `TRAANode.js`, `TAAUtils.js` và `Reprojection.js` trên nhánh dev, kèm hai bài được trích trong TRAANode:
+   - [Alex Tardif](https://alextardif.com/TAA.html)
+   - [Holy Trail](https://www.elopezr.com/temporal-aa-and-the-quest-for-the-holy-trail/)
+2. [pmndrs/upscaler](https://github.com/pmndrs/upscaler) (MIT, three.js r186+): theo kiến trúc FSR 2/3, có disocclusion guide và reactive mask.
+3. Frame Graph của Babylon, để học cách tổ chức RenderPipeline theo task và tài nguyên.
+4. Detour crowd, ORCA và cách chỉnh tham số crowd.
+5. `clusterlod.h`, nếu sau này thật sự cần continuous LOD.
+6. [Migration guide của three.js](https://github.com/mrdoob/three.js/wiki/Migration-Guide). Các đổi tên đáng chú ý:
+   - r183: `PostProcessing` → `RenderPipeline`
+   - r179: `TRAAPassNode` → `TRAANode`
+   - r181: `setResolution` → `setResolutionScale`

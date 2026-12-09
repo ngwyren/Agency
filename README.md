@@ -68,6 +68,27 @@ Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người 
 
 Nhân viên AI chỉ làm việc được khi app mở trong Claude; mở `index.html` ở nơi khác thì chỉ xem được cảnh 3D. Công việc và ghi chú huấn luyện được lưu riêng cho từng người dùng.
 
+### Quy luật và vật lý
+Nút **Quy luật** (biểu tượng thanh trượt) mở bảng chỉnh cách văn phòng vận hành. Thay đổi áp dụng ngay và được lưu trong trình duyệt. Có thể dán cả bộ quy luật dạng JSON, hoặc bấm **Về mặc định**. Các nhóm chỉnh được:
+- **Đi lại:** tốc độ đi, khoảng cách giữ với người khác, có né nhau hay không.
+- **Lúc rảnh:** có đi dạo không, bao lâu đi một lần, ở lại bao lâu.
+- **Họp:** giãn cách khi lần lượt vào họp.
+- **Chuyển động:** độ nhún, độ vung tay chân, co giãn khi đổi dáng, độ nhảy khi ăn mừng.
+- **Hiệu ứng:** bụi dưới chân, pháo giấy khi xong việc, thẻ tên nảy lên khi đổi trạng thái.
+
+Cách nhân vật di chuyển:
+- **Tìm đường:** A* trên lưới 0,2 m dựng từ đồ đạc. Chỗ hẹp vẫn đi được nhưng bị tính chi phí gấp 4.
+- **Né nhau:** mỗi khung hình, ai sắp chạm người khác thì nghiêng sang một bên, đi ngược chiều thì cả hai giữ bên phải. Sau đó những ai còn đứng quá gần bị đẩy tách ra.
+- **Đi cả nhóm** (vào họp, về bàn): mỗi người đứng dậy vào lúc không ai đang đi, đứng dậy hay ngồi xuống ở gần mình, nên không ai chen nhau ở cửa.
+- **Ngồi:** độ ngồi sâu được đo bằng tia quét vào lưng ghế và mép bàn.
+
+Kiểm tra engine: `node app/test/engine-test.cjs`. Test cần Playwright và bộ văn phòng tải theo luồng (xem phần Blender bên dưới).
+- **Đồ hoạ:** chạy 3 mức đồ hoạ ở 2 độ phân giải. Kiểm tra vùng đen và lỗi script; đếm các điểm ảnh lỗi (NaN, hoặc sáng quá dải half-float) trong lượt vẽ chính và chỉ ra chúng nằm trên đồ vật nào.
+- **Vật lý:** người chạm nhau, đi xuyên đồ, ghế không có bàn, đồ lơ lửng.
+- **Quy luật:** giá trị giữ trong giới hạn, lưu được và có hiệu ứng.
+
+Ảnh chụp và báo cáo được ghi vào `app/test/out/`. Ghi chú nghiên cứu các engine WebGPU khác: `docs/nghien-cuu-engine-webgpu.md`.
+
 ### Thay văn phòng 3D
 1. Trong Blender: File › Export › glTF 2.0, chọn glTF Binary (`.glb`), +Y Up, không nén (Draco, Meshopt, KTX2). Đơn vị mét, sàn ở cao độ 0.
 2. Chép file vào `app/scene/` rồi ghi tên file vào `model` trong `scene.json`.

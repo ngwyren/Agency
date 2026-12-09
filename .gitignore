@@ -7,3 +7,5 @@ blender/DMC-Office.blend
 # 3D models usually hold licensed assets and this repo is public; zips are uploads/backups
 *.glb
 *.zip
+# engine test screenshots and report
+app/test/out/
