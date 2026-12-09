@@ -3,14 +3,14 @@
 ## Cần 8 file
 | Tên file | Tư thế | Gợi ý trang phục (theo concept) |
 |---|---|---|
-| Mia | Ngồi, hai tay gõ MacBook | Áo len sáng màu, tóc buộc |
+| Tommy | Ngồi, hai tay gõ MacBook | Áo len sáng màu, tóc buộc |
 | CJ | Ngồi, gõ phím | Áo sơ mi, kính |
-| Olivia | Ngồi, gõ phím | Blazer nhẹ, tóc dài |
-| Peter | Ngồi, một tay cầm giấy | Áo thun tối màu |
+| Niko | Ngồi, gõ phím | Blazer nhẹ, tóc dài |
+| Franklin | Ngồi, một tay cầm giấy | Áo thun tối màu |
 | Jason | Ngồi, gõ phím | Hoodie / áo khoác mỏng |
-| Lucia | Ngồi, gõ phím | Áo blouse |
+| Trevor | Ngồi, gõ phím | Áo blouse |
 | You | Ngồi, gõ phím | Tuỳ bạn |
-| Daniel | **Đứng**, tay cầm tài liệu hoặc khoanh tay | Sơ mi + quần tây |
+| Michael | **Đứng**, tay cầm tài liệu hoặc khoanh tay | Sơ mi + quần tây |
 
 ## Kích thước tư thế ngồi
 - Mặt ghế cao **46 cm**, mặt bàn cao **75 cm**.
@@ -22,7 +22,7 @@
 2. **File → Export → FBX** (khuyên dùng) hoặc **Wavefront Object (.obj)**.
 3. FBX: bật *Collect Textures to Folder* (hoặc *Embed Textures*), tắt Animation.
    OBJ: chọn preset *Blender*, bật *Collect texture maps*, *Write Groups*.
-4. Đặt tên file đúng tên người, ví dụ `Mia.fbx` + thư mục texture đi kèm.
+4. Đặt tên file đúng tên người, ví dụ `Tommy.fbx` + thư mục texture đi kèm.
 5. Texture nên giảm xuống **2048 px** (hoặc 1024) cho nhẹ.
 6. Nén tất cả thành một file zip và gửi vào cuộc trò chuyện.
 

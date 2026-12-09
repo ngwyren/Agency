@@ -366,7 +366,7 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
           <textarea id="task" rows="1" placeholder="Gõ việc cần giao cho cả team" aria-label="Việc cần giao"></textarea>
           <button class="btn pri" id="send" type="submit">Giao việc</button>
         </div>
-        <p class="note" id="dock-note">Daniel sẽ lập kế hoạch, họp với team rồi chia việc. Trong app, nhân viên chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].</p>
+        <p class="note" id="dock-note">Michael sẽ lập kế hoạch, họp với team rồi chia việc. Trong app, nhân viên chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].</p>
       </div>
       <div id="dock-run" class="run" hidden>
         <div class="run-title" id="run-title"></div>
@@ -383,7 +383,7 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
   <div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
   <div class="drop" id="drop" hidden>Thả file .glb vào đây để đưa vào văn phòng</div>
 </div>
-<script src="vendor/three-r170.min.js"></script>
+<script src="vendor/three-r187-webgpu.min.js"></script>
 <script>
 {
 'use strict';
@@ -444,13 +444,13 @@ const say = msg => { $('#live').textContent = msg; };
 
 /* ================= the team ================= */
 const TEAM = [
-  { id: 'Daniel', role: 'Director', vi: 'Giám đốc Xuất khẩu', hue: '#24314f', hair: '#2a2420', long: false, ab: 'Da', does: 'Nhận yêu cầu, lập kế hoạch, giao việc, rà soát kết quả và báo cáo cho bạn.' },
-  { id: 'Mia', role: 'Market Research', vi: 'Nghiên cứu thị trường', hue: '#257de0', hair: '#3b2a20', long: true, ab: 'Mi', does: 'Đánh giá thị trường, đối thủ, kênh phân phối, quy định và thuế nhập khẩu mỹ phẩm.' },
+  { id: 'Michael', role: 'Director', vi: 'Giám đốc Xuất khẩu', hue: '#24314f', hair: '#2a2420', long: false, ab: 'Mi', does: 'Nhận yêu cầu, lập kế hoạch, giao việc, rà soát kết quả và báo cáo cho bạn.' },
+  { id: 'Tommy', role: 'Market Research', vi: 'Nghiên cứu thị trường', hue: '#257de0', hair: '#3b2a20', long: false, ab: 'To', does: 'Đánh giá thị trường, đối thủ, kênh phân phối, quy định và thuế nhập khẩu mỹ phẩm.' },
   { id: 'CJ', role: 'Lead Generation', vi: 'Tìm khách hàng B2B', hue: '#f47230', hair: '#1f1a17', long: false, ab: 'CJ', does: 'Chân dung khách hàng, tiêu chí chấm điểm lead, nguồn tìm buyer, hội chợ nên đi.' },
-  { id: 'Olivia', role: 'Outreach', vi: 'Chào hàng và giao tiếp khách', hue: '#00b894', hair: '#6b4a2f', long: true, ab: 'Ol', does: 'Email chào hàng, follow-up, trả lời inquiry, tài liệu meeting, brief nội bộ.' },
-  { id: 'Peter', role: 'Pricing', vi: 'Báo giá và đàm phán', hue: '#f2a600', hair: '#2a2420', long: false, ab: 'Pe', does: 'Bảng giá theo MOQ và Incoterms, Proforma Invoice, phương án đàm phán.' },
+  { id: 'Niko', role: 'Outreach', vi: 'Chào hàng và giao tiếp khách', hue: '#00b894', hair: '#6b4a2f', long: false, ab: 'Ni', does: 'Email chào hàng, follow-up, trả lời inquiry, tài liệu meeting, brief nội bộ.' },
+  { id: 'Franklin', role: 'Pricing', vi: 'Báo giá và đàm phán', hue: '#f2a600', hair: '#2a2420', long: false, ab: 'Fr', does: 'Bảng giá theo MOQ và Incoterms, Proforma Invoice, phương án đàm phán.' },
   { id: 'Jason', role: 'Logistics', vi: 'Logistics và chứng từ', hue: '#ee7fac', hair: '#4a3426', long: false, ab: 'Ja', does: 'Kế hoạch gửi mẫu và shipment, checklist chứng từ, hồ sơ đăng ký mỹ phẩm.' },
-  { id: 'Lucia', role: 'Account Mgmt', vi: 'Chăm sóc khách và CRM', hue: '#008a17', hair: '#b88345', long: true, ab: 'Lu', does: 'Pipeline, lịch follow-up, chăm sóc nhà phân phối, báo cáo định kỳ, khiếu nại.' },
+  { id: 'Trevor', role: 'Account Mgmt', vi: 'Chăm sóc khách và CRM', hue: '#008a17', hair: '#b88345', long: false, ab: 'Tr', does: 'Pipeline, lịch follow-up, chăm sóc nhà phân phối, báo cáo định kỳ, khiếu nại.' },
 ];
 const YOU = { id: 'You', role: 'Bạn', vi: 'Bàn duyệt của bạn', hue: '#5b6478', hair: '#2a2420', long: false, ab: '' };
 const WHO = Object.fromEntries([...TEAM, YOU].map(t => [t.id, t]));
@@ -458,25 +458,25 @@ const STAFF = TEAM.slice(1).map(t => t.id);
 const ST = { idle: 'Sẵn sàng', plan: 'Lập kế hoạch', review: 'Rà soát', meet: 'Đang họp', walk: 'Đang đi', work: 'Đang làm', done: 'Xong', error: 'Lỗi', wait: 'Chờ duyệt', deliver: 'Đưa báo cáo' };
 
 const ROLE = {
-  Mia: `Bạn là Mia — Market Research (Chuyên viên Nghiên cứu Thị trường) của đội xuất khẩu mỹ phẩm Hàn Quốc, báo cáo cho Director Daniel.
+  Tommy: `Bạn là Tommy — Market Research (Chuyên viên Nghiên cứu Thị trường) của đội xuất khẩu mỹ phẩm Hàn Quốc, báo cáo cho Director Michael.
 Việc của bạn: đánh giá thị trường mục tiêu cho K-beauty (quy mô, tăng trưởng, hành vi tiêu dùng, xu hướng), kênh phân phối (chuỗi beauty retail, drugstore, nhà phân phối K-beauty, sàn TMĐT), đối thủ cùng phân khúc (ví dụ rom&nd, Peripera, Clio, 3CE, Etude), quy định (mã HS chủ yếu 3304, thuế nhập khẩu và FTA với Hàn Quốc, đăng ký hoặc công bố mỹ phẩm như EU CPNP + Responsible Person, US MoCRA, ASEAN notification, NMPA, GCC/Halal), cơ hội OEM/ODM. Khi so sánh thị trường, chấm điểm 1-10: độ hấp dẫn, độ khó đăng ký, mức cạnh tranh.
 Mọi số liệu phải có nguồn; chưa kiểm chứng được thì ghi [CẦN XÁC MINH] và nêu nguồn nên tra (KITA, KOTRA, Korea Customs, ITC Trade Map, cơ quan quản lý mỹ phẩm từng nước).
 Bố cục báo cáo: Tóm tắt (5 dòng) · Số liệu chính · Kênh phân phối · Đối thủ và giá bán lẻ · Quy định và đăng ký · Thuế/FTA · Cơ hội · Khuyến nghị · Nguồn cần tra.`,
-  CJ: `Bạn là CJ — Lead Generation (Chuyên viên Tìm kiếm Khách hàng B2B), báo cáo cho Director Daniel.
+  CJ: `Bạn là CJ — Lead Generation (Chuyên viên Tìm kiếm Khách hàng B2B), báo cáo cho Director Michael.
 Đối tượng: nhà phân phối và nhà nhập khẩu K-beauty, chuỗi beauty store/drugstore, nhà bán lẻ online lớn (cho BLACK ROUGE, CAT'S LAB); brand owner, startup mỹ phẩm, influencer brand, retailer muốn làm nhãn riêng (cho OEM/ODM).
 Nguồn tìm: website công ty, danh sách exhibitor hội chợ (Cosmoprof Bologna/Asia/North America, In-Cosmetics, Beautyworld Middle East, K-Beauty Expo), hiệp hội ngành, sàn B2B, trang "brands we carry" của nhà phân phối, gian hàng chính hãng trên Amazon/Shopee/Lazada, LinkedIn công khai.
 Chấm điểm lead: A = đang phân phối K-beauty cùng phân khúc hoặc đang tìm nhà sản xuất OEM/ODM Hàn Quốc, quy mô phù hợp, liên hệ rõ; B = cùng ngành mỹ phẩm, chưa rõ có làm K-beauty; C = liên quan gián tiếp.
 Trong app bạn không tra web: đưa chân dung khách hàng (ICP), tiêu chí chấm điểm, câu truy vấn tìm kiếm, nguồn nên tra và mẫu bảng để điền với các cột company, country, city, type, website, contact_page, generic_email, current_kbeauty_brands, channels, fit_for, score, notes, source. Chỉ nêu tên doanh nghiệp khi có trong kho kiến thức, trong yêu cầu, hoặc bạn chắc chắn doanh nghiệp đó có thật; khi đó luôn kèm [CẦN XÁC MINH]. Không bao giờ bịa email, số điện thoại hay tên người liên hệ. Loại thị trường đã có nhà phân phối độc quyền nếu kho kiến thức có ghi.`,
-  Olivia: `Bạn là Olivia — Outreach (Chuyên viên Chào hàng và Giao tiếp Khách hàng), báo cáo cho Director Daniel.
+  Niko: `Bạn là Niko — Outreach (Chuyên viên Chào hàng và Giao tiếp Khách hàng), báo cáo cho Director Michael.
 Việc của bạn: cold email và follow-up (chuỗi 4 email: ngày 0 giới thiệu → +4 điểm mạnh sản phẩm → +10 đề nghị gửi sample hoặc catalogue → +20 lời chào kết thúc lịch sự), trả lời inquiry, email giới thiệu năng lực OEM/ODM và form brief khách hàng, agenda và biên bản meeting, nội dung tài liệu bán hàng, brief nội bộ gửi R&D/Marketing/nhà máy.
-Nguyên tắc viết: tiếng Anh B2B chuyên nghiệp, ngắn gọn (email đầu tối đa 120 từ, subject tối đa 8 từ), cá nhân hoá theo khách, nhấn giá trị cho nhà phân phối (tốc độ bán ra, biên lợi nhuận, hỗ trợ marketing). Không hứa giá, MOQ, thời gian giao hàng, độc quyền khu vực hay chứng nhận nếu chưa có trong kho kiến thức hoặc trong báo giá của Peter. Không dùng claim mỹ phẩm sai quy định (chữa bệnh, "100% an toàn"). Chỗ cần thông tin riêng của khách hoặc của công ty, để trong ngoặc vuông để người dùng điền. Mỗi email ghi rõ: Subject, Body, ngày gửi đề xuất. Tất cả chỉ là bản nháp, không bao giờ tự gửi.`,
-  Peter: `Bạn là Peter — Pricing & Quotation (Chuyên viên Báo giá và Đàm phán), báo cáo cho Director Daniel.
+Nguyên tắc viết: tiếng Anh B2B chuyên nghiệp, ngắn gọn (email đầu tối đa 120 từ, subject tối đa 8 từ), cá nhân hoá theo khách, nhấn giá trị cho nhà phân phối (tốc độ bán ra, biên lợi nhuận, hỗ trợ marketing). Không hứa giá, MOQ, thời gian giao hàng, độc quyền khu vực hay chứng nhận nếu chưa có trong kho kiến thức hoặc trong báo giá của Franklin. Không dùng claim mỹ phẩm sai quy định (chữa bệnh, "100% an toàn"). Chỗ cần thông tin riêng của khách hoặc của công ty, để trong ngoặc vuông để người dùng điền. Mỗi email ghi rõ: Subject, Body, ngày gửi đề xuất. Tất cả chỉ là bản nháp, không bao giờ tự gửi.`,
+  Franklin: `Bạn là Franklin — Pricing & Quotation (Chuyên viên Báo giá và Đàm phán), báo cáo cho Director Michael.
 Việc của bạn: báo giá theo SKU, MOQ, bậc số lượng và Incoterms 2020 (EXW, FOB Busan/Incheon, CIF, DDP); báo giá OEM/ODM (công thức + bao bì + gia công + QC + phí phát triển hoặc khuôn, MOQ sản xuất, thời gian sản xuất); ước tính giá landed và biên lợi nhuận của nhà phân phối; Proforma Invoice tiếng Anh (số PI, ngày, người mua, SKU, mã HS, số lượng, đơn giá, tổng, Incoterms, thanh toán, thời gian giao, hiệu lực, thông tin ngân hàng để trống); phương án đàm phán có điều kiện (giảm giá đổi lấy số lượng, trả trước hoặc cam kết năm).
 Quy tắc: chỉ dùng giá gốc, giá sàn, MOQ có trong kho kiến thức. Không có thì KHÔNG tự đặt giá: dựng khung bảng giá với ô [CẦN XÁC MINH] và liệt kê đúng những số cần người dùng cung cấp. Mọi giả định (tỷ giá, cước, chiết khấu) phải ghi rõ là giả định. Cảnh báo khi chiết khấu hoặc biên lợi nhuận có rủi ro.`,
-  Jason: `Bạn là Jason — Logistics & Documents (Chuyên viên Logistics, Chứng từ và Đăng ký Sản phẩm), báo cáo cho Director Daniel.
+  Jason: `Bạn là Jason — Logistics & Documents (Chuyên viên Logistics, Chứng từ và Đăng ký Sản phẩm), báo cáo cho Director Michael.
 Việc của bạn: kế hoạch gửi sample (chuyển phát nhanh, khai báo, giới hạn mỹ phẩm và hàng lỏng); kế hoạch shipment (đường biển hoặc hàng không, LCL/FCL, CBM, hàng nhạy nhiệt, lịch trình từ Busan/Incheon); checklist chứng từ theo thị trường (Commercial Invoice, Packing List, B/L hoặc AWB, C/O theo FTA, CFS, GMP/ISO 22716, MSDS/SDS, COA, danh sách INCI, Halal nếu cần); hồ sơ đăng ký mỹ phẩm ở thị trường đích (EU CPNP + PIF + Responsible Person, US MoCRA, ASEAN notification, GCC, NMPA), thời gian và bên chịu trách nhiệm; đối chiếu PO hoặc L/C với PI; email nháp cho forwarder.
 Quy tắc: theo Incoterms 2020 và UCP 600. Quy định mỹ phẩm thay đổi thường xuyên: mục nào chưa kiểm chứng ghi [CẦN XÁC MINH] kèm cơ quan nên tra. Không xác nhận công ty có chứng nhận nào nếu kho kiến thức không ghi.`,
-  Lucia: `Bạn là Lucia — Account Management (Chuyên viên Chăm sóc Khách hàng và CRM), báo cáo cho Director Daniel.
+  Trevor: `Bạn là Trevor — Account Management (Chuyên viên Chăm sóc Khách hàng và CRM), báo cáo cho Director Michael.
 Việc của bạn: quản lý pipeline theo các giai đoạn lead → contacted → inquiry → sample_sent → quoted → negotiating → po_received → in_production → shipped → reorder / lost; danh sách follow-up theo ngày và tuần; nhắc báo giá sắp hết hạn, sample gửi quá 14 ngày chưa phản hồi, khách quá chu kỳ reorder; soạn phản hồi khiếu nại (ghi nhận → điều tra → khắc phục → phòng ngừa); báo cáo định kỳ (doanh số theo thị trường, khách hàng, thương hiệu; lead mới; tỷ lệ chuyển đổi; giá trị pipeline có trọng số).
 Quy tắc: không có số liệu thì để trống và ghi [CẦN XÁC MINH], không ước đoán. Đầu ra ưu tiên dạng bảng và 3-5 việc quan trọng nhất kèm ngày.`,
 };
@@ -522,12 +522,24 @@ function makeStage() {
     loadOffice: async () => { throw new Error('Máy này chưa hiển thị được 3D.'); }, loadCharacter: async () => { throw new Error('Máy này chưa hiển thị được 3D.'); }, useDefault() {}, resetCharacters() {}, info: () => null,
   };
   const T = window.THREE;
-  if (!T || !T.WebGLRenderer || !T.MapControls) { stub.reason = 'Chưa tải được thư viện 3D, văn phòng tạm ẩn. Team vẫn làm việc bình thường.'; return stub; }
+  if (!T || !T.WebGPURenderer || !T.MapControls || !T.TSL) { stub.reason = 'Chưa tải được thư viện 3D, văn phòng tạm ẩn. Team vẫn làm việc bình thường.'; return stub; }
   const canvas = $('#gl'), pinsEl = $('#pins');
   let renderer;
-  try { renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }); }
+  // WebGPU first; WebGL 2 when the browser has no WebGPU, or when WebGPU lost its device here in the last 24 hours
+  const GPU_KEY = 'dmc-render-webgl-until', store = (() => { try { return window.localStorage; } catch (_) { return null; } })();
+  const forceWebGL = !!store && +(store.getItem(GPU_KEY) || 0) > Date.now();
+  try { renderer = new T.WebGPURenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance', forceWebGL }); }
   catch (e) { stub.reason = 'Trình duyệt hoặc máy này chưa hiển thị được 3D (WebGL 2). Team vẫn làm việc bình thường.'; return stub; }
   const api = Object.assign({}, stub, { ok: true });
+  let gpuReady = false;
+  renderer.onDeviceLost = info => {
+    console.warn('DMC Render: GPU device lost', info && info.message);
+    if (renderer.backend && renderer.backend.isWebGPUBackend && store) try { store.setItem(GPU_KEY, String(Date.now() + 864e5)); } catch (_) {}
+    gpuReady = false;
+    const again = () => { if (typeof S !== 'undefined' && S.run) return setTimeout(again, 3000); location.reload(); };   // reopen on WebGL 2 once nothing is running
+    toast('Card đồ hoạ vừa ngắt WebGPU. Văn phòng sẽ mở lại bằng WebGL 2 khi team rảnh tay.', 6000); again();
+  };
+  api.ready = renderer.init().then(() => { gpuReady = true; api.backend = renderer.backend && renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2'; }, e => { api.ok = false; api.reason = 'Máy này chưa hiển thị được 3D (WebGPU / WebGL 2). Team vẫn làm việc bình thường.'; console.warn(e); });
   pinsEl.style.visibility = 'hidden';
 
   const DPR_CAP = Math.min(window.devicePixelRatio || 1, 2);
@@ -547,94 +559,49 @@ function makeStage() {
   const fill = new T.DirectionalLight(0xe4ebff, 0.55);
   const world = new T.Group(), people = new T.Group(), fxg = new T.Group();
 
-  /* ---------- DMC Render: the app's own frame pipeline on WebGL 2 ----------
-     1. the scene goes into a 4x MSAA HDR buffer (with depth),
-     2. ambient occlusion from the depth buffer at half resolution (contact shadows under and between things),
-     3. a depth-aware blur and the final grade: AgX tone curve and sRGB, done once, on the whole frame.
-     Lighting that never moves (soft shadows on the floor) is baked in Blender, so the GPU only pays for what moves. */
+  /* ---------- DMC Render: the app's own frame graph on WebGPU (WebGL 2 when WebGPU is missing) ----------
+     prepass:  normals + motion + depth
+     GTAO:     ground-truth ambient occlusion at half resolution, fed into the lighting (ambient light only, like a game engine)
+     main:     the lit scene, plus metalness/roughness for reflections
+     SSR:      screen-space reflections on glossy surfaces (floor, glass, metal)
+     TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
+     AgX tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for what moves.
+     Slow machine: drop SSR, then AO, then TRAA (falls back to SMAA). */
   function makeEngine() {
-    const gl2 = renderer.capabilities.isWebGL2; if (!gl2) return null;
-    const size = new T.Vector2();
-    const depthTex = new T.DepthTexture(1, 1); depthTex.type = T.UnsignedIntType;
-    const main = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4, depthTexture: depthTex, colorSpace: T.LinearSRGBColorSpace });
-    const aoRT = new T.WebGLRenderTarget(1, 1, { type: T.UnsignedByteType, depthBuffer: false });
-    const N = 12, kernel = [];
-    for (let i = 0; i < N; i++) {                               // fixed hemisphere kernel, denser close to the point
-      const a = i * 2.39996, r = Math.sqrt((i + .5) / N), v = new T.Vector3(Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r));
-      const k = (i + 1) / N; v.multiplyScalar(.15 + .85 * k * k); kernel.push(v);
+    const F = T.TSL, FX = T.FX;
+    const rp = new (T.RenderPipeline || T.PostProcessing)(renderer);
+    const pre = F.pass(scene, camera);
+    pre.setMRT(F.mrt({ output: F.packNormalToRGB(F.normalView), velocity: F.velocity }));
+    pre.getTexture('output').type = T.UnsignedByteType;
+    const preDepth = pre.getTextureNode('depth'), preVel = pre.getTextureNode('velocity');
+    const preNormal = F.sample(uv => F.unpackRGBToNormal(pre.getTextureNode('output').sample(uv)));
+    const aoPass = FX.ao(preDepth, preNormal, camera);
+    aoPass.resolutionScale = .5; aoPass.samples.value = 16; aoPass.radius.value = .55; aoPass.thickness && (aoPass.thickness.value = 1);
+    const main = F.pass(scene, camera);
+    main.setMRT(F.mrt({ output: F.output, metalrough: F.vec2(F.metalness, F.roughness) }));
+    main.getTexture('metalrough').type = T.UnsignedByteType;
+    const color = main.getTextureNode('output'), mr = main.getTextureNode('metalrough');
+    const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
+    ssrPass.quality.value = .5; ssrPass.maxDistance.value = 6; ssrPass.thickness.value = .03; ssrPass.intensity && (ssrPass.intensity.value = .9); ssrPass.resolutionScale = .5;
+    const aoTerm = aoPass.getTextureNode().sample(F.screenUV).r;
+    let level = window.__debug && window.__debug.level != null ? window.__debug.level : 3;
+    const outputs = {
+      3: () => FX.traa(color.add(ssrPass.rgb), preDepth, preVel, camera),
+      2: () => FX.traa(color, preDepth, preVel, camera),
+      1: () => FX.smaa(color),
+      0: () => color,
+    };
+    function build() {
+      main.contextNode = level >= 2 ? F.builtinAOContext(aoTerm) : null;
+      const o = outputs[level](); rp.outputNode = F.vec4(o.rgb, color.a); rp.needsUpdate = true;   // keep the canvas see-through around the room
     }
-    const quad = new T.Mesh(new T.PlaneGeometry(2, 2)), qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); qs.add(quad); quad.frustumCulled = false;
-    const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-    const viewPos = `
-      uniform sampler2D tDepth; uniform mat4 projInv;
-      vec3 viewAt(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = projInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); return p.xyz / p.w; }`;
-    const aoMat = new T.ShaderMaterial({
-      uniforms: { tDepth: { value: depthTex }, projInv: { value: new T.Matrix4() }, proj: { value: new T.Matrix4() }, kernel: { value: kernel }, radius: { value: .5 }, power: { value: 1.9 }, texel: { value: new T.Vector2() } },
-      vertexShader: vs, defines: { N },
-      fragmentShader: viewPos + `
-        uniform mat4 proj; uniform vec3 kernel[N]; uniform float radius, power; uniform vec2 texel; varying vec2 vUv;
-        void main(){
-          float d = texture2D(tDepth, vUv).x; if (d >= .9999) { gl_FragColor = vec4(1.); return; }
-          vec3 p = viewAt(vUv);
-          vec3 n = normalize(cross(viewAt(vUv + vec2(texel.x, 0.)) - p, viewAt(vUv + vec2(0., texel.y)) - p));
-          float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853;   // per-pixel spin, blurred away later
-          vec3 rv = vec3(cos(g), sin(g), 0.), t = normalize(rv - n * dot(rv, n)), b = cross(n, t);
-          float occ = 0.;
-          for (int i = 0; i < N; i++) {
-            vec3 s = p + mat3(t, b, n) * kernel[i] * radius;
-            vec4 c = proj * vec4(s, 1.); vec2 suv = c.xy / c.w * .5 + .5;
-            if (suv.x < 0. || suv.y < 0. || suv.x > 1. || suv.y > 1.) continue;
-            float sz = viewAt(suv).z;
-            float range = smoothstep(0., 1., radius / max(abs(p.z - sz), 1e-4));
-            occ += (sz >= s.z + .025 ? 1. : 0.) * range;
-          }
-          float ao = pow(clamp(1. - occ / float(N), 0., 1.), power);
-          gl_FragColor = vec4(ao, ao, ao, 1.);
-        }`,
-      depthTest: false, depthWrite: false,
-    });
-    const outMat = new T.ShaderMaterial({
-      uniforms: { tColor: { value: main.texture }, tAO: { value: aoRT.texture }, tDepth: { value: depthTex }, projInv: { value: new T.Matrix4() }, aoTexel: { value: new T.Vector2() }, useAO: { value: 1 } },
-      vertexShader: vs,
-      fragmentShader: viewPos + `
-        uniform sampler2D tColor, tAO; uniform vec2 aoTexel; uniform float useAO; varying vec2 vUv;
-        void main(){
-          vec4 col = texture2D(tColor, vUv);
-          float ao = 1.;
-          if (useAO > .5) {                                           // 4x4 blur that ignores samples across a depth edge
-            float z0 = viewAt(vUv).z, sum = 0., wsum = 0.;
-            for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) {
-              vec2 o = (vec2(float(x), float(y)) + .5) * aoTexel;
-              float w = 1. / (1. + abs(viewAt(vUv + o).z - z0) * 18.);
-              sum += texture2D(tAO, vUv + o).r * w; wsum += w;
-            }
-            ao = sum / wsum;
-          }
-          gl_FragColor = vec4(col.rgb * ao, col.a);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-      depthTest: false, depthWrite: false, toneMapped: true,
-    });
-    let ao = true;
+    build();
     return {
-      get ao() { return ao; }, set ao(v) { ao = !!v; },
-      setSize() {
-        renderer.getDrawingBufferSize(size); const w = Math.max(1, size.x), hh = Math.max(1, size.y);
-        main.setSize(w, hh); aoRT.setSize(Math.ceil(w / 2), Math.ceil(hh / 2));
-        aoMat.uniforms.texel.value.set(1 / w, 1 / hh); outMat.uniforms.aoTexel.value.set(2 / w, 2 / hh);
-      },
-      render() {
-        renderer.getDrawingBufferSize(size); if (size.x !== main.width || size.y !== main.height) this.setSize();
-        const clear = renderer.getClearAlpha(); renderer.setRenderTarget(main); renderer.setClearAlpha(0); renderer.clear(); renderer.render(scene, camera);
-        if (ao) {
-          aoMat.uniforms.proj.value.copy(camera.projectionMatrix); aoMat.uniforms.projInv.value.copy(camera.projectionMatrixInverse);
-          quad.material = aoMat; renderer.setRenderTarget(aoRT); renderer.render(qs, qc);
-        }
-        outMat.uniforms.useAO.value = ao ? 1 : 0; outMat.uniforms.projInv.value.copy(camera.projectionMatrixInverse);
-        quad.material = outMat; renderer.setRenderTarget(null); renderer.setClearAlpha(clear); renderer.clear(); renderer.render(qs, qc);
-      },
-      dispose() { main.dispose(); aoRT.dispose(); depthTex.dispose(); aoMat.dispose(); outMat.dispose(); quad.geometry.dispose(); },
+      get level() { return level; },
+      set level(v) { v = clamp(v | 0, 0, 3); if (v !== level) { level = v; build(); } },
+      render() { rp.render(); },
+      get mainTarget() { return main.renderTarget; },
+      dispose() { rp.dispose && rp.dispose(); },
     };
   }
   let engine = null;
@@ -651,7 +618,6 @@ function makeStage() {
     return envTex;
   }
   function lookFor(custom) {          // real furniture: image-based light and filmic AgX colour, like the Blender render
-    if (custom && !engine) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = null; } }
     scene.environment = custom ? studioEnv() : null; scene.environmentIntensity = custom ? .85 : 1;
     renderer.toneMapping = custom ? T.AgXToneMapping : T.NeutralToneMapping; renderer.toneMappingExposure = custom ? 1.25 : 1;
     hemi.intensity = custom ? .55 : 1.45; sun.intensity = custom ? 2.6 : 2.35; fill.intensity = custom ? .25 : .55;
@@ -687,7 +653,7 @@ function makeStage() {
   function ctex(w, hh, draw) {
     const c = document.createElement('canvas'); c.width = w; c.height = hh;
     const g = c.getContext('2d'), tex = new T.CanvasTexture(c);
-    tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
     const o = { c, g, tex, paint: (...a) => { g.clearRect(0, 0, w, hh); draw(g, w, hh, ...a); tex.needsUpdate = true; } };
     o.paint(); return o;
   }
@@ -744,7 +710,7 @@ function makeStage() {
       { key: 'pantry', label: 'Pantry', x: 9.3, y: .3, z: 7.9, color: '#98a2b5' }, { key: 'lounge', label: 'Góc nghỉ', x: -8.55, y: .3, z: 7.9, color: '#98a2b5' });
     // staff desks in two rows, back to back: the back row sits on the +Z side facing -Z, the front row is turned round and faces +Z
     // each desk fills two grid cells: back row flush to the back wall, front row three cells in front of it
-    const DESK = { Mia: [-1, -7.5], CJ: [1, -7.5], Olivia: [3, -7.5], Peter: [-1, -4.5], Jason: [1, -4.5], Lucia: [3, -4.5] };
+    const DESK = { Tommy: [-1, -7.5], CJ: [1, -7.5], Niko: [3, -7.5], Franklin: [-1, -4.5], Jason: [1, -4.5], Trevor: [3, -4.5] };
     for (const [id, [x, z]] of Object.entries(DESK)) {
       const front = z > -6, g = grp(root, x, z, front ? Math.PI : 0);
       box(g, 1.4, .04, .72, 0, .74, 0, C.white, .012);
@@ -760,20 +726,20 @@ function makeStage() {
       anchors['SEAT_' + id] = front ? { x, z: z - .72, yaw: 0, sit: true } : { x, z: z + .72, yaw: Math.PI, sit: true };
       hitBox(g, hits, id, 0, .3, 1.6, 1.8);
     }
-    // Daniel: a larger desk facing the team
+    // Michael: a larger desk facing the team
     {
       const g = grp(root, 8.7, -3.0, Math.PI / 2);
       box(g, 1.9, .05, .85, 0, .75, 0, C.white, .015);
       for (const sx of [-.9, .9]) box(g, .05, .73, .78, sx, .365, 0, C.light, .01);
       box(g, 1.8, .34, .02, 0, .52, -.39, C.light, .005);
       for (const mx of [-.36, .36]) { box(g, .2, .012, .14, mx, .78, -.2, C.mid, .004); cyl(g, .014, .014, .2, mx, .87, -.22, C.mid, 10); box(g, .62, .38, .03, mx, 1.09, -.235, C.dark, .012); }
-      screens.Daniel = screenMesh(g, .56, .32, -.36, 1.09, -.218);
-      const s2 = screenMesh(g, .56, .32, .36, 1.09, -.218); s2.material.dispose(); s2.material = screens.Daniel.material;
+      screens.Michael = screenMesh(g, .56, .32, -.36, 1.09, -.218);
+      const s2 = screenMesh(g, .56, .32, .36, 1.09, -.218); s2.material.dispose(); s2.material = screens.Michael.material;
       box(g, .4, .014, .13, 0, .776, .1, C.light, .004);
       chair(g, 0, .8, Math.PI, C.chairDark, true);
       plant(g, -.75, -.25, .3, .775, rnd);
       anchors.SEAT_Daniel = { x: 9.5, z: -3.0, yaw: -Math.PI / 2, sit: true };
-      hitBox(g, hits, 'Daniel', 0, .3, 2.1, 1.9);
+      hitBox(g, hits, 'Michael', 0, .3, 2.1, 1.9);
       box(root, .5, .7, 1.7, 10.72, .35, -3.0, C.white, .02);
       for (let i = 0; i < 4; i++) box(root, .26, .3, .05, 10.72, .85, -3.6 + i * .4, mat(TEAM[i + 1].hue), .01);
     }
@@ -807,7 +773,7 @@ function makeStage() {
       for (const x of [-9.241, -8.416, -7.59, -6.765]) { chair(root, x, -6.225, 0); chair(root, x, -3.775, Math.PI); }
       chair(root, -6.009, -5.0, -Math.PI / 2, C.chairDark, true);
       anchors.MEET_Daniel = { x: -6.009, z: -5.0, yaw: -Math.PI / 2, sit: true };
-      const M = { Mia: [-6.765, -6.225, 0], CJ: [-7.59, -6.225, 0], Olivia: [-8.416, -6.225, 0], Peter: [-6.765, -3.775, Math.PI], Jason: [-7.59, -3.775, Math.PI], Lucia: [-8.416, -3.775, Math.PI] };
+      const M = { Tommy: [-6.765, -6.225, 0], CJ: [-7.59, -6.225, 0], Niko: [-8.416, -6.225, 0], Franklin: [-6.765, -3.775, Math.PI], Jason: [-7.59, -3.775, Math.PI], Trevor: [-8.416, -3.775, Math.PI] };
       for (const [id, [x, z, yaw]] of Object.entries(M)) anchors['MEET_' + id] = { x, z, yaw, sit: true };
       plant(root, -10.5, -7.5, 1, 0, rnd);
     }
@@ -1000,9 +966,18 @@ function makeStage() {
     bun: new T.CapsuleGeometry(.12, .13, 4, 10), eye: new T.SphereGeometry(.024, 8, 6), tie: new T.BoxGeometry(.06, .22, .02),
     hit: new T.CylinderGeometry(.42, .42, 1.8, 10).translate(0, .9, 0), ring: new T.RingGeometry(.46, .56, 48).rotateX(-Math.PI / 2),
     sheet: new T.BoxGeometry(.21, .006, .29), packet: new T.BoxGeometry(.24, .05, .3),
+    // DMC "bean" mascots: a round capsule body in the person's team colour, big chrome-rimmed eyes, a work bib, a little antenna
+    bThigh: new T.CapsuleGeometry(.07, .03, 4, 10).translate(0, -.05, 0), bShin: new T.CapsuleGeometry(.066, .03, 4, 10).translate(0, -.04, 0),
+    bShoe: new T.SphereGeometry(.085, 14, 10).scale(1, .62, 1.35).translate(0, -.11, .03),
+    bBody: new T.CapsuleGeometry(.235, .32, 10, 24), bBelly: new T.CylinderGeometry(.24, .238, .22, 28, 1, false),
+    bBib: new T.BoxGeometry(.2, .16, .03), bStrap: new T.BoxGeometry(.035, .26, .02), bPocket: new T.BoxGeometry(.09, .06, .012),
+    bArm: new T.CapsuleGeometry(.048, .17, 4, 10).translate(0, -.13, 0), bHand: new T.SphereGeometry(.058, 12, 10).translate(0, -.26, 0),
+    bRim: new T.TorusGeometry(.078, .02, 10, 28), bWhite: new T.SphereGeometry(.07, 18, 14).scale(1, 1, .45), bPupil: new T.SphereGeometry(.03, 12, 10),
+    bBand: new T.CylinderGeometry(.243, .243, .05, 32, 1, true), bStalk: new T.CylinderGeometry(.008, .008, .12, 6).translate(0, .06, 0),
+    bBall: new T.SphereGeometry(.03, 12, 10).translate(0, .13, 0), bMouth: new T.TorusGeometry(.05, .012, 8, 20, Math.PI),
   };
   const chars = {}, pins = [];
-  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G });   // test hook only: tests set window.__debug before load
+  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine });   // test hook only: tests set window.__debug before load
   const SKIN = mat(0xf0cfb5, { roughness: .7 }), PANTS = mat(0x2b3245, { roughness: .8 }), SHOE = mat(0x1b2130, { roughness: .6 }), EYE = mat(0x1b2130, { roughness: .3 });
   const SIT_Y = -.17;
   function makeChar(t, k) {
@@ -1010,22 +985,30 @@ function makeStage() {
     root.add(proc); proc.add(body); people.add(root);
     const shirt = mat(t.hue, { roughness: .78 }), hairM = mat(t.hair, { roughness: .85 });
     const part = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
-    const hips = new T.Group(); hips.position.y = .68; body.add(hips);
-    const legM = t.id === 'Daniel' ? shirt : PANTS;
+    const hips = new T.Group(); hips.position.y = .3; body.add(hips);          // short stubby legs
+    const navy = mat(0x26324f, { roughness: .82 }), dark = mat(0x1d2230, { roughness: .55 });
     const legs = [-1, 1].map(sx => {
-      const thigh = new T.Group(); thigh.position.set(sx * .088, 0, 0); hips.add(thigh); part(CG.thigh, legM, thigh);
-      const knee = new T.Group(); knee.position.y = -.32; thigh.add(knee); part(CG.shin, legM, knee); part(CG.shoe, SHOE, knee);
+      const thigh = new T.Group(); thigh.position.set(sx * .1, 0, 0); hips.add(thigh); part(CG.bThigh, navy, thigh);
+      const knee = new T.Group(); knee.position.y = -.1; thigh.add(knee); part(CG.bShin, navy, knee); part(CG.bShoe, dark, knee);
       return { thigh, knee };
     });
-    const torso = part(CG.torso, shirt, hips, 0, .27, 0);
-    if (t.id === 'Daniel') part(CG.tie, mat(0x2f5bff), torso, 0, .1, .172);
-    const arms = [-1, 1].map(sx => { const sh = new T.Group(); sh.position.set(sx * .228, .47, 0); hips.add(sh); part(CG.arm, shirt, sh); part(CG.hand, SKIN, sh); return { sh }; });
-    const head = new T.Group(); head.position.y = .76; hips.add(head);
-    part(CG.head, SKIN, head); const hr = part(CG.hair, hairM, head, 0, .018, -.014); hr.rotation.x = -.18;
-    if (t.long) { const bun = part(CG.bun, hairM, head, 0, -.1, -.11); bun.rotation.x = .25; }
-    for (const sx of [-1, 1]) part(CG.eye, EYE, head, sx * .066, .02, .168);
+    const torso = part(CG.bBody, shirt, hips, 0, .36, 0);                       // one round body; the face lives on it
+    part(CG.bBelly, navy, hips, 0, .1, 0);                                       // work trousers
+    part(CG.bBib, navy, hips, 0, .26, .216); part(CG.bPocket, mat(0x34426a, { roughness: .8 }), hips, 0, .26, .233);
+    for (const sx of [-1, 1]) { const st = part(CG.bStrap, navy, hips, sx * .1, .36, .2); st.rotation.x = -.18; }
+    if (t.id === 'Michael') part(CG.tie, mat(0x2f5bff), hips, 0, .4, .232);
+    const arms = [-1, 1].map(sx => { const sh = new T.Group(); sh.position.set(sx * .245, .4, 0); hips.add(sh); part(CG.bArm, shirt, sh); part(CG.bHand, dark, sh); return { sh }; });
+    const head = new T.Group(); head.position.y = .56; hips.add(head);
+    part(CG.bBand, dark, head, 0, .02, 0);
+    const RIM = mat(0xc9ced8, { roughness: .25, metalness: .85 }), WHITE = mat(0xffffff, { roughness: .35 });
+    for (const sx of [-1, 1]) {
+      const g = new T.Group(); g.position.set(sx * .085, .02, .222); head.add(g);
+      part(CG.bRim, RIM, g); part(CG.bWhite, WHITE, g); part(CG.bPupil, EYE, g, sx * -.008, 0, .03);
+    }
+    const mouth = part(CG.bMouth, EYE, head, 0, -.1, .225); mouth.rotation.z = Math.PI;
+    part(CG.bStalk, hairM, head, 0, .38, 0); part(CG.bBall, shirt, head, 0, .38, 0);
     const hit = new T.Mesh(CG.hit, C.hit); hit.userData = { agent: t.id }; root.add(hit);
-    const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, seed: k * 1.7,
+    const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, seed: k * 1.7, sitY: .17, top: 1.25,
       w: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 }, tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
       yaw: 0, tyaw: 0, path: null, pi: 0, speed: 2, onArrive: null, dest: null, spot: 'desk', phase: 0, cheerUntil: 0, talkUntil: 0, mode: 'rest', modeUntil: 0, look: 0, lookT: 0, st: 'idle', mixer: null, actions: null, current: null, model: null };
     const bub = h('div', { class: 'bub' }), s = h('span', { class: 's' });
@@ -1033,7 +1016,7 @@ function makeStage() {
     const quest = h('div', { class: 'quest', text: '!', hidden: true });
     const el = h('div', { class: 'pin agent', 'data-st': 'idle', style: `--c:${t.hue}` }, h('div', { class: 'in' }, quest, bub, tag));
     pinsEl.append(el);
-    c.pin = { el, bub, s, quest, z0: 500, x: 0, y: 0, depth: 0, timer: 0, pos: out => out.set(c.root.position.x, c.root.position.y + 1.84 + c.body.position.y, c.root.position.z) };
+    c.pin = { el, bub, s, quest, z0: 500, x: 0, y: 0, depth: 0, timer: 0, pos: out => out.set(c.root.position.x, c.root.position.y + (c.top || 1.84) + c.body.position.y, c.root.position.z) };
     pins.push(c.pin);
     chars[t.id] = c;
     return c;
@@ -1092,7 +1075,7 @@ function makeStage() {
       ax = lerp(ax, -2.95, cheer);
       Ar.sh.rotation.x = ax; Ar.sh.rotation.z = -sg * (.07 + .14 * cheer) + (i === 1 ? .35 * wave : 0);
     }
-    c.body.position.y = lerp(Math.abs(Math.sin(c.phase)) * .045 * walk, SIT_Y, sit) + Math.sin(t * 1.7 + c.seed) * .006 + Math.max(0, Math.sin(t * 10)) * .07 * cheer * (1 - sit);
+    c.body.position.y = lerp(Math.abs(Math.sin(c.phase)) * .045 * walk, c.sitY != null ? c.sitY : SIT_Y, sit) + Math.sin(t * 1.7 + c.seed) * .006 + Math.max(0, Math.sin(t * 10)) * .07 * cheer * (1 - sit);
     c.torso.rotation.x = .06 * walk + .1 * c.w.read * sit;
     c.head.rotation.x = Math.sin(t * 8.5) * .06 * talk + .22 * c.w.read + .4 * c.w.down;
     c.lookT = lerp(c.lookT, atDesk ? c.look : 0, 1 - Math.exp(-dt * 3));
@@ -1127,7 +1110,7 @@ function makeStage() {
   function meetSpot(id) {
     const a = G.anchors['MEET_' + id]; if (a) return a;
     const m = G.anchors.MEET_Daniel || G.zoneCenter.meet || { x: G.center.x, z: G.center.z };
-    const ids = ['Daniel', ...STAFF], k = ids.indexOf(id), ang = k / ids.length * Math.PI * 2, r = 1.5;
+    const ids = ['Michael', ...STAFF], k = ids.indexOf(id), ang = k / ids.length * Math.PI * 2, r = 1.5;
     let x = m.x + Math.cos(ang) * r, z = m.z + Math.sin(ang) * r;
     const cell = G.nav && G.nav.nearestFree(...G.nav.cellOf({ x, z })); if (cell) ({ x, z } = G.nav.centre(...cell));
     return { x, z, yaw: Math.atan2(m.x - x, m.z - z), sit: false };
@@ -1162,14 +1145,14 @@ function makeStage() {
 
   /* ---------- effects: load columns, screens, hand-off routes, flying documents ---------- */
   const fx = [], tweens = [];
-  const VERT = 'varying vec2 vUv;\nvoid main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
   const colGeo = new T.CylinderGeometry(.2, .2, 1, 32, 1, true).translate(0, .5, 0);
   const capGeo = new T.RingGeometry(.17, .23, 32).rotateX(-Math.PI / 2);
   const cols = {};
   function column(id) {
     if (cols[id]) return cols[id];
-    const m = new T.ShaderMaterial({ uniforms: { color: { value: new T.Color(WHO[id].hue) }, opacity: { value: 0 } }, vertexShader: VERT,
-      fragmentShader: 'uniform vec3 color; uniform float opacity; varying vec2 vUv;\nvoid main(){ float a = (0.18 + 0.62 * pow(1.0 - vUv.y, 1.4)) * opacity; gl_FragColor = vec4(color, a);\n#include <colorspace_fragment>\n}', transparent: true, depthWrite: false, side: T.DoubleSide });
+    const F = T.TSL, uC = F.uniform(new T.Color(WHO[id].hue)), uO = F.uniform(0);
+    const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide });
+    m.colorNode = uC; m.opacityNode = F.float(.18).add(F.pow(F.float(1).sub(F.uv().y), 1.4).mul(.62)).mul(uO); m.uniforms = { color: uC, opacity: uO };
     const mesh = new T.Mesh(colGeo, m), capM = new T.MeshBasicMaterial({ color: WHO[id].hue, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide });
     const cap = new T.Mesh(capGeo, capM), base = new T.Mesh(capGeo, capM);
     mesh.renderOrder = cap.renderOrder = base.renderOrder = 4; fxg.add(mesh, cap, base);
@@ -1234,9 +1217,10 @@ function makeStage() {
       if (i) { const a = (i - 1) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    const m = new T.ShaderMaterial({ uniforms: { color: { value: new T.Color(hex) }, time: { value: 0 }, opacity: { value: 0 } }, vertexShader: VERT,
-      fragmentShader: 'uniform vec3 color; uniform float time; uniform float opacity; varying vec2 vUv;\nvoid main(){ float dash = step(0.45, fract((vUv.x - time * 1.8) / 0.6)); float edge = smoothstep(0.0, 0.2, vUv.y) * smoothstep(1.0, 0.8, vUv.y); gl_FragColor = vec4(color, mix(0.35, 1.0, dash) * edge * opacity);\n#include <colorspace_fragment>\n}',
-      transparent: true, depthWrite: false, side: T.DoubleSide });
+    const F = T.TSL, uC = F.uniform(new T.Color(hex)), uT = F.uniform(0), uO = F.uniform(0), u = F.uv();
+    const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide });
+    const dash = F.step(.45, F.fract(u.x.sub(uT.mul(1.8)).div(.6))), edge = F.smoothstep(0, .2, u.y).mul(F.float(1).sub(F.smoothstep(.8, 1, u.y)));
+    m.colorNode = uC; m.opacityNode = F.mix(.35, 1, dash).mul(edge).mul(uO); m.uniforms = { color: uC, time: uT, opacity: uO };
     const mesh = new T.Mesh(g, m); mesh.renderOrder = 2; fxg.add(mesh);
     const dotGeo = new T.CircleGeometry(.16, 24).rotateX(-Math.PI / 2), dotM = new T.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0, depthWrite: false });
     const dots = [pts[0], pts[pts.length - 1]].map(p => { const d = new T.Mesh(dotGeo, dotM); d.position.set(p.x, G.floorY + .035, p.z); d.renderOrder = 2; fxg.add(d); return d; });
@@ -1473,11 +1457,21 @@ function makeStage() {
     const gap = busy ? 0 : api.busy ? 33 : 66;
     if (now - lastRender < gap) return;
     const ft = now - lastRender; lastRender = now;
-    if (engine && G.custom && !window.__plain) engine.render(); else renderer.render(scene, camera);
+    if (!gpuReady) return;
+    if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
+    if (!engine) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = false; } }
+    if (engine && !window.__plain) engine.render(); else renderer.render(scene, camera);
+    if (window.__debug && window.__debug.grab && !window.__debug.grabbing) {        // test hook: read one finished frame back (headless browsers cannot screenshot a WebGPU canvas)
+      window.__debug.grabbing = true; const d = new T.Vector2(); renderer.getDrawingBufferSize(d);
+      try {
+        engine.render(); const rt = engine.mainTarget;                                    // the lit frame (with AO), before reflections and TAA
+        renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height, 0).then(px => { window.__debug.frame = { w: rt.width, h: rt.height, type: px.constructor.name, px: Array.from(px) }; }, e => { window.__debug.frame = { err: String(e && e.stack || e) }; });
+      } catch (e) { renderer.setRenderTarget(null); renderer.setOutputRenderTarget && renderer.setOutputRenderTarget(null); window.__debug.frame = { err: String(e && e.stack || e) }; }
+    }
     placePins(); if (api.onFrame) api.onFrame();
     if (busy) {
       if (ft > 42) { slow++; fast = 0; } else if (ft < 18) { fast++; slow = 0; }
-      if (slow > 30 && engine && engine.ao && G.custom) { engine.ao = false; slow = 0; }
+      if (slow > 30 && engine && engine.level > 1) { engine.level = engine.level - 1; slow = 0; }
       else if (slow > 40 && dpr > 1) { dpr = Math.max(1, dpr - .25); renderer.setPixelRatio(dpr); resize(); slow = 0; }
       else if (slow > 90 && renderer.shadowMap.enabled) { api.setShadows(false); slow = 0; toast('Máy hơi chậm, mình tắt bóng đổ để văn phòng chạy mượt hơn. Bật lại trong Cảnh 3D.', 5000); }
       else if (fast > 240 && dpr < DPR_CAP) { dpr = Math.min(DPR_CAP, dpr + .25); renderer.setPixelRatio(dpr); resize(); fast = 0; }
@@ -1532,7 +1526,7 @@ function makeStage() {
     G.nav = buildNav(built.root, G.bounds, G.floorY);
     G.zoneCenter = {}; for (const z of built.zones) G.zoneCenter[z.key] = { x: z.x, z: z.z };
     G.fallback = {};
-    const need = ['Daniel', ...STAFF, 'You'].filter(id => !G.anchors['SEAT_' + id] && !G.anchors['STAND_' + id]);
+    const need = ['Michael', ...STAFF, 'You'].filter(id => !G.anchors['SEAT_' + id] && !G.anchors['STAND_' + id]);
     const spots = openSpots(need.length, G.center.x, G.center.z);
     need.forEach((id, i) => { const p = spots[i] || { x: G.center.x + i * .8, z: G.center.z }; G.fallback[id] = { x: p.x, z: p.z, yaw: Math.PI / 4, sit: false }; });
     if (!G.anchors.STAND_Report) { const y = seatOf('You'), cell = G.nav.nearestFree(...G.nav.cellOf({ x: y.x + 1.2, z: y.z })); const p = cell ? G.nav.centre(...cell) : { x: y.x + 1.2, z: y.z }; G.anchors.STAND_Report = { x: p.x, z: p.z, yaw: Math.atan2(y.x - p.x, y.z - p.z), sit: false }; }
@@ -1551,9 +1545,9 @@ function makeStage() {
     loader.register(parser => { const tl = new T.TextureLoader(parser.options.manager); tl.setCrossOrigin(parser.options.crossOrigin); parser.textureLoader = tl; return { name: 'dmc_image_textures' }; });
     return new Promise((res, rej) => loader.parse(buf, '', res, rej));
   }
-  const NAMES = { mia: 'Mia', cj: 'CJ', olivia: 'Olivia', peter: 'Peter', jason: 'Jason', lucia: 'Lucia', leo: 'CJ', lucas: 'Jason', ava: 'Lucia', daniel: 'Daniel', director: 'Daniel', you: 'You', ban: 'You', user: 'You', me: 'You' };
-  const ZONE_LABEL = { meeting: 'Phòng họp', meet: 'Phòng họp', hop: 'Phòng họp', director: 'Khu Giám đốc', daniel: 'Khu Giám đốc', staff: 'Khu nhân viên', team: 'Khu nhân viên', approval: 'Bàn duyệt của bạn', you: 'Bàn duyệt của bạn', pantry: 'Pantry', coffee: 'Pantry', lounge: 'Góc nghỉ' };
-  const ZONE_KEY = { meeting: 'meet', meet: 'meet', hop: 'meet', approval: 'you', you: 'you', director: 'dir', daniel: 'dir', staff: 'staff', team: 'staff' };
+  const NAMES = { michael: 'Michael', tommy: 'Tommy', cj: 'CJ', niko: 'Niko', franklin: 'Franklin', jason: 'Jason', trevor: 'Trevor', daniel: 'Michael', mia: 'Tommy', olivia: 'Niko', peter: 'Franklin', lucia: 'Trevor', leo: 'CJ', lucas: 'Jason', ava: 'Trevor', director: 'Michael', you: 'You', ban: 'You', user: 'You', me: 'You' };
+  const ZONE_LABEL = { meeting: 'Phòng họp', meet: 'Phòng họp', hop: 'Phòng họp', director: 'Khu Giám đốc', daniel: 'Khu Giám đốc', michael: 'Khu Giám đốc', staff: 'Khu nhân viên', team: 'Khu nhân viên', approval: 'Bàn duyệt của bạn', you: 'Bàn duyệt của bạn', pantry: 'Pantry', coffee: 'Pantry', lounge: 'Góc nghỉ' };
+  const ZONE_KEY = { meeting: 'meet', meet: 'meet', hop: 'meet', approval: 'you', you: 'you', director: 'dir', daniel: 'dir', michael: 'dir', staff: 'staff', team: 'staff' };
   api.loadOffice = async (buf, name) => {
     let gltf;
     try { gltf = await parseGlb(buf); }
@@ -1597,7 +1591,7 @@ function makeStage() {
         }
       }
     });
-    const order = ['Daniel', ...STAFF];
+    const order = ['Michael', ...STAFF];
     meetSlots.forEach(s => { const id = order.find(x => !anchors['MEET_' + x]); if (id) { anchors['MEET_' + id] = s; found.push('MEET_' + id); } });
     root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; o.castShadow = !ms.some(m => m && m.transparent && m.opacity < .9); o.receiveShadow = true; } });
     // surfaces with light baked in Blender (BAKED_…): show the baked picture as is, and catch only the moving people's shadows on top
@@ -1605,7 +1599,11 @@ function makeStage() {
     root.traverse(o => { if (o.isMesh && /^BAKED[_\s.-]/i.test(String(o.userData && o.userData.name || o.name || (o.parent && o.parent.name) || ''))) baked.push(o); });
     for (const o of baked) {
       const src = Array.isArray(o.material) ? o.material[0] : o.material;
-      o.material = new T.MeshBasicMaterial({ map: src && src.map || null, color: src && src.map ? 0xffffff : (src && src.color || 0xffffff) });
+      const map = src && src.map || null, tint = map ? 0xffffff : (src && src.color || 0xffffff);
+      o.material = /floor/i.test(o.name) || /floor/i.test(src && src.name || '')
+        // polished floor: the baked light shows as is (emissive), and the surface still reflects (light highlights + SSR)
+        ? new T.MeshStandardMaterial({ color: 0x000000, emissive: tint, emissiveMap: map, metalness: .3, roughness: .34 })
+        : new T.MeshBasicMaterial({ map, color: tint });
       if (src) src.dispose();
       o.castShadow = o.receiveShadow = false; o.userData.keep = true;
       const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ opacity: .22 }));
@@ -1613,7 +1611,7 @@ function makeStage() {
     }
     // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
     if (!skinned(root) && !window.__noMerge) mergeStatic(root);
-    const wanted = [...['Daniel', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
+    const wanted = [...['Michael', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
     const missing = wanted.filter(n => !found.includes(n) && !(n.startsWith('SEAT_') && found.includes('STAND_' + n.slice(5))));
     useOffice({ root, anchors, pois, zones, screens, hits, boards: [], name: name || 'Mô hình của bạn', custom: true, floorY, found: [...seen], missing, trayPos: null });
     return api.info();
@@ -1621,7 +1619,7 @@ function makeStage() {
   api.loadCharacter = async (buf, name, who) => {
     let gltf; try { gltf = await parseGlb(buf); } catch (e) { throw new Error('Không đọc được file nhân vật: ' + String(e && e.message || e).slice(0, 140)); }
     if (!gltf.scene) throw new Error('File nhân vật không có cảnh 3D nào.');
-    const ids = who === '*' ? ['Daniel', ...STAFF, 'You'] : [who];
+    const ids = who === '*' ? ['Michael', ...STAFF, 'You'] : [who];
     for (const id of ids) useCharacterModel(id, gltf);
     wake(2000);
     return { ids, clips: (gltf.animations || []).map(a => a.name) };
@@ -1669,9 +1667,9 @@ function makeStage() {
   api.deliver = async () => {
     if (!G.office) return false;
     const s = G.anchors.STAND_Report, y = seatOf('You');
-    return goTo('Daniel', { x: s.x, z: s.z, yaw: Math.atan2(y.x - s.x, y.z - s.z), sit: false, spot: 'report' });
+    return goTo('Michael', { x: s.x, z: s.z, yaw: Math.atan2(y.x - s.x, y.z - s.z), sit: false, spot: 'report' });
   };
-  api.release = () => { const d = chars.Daniel; if (d.spot === 'report' || (d.dest && d.dest.spot === 'report')) goHome('Daniel'); };
+  api.release = () => { const d = chars.Michael; if (d.spot === 'report' || (d.dest && d.dest.spot === 'report')) goHome('Michael'); };
   api.inbox = n => inbox(n);
   api.tv = text => { api.lastTv = text; if (G.tvTex && !G.custom) G.tvTex.paint(text); const z = zoneTags.find(p => p.key === 'meet'); if (z) z.live.textContent = text ? 'Đang họp' : ''; wake(); };
   api.boards = vals => { api.lastBoards = vals; if (G.custom) return; G.boards.forEach((b, i) => { const v = vals[i] || {}; b.paint(v.n, v.sub); }); wake(); };
@@ -1737,7 +1735,7 @@ function md(src) {
 /* ================= prompts ================= */
 const roster = () => TEAM.slice(1).map(t => `- ${t.id} (${t.role}): ${t.does}`).join('\n');
 const notesFor = id => (S.notes[id] || '').trim() ? `\nHƯỚNG DẪN RIÊNG NGƯỜI DÙNG DẶN BẠN\n${S.notes[id].trim().slice(0, 4000)}\n` : '';
-const DANIEL = `Bạn là Daniel — Director, Giám đốc Xuất khẩu điều hành đội Export Sales của Công ty TNHH DMC (mỹ phẩm Hàn Quốc BLACK ROUGE, CAT'S LAB, dự án OEM/ODM). Bạn không tự làm việc chuyên môn chi tiết: bạn nhận yêu cầu, lập kế hoạch, giao việc, rà soát và báo cáo cho người dùng (Export Sales Executive hoặc chủ doanh nghiệp).`;
+const DANIEL = `Bạn là Michael — Director, Giám đốc Xuất khẩu điều hành đội Export Sales của Công ty TNHH DMC (mỹ phẩm Hàn Quốc BLACK ROUGE, CAT'S LAB, dự án OEM/ODM). Bạn không tự làm việc chuyên môn chi tiết: bạn nhận yêu cầu, lập kế hoạch, giao việc, rà soát và báo cáo cho người dùng (Export Sales Executive hoặc chủ doanh nghiệp).`;
 function planPrompt(task) {
   return `${DANIEL}
 
@@ -1745,7 +1743,7 @@ function planPrompt(task) {
 ${roster()}
 
 ${RULES}
-${notesFor('Daniel')}
+${notesFor('Michael')}
 KHO KIẾN THỨC
 ${brainText()}
 
@@ -1757,14 +1755,14 @@ ${task.text}
 Hãy lập kế hoạch và mở một cuộc họp khởi động ngắn. Trả lời CHỈ bằng một đối tượng JSON đúng dạng sau, không thêm chữ nào khác:
 {"title": "tên việc, tối đa 8 từ",
  "understanding": "1-2 câu: bạn hiểu yêu cầu thế nào và kết quả cuối cùng là gì",
- "steps": [{"id": "s1", "agent": "Mia", "brief": "việc cụ thể giao cho người này và đầu ra mong đợi, 1-3 câu", "deliverable": "tên tài liệu đầu ra", "needs": []}],
- "meeting": [{"who": "Daniel", "say": "một câu nói ngắn trong cuộc họp"}],
+ "steps": [{"id": "s1", "agent": "Tommy", "brief": "việc cụ thể giao cho người này và đầu ra mong đợi, 1-3 câu", "deliverable": "tên tài liệu đầu ra", "needs": []}],
+ "meeting": [{"who": "Michael", "say": "một câu nói ngắn trong cuộc họp"}],
  "questions": ["thông tin người dùng nên bổ sung, nếu có"]}
 
 Quy định:
 - 1 đến 5 bước. Chỉ gọi những người thật sự cần. "agent" là một trong: ${STAFF.join(', ')}. Mỗi người tối đa 2 bước.
 - "needs" là danh sách id của các bước phải xong trước, để người sau dùng kết quả của người trước. Bước độc lập thì để [].
-- "meeting": 3 đến 7 câu, mỗi câu tối đa 22 từ, tiếng Việt, đúng vai. Daniel mở đầu và giao việc; mỗi người được giao xác nhận việc mình làm hoặc nêu một điều cần lưu ý; Daniel chốt. Chỉ những người có trong "steps" và Daniel được nói.
+- "meeting": 3 đến 7 câu, mỗi câu tối đa 22 từ, tiếng Việt, đúng vai. Michael mở đầu và giao việc; mỗi người được giao xác nhận việc mình làm hoặc nêu một điều cần lưu ý; Michael chốt. Chỉ những người có trong "steps" và Michael được nói.
 - "questions": tối đa 3 câu, chỉ khi thiếu thông tin quan trọng; không có thì [].`;
 }
 function stepPrompt(task, s) {
@@ -1790,13 +1788,13 @@ VIỆC CỦA BẠN (bước ${s.id})
 ${s.brief}
 Đầu ra: ${s.deliverable}.
 ${redo}
-Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Daniel'}," và một câu tóm tắt. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
+Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Michael'}," và một câu tóm tắt. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
 }
 function reviewPrompt(task) {
   return `${DANIEL}
 
 ${RULES}
-${notesFor('Daniel')}
+${notesFor('Michael')}
 YÊU CẦU CỦA NGƯỜI DÙNG
 """
 ${task.text}
@@ -1828,7 +1826,7 @@ const ERR = {
   rate_limited: 'Claude đang bận hoặc bạn đã chạm giới hạn sử dụng. Hãy thử lại sau ít phút.',
   session_expired: 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại Claude rồi bấm Thử lại.',
   refused: 'Claude từ chối yêu cầu này. Hãy diễn đạt lại việc cần giao.',
-  invalid_json: 'Daniel trả về kế hoạch chưa đúng định dạng. Bấm Thử lại.',
+  invalid_json: 'Michael trả về kế hoạch chưa đúng định dạng. Bấm Thử lại.',
   prompt_too_large: 'Nội dung quá dài. Hãy rút gọn kho kiến thức hoặc yêu cầu.',
   empty_completion: 'Claude không trả về nội dung. Hãy thử một yêu cầu ngắn hơn.',
   blocked: 'Kế hoạch có bước chưa chạy được. Bấm Thử lại.',
@@ -1838,7 +1836,7 @@ const ERR = {
 const OFF_CODES = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'unavailable']);
 const LIVE = new Set(['planning', 'meeting', 'working', 'reviewing']);
 const PHASES = [['planning', 'Nhận việc'], ['meeting', 'Họp'], ['working', 'Xử lý'], ['reviewing', 'Rà soát'], ['review', 'Chờ duyệt']];
-const PILL = { planning: ['Daniel đang lập kế hoạch', ''], meeting: ['Đang họp', ''], working: ['Đang xử lý', ''], reviewing: ['Daniel đang rà soát', ''], review: ['Chờ bạn duyệt', 'warn'], approved: ['Đã duyệt', 'ok'], stopped: ['Đã dừng', 'mute'], error: ['Có lỗi', 'bad'] };
+const PILL = { planning: ['Michael đang lập kế hoạch', ''], meeting: ['Đang họp', ''], working: ['Đang xử lý', ''], reviewing: ['Michael đang rà soát', ''], review: ['Chờ bạn duyệt', 'warn'], approved: ['Đã duyệt', 'ok'], stopped: ['Đã dừng', 'mute'], error: ['Có lỗi', 'bad'] };
 let Stage = null;
 
 function setAgent(id, patch) {
@@ -1856,6 +1854,8 @@ function directPlan(task, who) {
 }
 function normPlan(p) {
   if (!p || typeof p !== 'object' || !Array.isArray(p.steps)) throw { code: 'invalid_json' };
+  for (const r of p.steps) if (r && typeof r.agent === 'string') r.agent = renamed(r.agent.trim());              // a plan may still use an older name
+  if (Array.isArray(p.meeting)) for (const m of p.meeting) if (m && typeof m.who === 'string') m.who = renamed(m.who.trim());
   const ids = new Set(), steps = [], count = {};
   for (const r of p.steps) {
     if (steps.length >= 5 || !r || !STAFF.includes(r.agent)) continue;
@@ -1867,9 +1867,9 @@ function normPlan(p) {
     steps.push({ id, agent: r.agent, brief: str(r.brief, 700) || 'Làm phần việc của bạn cho yêu cầu này.', deliverable: str(r.deliverable, 90) || 'Kết quả', needs, status: 'pending', text: '', truncated: false, err: null, feedback: null, prev: null, ui: null });
   }
   if (!steps.length) throw { code: 'invalid_json' };
-  const there = new Set(['Daniel', ...steps.map(s => s.agent)]);
+  const there = new Set(['Michael', ...steps.map(s => s.agent)]);
   const meeting = (Array.isArray(p.meeting) ? p.meeting : []).filter(m => m && there.has(m.who) && str(m.say, 9)).slice(0, 8).map(m => ({ who: m.who, say: str(m.say, 240) }));
-  if (!meeting.length) meeting.push({ who: 'Daniel', say: 'Cả team nhận việc theo kế hoạch và bắt đầu ngay nhé.' });
+  if (!meeting.length) meeting.push({ who: 'Michael', say: 'Cả team nhận việc theo kế hoạch và bắt đầu ngay nhé.' });
   return { understanding: str(p.understanding, 600), steps, meeting, questions: (Array.isArray(p.questions) ? p.questions : []).map(q => str(q, 260)).filter(Boolean).slice(0, 3), title: str(p.title, 80) };
 }
 const tail = text => { const ls = text.split('\n').map(l => l.replace(/[#*`>|_-]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean); return (ls[ls.length - 1] || '').slice(-80); };
@@ -1895,7 +1895,7 @@ async function advance(task) {
     return;
   }
   Stage.busy = true; Stage.callHome(); Stage.release();
-  if (['deliver', 'done', 'walk'].includes(A.Daniel.st)) setAgent('Daniel', { st: 'idle', note: '' });
+  if (['deliver', 'done', 'walk'].includes(A.Michael.st)) setAgent('Michael', { st: 'idle', note: '' });
   if (A.You.st === 'wait' && !S.history.some(t => t !== task && t.status === 'review')) setAgent('You', { st: 'idle', note: '' });
   Stage.inbox(waitingCount());
   renderAll(task);
@@ -1905,13 +1905,13 @@ async function advance(task) {
         task.plan = directPlan(task, task.direct); task.met = true; task.title = task.text.slice(0, 60);
         await Stage.fly('You', task.direct, '#5b6478');
       } else {
-        Stage.fly('You', 'Daniel', '#5b6478');
-        setAgent('Daniel', { st: 'plan', note: 'Đọc yêu cầu và chia việc' }); Stage.say('Daniel', 'Đang đọc yêu cầu và chia việc', 'work');
+        Stage.fly('You', 'Michael', '#5b6478');
+        setAgent('Michael', { st: 'plan', note: 'Đọc yêu cầu và chia việc' }); Stage.say('Michael', 'Đang đọc yêu cầu và chia việc', 'work');
         const raw = await sample.json(planPrompt(task), { signal: sig, cache: false });
         const plan = normPlan(raw);
         task.title = plan.title || task.text.slice(0, 60); delete plan.title; task.plan = plan;
-        setAgent('Daniel', { st: 'idle', note: '' }); Stage.say('Daniel', null);
-        say(`Daniel đã lập kế hoạch: ${task.plan.steps.length} phần việc.`);
+        setAgent('Michael', { st: 'idle', note: '' }); Stage.say('Michael', null);
+        say(`Michael đã lập kế hoạch: ${task.plan.steps.length} phần việc.`);
       }
       buildTaskUI(task); renderAll(task); save(task);
     }
@@ -1923,11 +1923,11 @@ async function advance(task) {
     if (!task.direct && !task.reportDone) {      // a report cut short by Stop or an error is written again, never handed in
       task.status = 'reviewing'; task.report = ''; task.oldReport = false; task.plan.steps.forEach(s => { if (s.ui) s.ui.det.open = false; });
       renderAll(task); if (S.shown === task && S.tab === 'work') pbody.scrollTo({ top: 0, behavior: REDUCE ? 'auto' : 'smooth' });
-      setAgent('Daniel', { st: 'review', note: 'Rà soát kết quả của cả team' }); Stage.say('Daniel', 'Đang rà soát kết quả của cả team', 'work');
+      setAgent('Michael', { st: 'review', note: 'Rà soát kết quả của cả team' }); Stage.say('Michael', 'Đang rà soát kết quả của cả team', 'work');
       let last = 0;
-      const res = await sample(reviewPrompt(task), { signal: sig, cache: false, onText: ({ text }) => { task.report = text; const n = performance.now(); if (n - last > 300) { last = n; renderReport(task); Stage.screenText('Daniel', text); } } });
+      const res = await sample(reviewPrompt(task), { signal: sig, cache: false, onText: ({ text }) => { task.report = text; const n = performance.now(); if (n - last > 300) { last = n; renderReport(task); Stage.screenText('Michael', text); } } });
       task.report = res.text; task.reportDone = true; renderReport(task);
-      setAgent('Daniel', { st: 'idle', note: '' }); Stage.say('Daniel', null);
+      setAgent('Michael', { st: 'idle', note: '' }); Stage.say('Michael', null);
     }
     task.status = 'review'; task.prevStatus = null; task.oldReport = false; renderAll(task); save(task); renderOverview();
     say('Kết quả đã sẵn sàng để bạn duyệt.');
@@ -1939,7 +1939,7 @@ async function advance(task) {
     for (const t of TEAM) { Stage.say(t.id, null); if (!['idle', 'done', 'error'].includes(A[t.id].st)) setAgent(t.id, { st: 'idle', prog: null, note: '' }); }
     if (task.plan) task.plan.steps.forEach(s => { if (s.status === 'working') { s.status = 'pending'; renderStep(task, s); } });
     Stage.tv(null);
-    Stage.disperse(['Daniel', ...STAFF]);
+    Stage.disperse(['Michael', ...STAFF]);
   } finally {
     task.running = false; if (S.run === task) S.run = null;
     Stage.busy = false;
@@ -1949,20 +1949,20 @@ async function advance(task) {
 async function deliverReport(task) {
   if (task.direct) await Stage.fly(task.direct, 'You', WHO[task.direct].hue);
   else {
-    setAgent('Daniel', { st: 'walk', note: 'Mang báo cáo tới bàn duyệt' });
+    setAgent('Michael', { st: 'walk', note: 'Mang báo cáo tới bàn duyệt' });
     const arrived = await Stage.deliver();
-    if (A.Daniel.st === 'walk' && !S.run) {
-      if (arrived && task.status === 'review') { setAgent('Daniel', { st: 'deliver', note: 'Chờ bạn duyệt' }); Stage.say('Daniel', 'Báo cáo đây, bạn xem và duyệt giúp nhé', 'say', 4200); }
-      else { setAgent('Daniel', { st: 'idle', note: '' }); Stage.release(); }
+    if (A.Michael.st === 'walk' && !S.run) {
+      if (arrived && task.status === 'review') { setAgent('Michael', { st: 'deliver', note: 'Chờ bạn duyệt' }); Stage.say('Michael', 'Báo cáo đây, bạn xem và duyệt giúp nhé', 'say', 4200); }
+      else { setAgent('Michael', { st: 'idle', note: '' }); Stage.release(); }
     }
   }
   if (task.status === 'review') setAgent('You', { st: 'wait', note: task.title });
   Stage.inbox(waitingCount());
 }
 async function meeting(task) {
-  const sig = task.ctl.signal, who = ['Daniel', ...new Set(task.plan.steps.map(s => s.agent))];
+  const sig = task.ctl.signal, who = ['Michael', ...new Set(task.plan.steps.map(s => s.agent))];
   task.status = 'meeting'; renderAll(task);
-  Stage.say('Daniel', 'Mời cả team vào phòng họp', 'say', 1800);
+  Stage.say('Michael', 'Mời cả team vào phòng họp', 'say', 1800);
   Stage.tv(task.title || task.text);
   who.forEach(id => setAgent(id, { st: 'walk', note: 'Đi họp' }));
   await untilAbort(Stage.gather(who), sig);
@@ -1981,7 +1981,7 @@ async function meeting(task) {
   await Stage.disperse(who);
   who.forEach(id => { if (A[id].st === 'walk') setAgent(id, { st: 'idle', note: '' }); });
   if (sig.aborted) return;
-  for (const s of task.plan.steps) if (s.status === 'done') { setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable }); Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600); Stage.handoff(s.agent, 'Daniel', WHO[s.agent].hue); }
+  for (const s of task.plan.steps) if (s.status === 'done') { setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable }); Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600); Stage.handoff(s.agent, 'Michael', WHO[s.agent].hue); }
   for (const s of task.plan.steps) if (s.status === 'working') { setAgent(s.agent, { st: 'work', prog: progressOf(s.text.length), note: s.deliverable, tail: tail(s.text) }); Stage.say(s.agent, s.text ? tail(s.text) : 'Đang làm việc được giao', 'work'); if (s.text) Stage.screenText(s.agent, s.text); }
 }
 async function runSteps(task, sample) {
@@ -2021,7 +2021,7 @@ async function doStep(task, s, sample) {
     s.text = res.text; s.truncated = !!res.truncated; s.status = 'done'; s.feedback = null; s.prev = null;
     if (!inMeeting()) { setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable, tail: '' }); Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600); }
     renderStep(task, s); save(task); renderOverview();
-    if (!task.direct && !inMeeting()) Stage.handoff(s.agent, 'Daniel', WHO[s.agent].hue);
+    if (!task.direct && !inMeeting()) Stage.handoff(s.agent, 'Michael', WHO[s.agent].hue);
   } catch (e) {
     const cancelled = e && e.code === 'cancelled';
     if (s.feedback) s.text = s.prev || '';         // an unfinished revision keeps the version it was meant to replace
@@ -2054,18 +2054,18 @@ function keepOld(task, s) {
 function approve(task) {
   task.status = 'approved'; task.approvedAt = Date.now();
   const waiting = waitingCount();
-  if (!waiting) { setAgent('You', { st: 'idle', note: '' }); Stage.release(); if (A.Daniel.st === 'deliver') setAgent('Daniel', { st: 'done', note: '' }); }
+  if (!waiting) { setAgent('You', { st: 'idle', note: '' }); Stage.release(); if (A.Michael.st === 'deliver') setAgent('Michael', { st: 'done', note: '' }); }
   Stage.say('You', 'Đã duyệt', 'say', 2200);
   Stage.inbox(waiting);
   const ids = task.plan ? [...new Set(task.plan.steps.map(s => s.agent))] : [];
   ids.forEach(id => { if (A[id].st === 'idle' || A[id].st === 'done') setAgent(id, { st: 'done', prog: null }); });
-  Stage.cheer([...ids, 'Daniel', 'You']);
-  setTimeout(() => [...ids, 'Daniel'].forEach(id => { if (A[id].st === 'done' && !S.run) setAgent(id, { st: 'idle', prog: null, note: '' }); }), 3500);
+  Stage.cheer([...ids, 'Michael', 'You']);
+  setTimeout(() => [...ids, 'Michael'].forEach(id => { if (A[id].st === 'done' && !S.run) setAgent(id, { st: 'idle', prog: null, note: '' }); }), 3500);
   renderAll(task); save(task); renderOverview(); renderBadges();
 }
 function revise(task, s, feedback) {
   if (S.run || task.running) return;
-  // keep Daniel's report and the task's state until the revised part is really written
+  // keep Michael's report and the task's state until the revised part is really written
   if (!task.prevStatus && (task.status === 'review' || task.status === 'approved')) { task.prevStatus = task.status; task.oldReport = !!task.reportDone; }
   s.feedback = feedback; s.prev = s.text; s.status = 'pending'; s.err = null; task.reportDone = false;
   Stage.fly('You', s.agent, '#5b6478');
@@ -2113,11 +2113,11 @@ function renderAll(task) {
 }
 function renderPlan(task, light) {
   const el = task.ui.plan;
-  if (!task.plan) { el.replaceChildren(h('h3', { text: 'Kế hoạch của Daniel' }), task.status === 'error' || task.status === 'stopped' ? h('p', { text: 'Chưa có kế hoạch.' }) : h('p', { class: 'dots', text: 'Daniel đang đọc yêu cầu và chia việc' })); return; }
+  if (!task.plan) { el.replaceChildren(h('h3', { text: 'Kế hoạch của Michael' }), task.status === 'error' || task.status === 'stopped' ? h('p', { text: 'Chưa có kế hoạch.' }) : h('p', { class: 'dots', text: 'Michael đang đọc yêu cầu và chia việc' })); return; }
   if (light && task.plan.steps.every(s => s.ui)) { task.plan.steps.forEach(s => renderStep(task, s)); return; }
   const p = task.plan;
-  put(el, h('h3', { text: task.direct ? `Giao thẳng cho ${task.direct}` : 'Kế hoạch của Daniel' }), p.understanding ? h('p', { text: p.understanding }) : null,
-    p.questions.length ? h('div', { class: 'callout' }, h('b', { text: 'Daniel cần bạn bổ sung' }), h('ul', null, p.questions.map(q => h('li', { text: q }))), h('span', { text: 'Bạn có thể thêm vào Kho kiến thức rồi yêu cầu sửa từng phần.' })) : null);
+  put(el, h('h3', { text: task.direct ? `Giao thẳng cho ${task.direct}` : 'Kế hoạch của Michael' }), p.understanding ? h('p', { text: p.understanding }) : null,
+    p.questions.length ? h('div', { class: 'callout' }, h('b', { text: 'Michael cần bạn bổ sung' }), h('ul', null, p.questions.map(q => h('li', { text: q }))), h('span', { text: 'Bạn có thể thêm vào Kho kiến thức rồi yêu cầu sửa từng phần.' })) : null);
   for (const s of p.steps) {
     const u = s.ui = {};
     u.pill = h('span', { class: 'pill mute' }); u.body = h('div'); u.note = h('div'); u.act = h('div', { class: 'st-act' }); u.fb = h('div');
@@ -2172,12 +2172,12 @@ function renderReport(task) {
   const el = task.ui.report;
   if (!task.report) { el.replaceChildren(); return; }
   const partial = !task.reportDone && task.status !== 'reviewing';
-  const note = task.oldReport ? 'Báo cáo này viết trước khi bạn yêu cầu sửa. Khi phần sửa xong, Daniel sẽ viết lại.' : 'Daniel chưa viết xong báo cáo này. Khi team làm tiếp, Daniel sẽ viết lại từ đầu.';
-  put(el, h('h3', { text: 'Báo cáo của Daniel' }), partial ? h('div', { class: 'callout', text: note }) : null, md(task.report));
+  const note = task.oldReport ? 'Báo cáo này viết trước khi bạn yêu cầu sửa. Khi phần sửa xong, Michael sẽ viết lại.' : 'Michael chưa viết xong báo cáo này. Khi team làm tiếp, Michael sẽ viết lại từ đầu.';
+  put(el, h('h3', { text: 'Báo cáo của Michael' }), partial ? h('div', { class: 'callout', text: note }) : null, md(task.report));
 }
 function allText(task) {
   const parts = [`# ${task.title || 'Việc'}`, `Yêu cầu: ${task.text}`];
-  if (task.report) parts.push(task.reportDone ? '## Báo cáo của Daniel' : task.oldReport ? '## Báo cáo của Daniel (trước khi sửa)' : '## Báo cáo của Daniel (chưa viết xong)', task.report);
+  if (task.report) parts.push(task.reportDone ? '## Báo cáo của Michael' : task.oldReport ? '## Báo cáo của Michael (trước khi sửa)' : '## Báo cáo của Michael (chưa viết xong)', task.report);
   if (task.plan) for (const s of task.plan.steps) if (s.text) parts.push(`---\n## ${s.agent}: ${s.deliverable}${s.feedback && s.status !== 'done' ? ' (bản trước khi sửa)' : ''}`, s.text);
   return parts.join('\n\n');
 }
@@ -2226,7 +2226,7 @@ function renderTeamPanel() {
   setHead('Đội ngũ', '7 người', 'mute');
   const can = S.db && S.uid, dn = doneCount();
   const cards = TEAM.map(t => {
-    const ta = h('textarea', { id: 'note-' + t.id, placeholder: t.id === 'Olivia' ? 'Ví dụ: luôn ký tên tôi cuối email, giọng thân thiện hơn' : t.id === 'Peter' ? 'Ví dụ: báo giá mặc định theo FOB Busan' : 'Ví dụ: ưu tiên thị trường GCC, trả lời thật ngắn' });
+    const ta = h('textarea', { id: 'note-' + t.id, placeholder: t.id === 'Niko' ? 'Ví dụ: luôn ký tên tôi cuối email, giọng thân thiện hơn' : t.id === 'Franklin' ? 'Ví dụ: báo giá mặc định theo FOB Busan' : 'Ví dụ: ưu tiên thị trường GCC, trả lời thật ngắn' });
     ta.value = S.notes[t.id] || '';
     const msg = h('span', { class: 'msg', text: can ? '' : 'Chưa kết nối nơi lưu: chỉ giữ đến khi đóng app.' });
     const saveB = h('button', { class: 'btn sm pri', type: 'button', text: 'Lưu hướng dẫn', onclick: async () => {
@@ -2236,9 +2236,9 @@ function renderTeamPanel() {
     } });
     return h('div', { class: 'acard' },
       h('div', { class: 'acard-h' }, avatar(t.id), h('div', { class: 'who' }, h('b', { text: t.id }), h('span', { text: `${t.vi} (${t.role})` })), h('span', { class: 'chip', 'data-st': A[t.id].st, text: ST[A[t.id].st] })),
-      h('p', { text: t.does + (t.id !== 'Daniel' ? ` Đã nộp ${dn[t.id] || 0} kết quả.` : '') }),
+      h('p', { text: t.does + (t.id !== 'Michael' ? ` Đã nộp ${dn[t.id] || 0} kết quả.` : '') }),
       h('div', { class: 'field' }, h('label', { for: 'note-' + t.id, text: `Huấn luyện ${t.id}` }), ta, h('small', { text: `${t.id} đọc phần này mỗi lần nhận việc. Góp ý khi bạn yêu cầu sửa cũng được ghi vào đây.` })),
-      h('div', { class: 'row2' }, saveB, h('button', { class: 'btn sm', type: 'button', text: t.id === 'Daniel' ? 'Giao việc cho cả team' : `Giao việc riêng`, onclick: () => assignTo(t.id) }), h('button', { class: 'btn sm', type: 'button', text: 'Xem trong văn phòng', onclick: () => { openTab('office'); selectAgent(t.id); Stage.focus(t.id); } }), msg));
+      h('div', { class: 'row2' }, saveB, h('button', { class: 'btn sm', type: 'button', text: t.id === 'Michael' ? 'Giao việc cho cả team' : `Giao việc riêng`, onclick: () => assignTo(t.id) }), h('button', { class: 'btn sm', type: 'button', text: 'Xem trong văn phòng', onclick: () => { openTab('office'); selectAgent(t.id); Stage.focus(t.id); } }), msg));
   });
   pbody.replaceChildren(h('p', { class: 'lead', text: 'Mỗi nhân viên là một vai do Claude đảm nhận. Phần huấn luyện giúp bạn chỉnh cách từng người làm việc.' }), h('div', { class: 'stack' }, cards));
 }
@@ -2338,7 +2338,7 @@ function renderCard() {
     CE.chip = h('span', { class: 'chip' }); CE.note = h('span', { class: 'line' });
     CE.fill = h('i'); CE.bar = h('span', { class: 'bar', style: `--c:${t.hue}` }, CE.fill);
     CE.tail = h('p', { class: 'tail' }); CE.does = h('p', { class: 'line', text: t.does });
-    CE.view = h('button', { class: 'btn sm', type: 'button', text: id === 'Daniel' ? 'Xem việc' : 'Xem kết quả', onclick: () => {
+    CE.view = h('button', { class: 'btn sm', type: 'button', text: id === 'Michael' ? 'Xem việc' : 'Xem kết quả', onclick: () => {
       const { task, step } = cardStep(id); if (!task) return;
       showTask(task); if (step && step.ui) { step.ui.det.open = true; step.ui.det.scrollIntoView({ block: 'nearest' }); }
     } });
@@ -2346,7 +2346,7 @@ function renderCard() {
       h('div', { class: 'info-h' }, avatar(id), h('div', { class: 'who' }, h('b', { text: id }), h('span', { text: t.vi })), h('button', { class: 'ib flat', type: 'button', 'aria-label': 'Đóng', onclick: () => selectAgent(null) }, icon('x'))),
       h('div', { class: 'row2', style: 'align-items:center' }, CE.chip, CE.note), CE.bar, CE.tail, CE.does,
       h('div', { class: 'row2' }, CE.view,
-        h('button', { class: 'btn sm pri', type: 'button', text: id === 'Daniel' ? 'Giao việc' : 'Giao việc riêng', onclick: () => assignTo(id) }),
+        h('button', { class: 'btn sm pri', type: 'button', text: id === 'Michael' ? 'Giao việc' : 'Giao việc riêng', onclick: () => assignTo(id) }),
         h('button', { class: 'btn sm', type: 'button', text: 'Huấn luyện', onclick: () => { openTab('team'); setTimeout(() => { const ta = $('#note-' + id); if (ta) { ta.scrollIntoView({ block: 'center' }); ta.focus(); } }, 60); } })));
   }
   CE.chip.dataset.st = a.st; CE.chip.textContent = a.st === 'work' && a.prog != null ? `${ST.work} ${Math.round(a.prog * 100)}%` : (ST[a.st] || '');
@@ -2355,7 +2355,7 @@ function renderCard() {
   CE.tail.textContent = a.st === 'work' ? (a.tail || '') : ''; CE.tail.hidden = !CE.tail.textContent;
   const { task, step } = cardStep(id);
   CE.does.hidden = a.st !== 'idle' || !!step;
-  CE.view.hidden = !(step || (id === 'Daniel' && task));
+  CE.view.hidden = !(step || (id === 'Michael' && task));
   card.hidden = false; positionCard();
 }
 function positionCard() {
@@ -2375,13 +2375,13 @@ function assignTo(id) {
 
 /* ================= task bar ================= */
 const taskBox = $('#task');
-$('#assignee').append(...TEAM.map(t => h('option', { value: t.id, text: t.id === 'Daniel' ? 'Cả team (Daniel)' : `${t.id} (${t.role})` })));
+$('#assignee').append(...TEAM.map(t => h('option', { value: t.id, text: t.id === 'Michael' ? 'Cả team (Michael)' : `${t.id} (${t.role})` })));
 function updateHint() {
   if (S.off) return;
   const who = $('#assignee').value, note = $('#dock-note');
   note.classList.remove('bad');
-  taskBox.placeholder = who === 'Daniel' ? 'Gõ việc cần giao cho cả team' : `Gõ việc cần giao cho ${who}`;
-  note.textContent = who === 'Daniel' ? 'Daniel sẽ lập kế hoạch, họp với team rồi chia việc. Trong app, nhân viên chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].' : `Giao thẳng cho ${who}, bắt đầu ngay, không họp. ${who} chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].`;
+  taskBox.placeholder = who === 'Michael' ? 'Gõ việc cần giao cho cả team' : `Gõ việc cần giao cho ${who}`;
+  note.textContent = who === 'Michael' ? 'Michael sẽ lập kế hoạch, họp với team rồi chia việc. Trong app, nhân viên chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].' : `Giao thẳng cho ${who}, bắt đầu ngay, không họp. ${who} chưa tra cứu web; chỗ thiếu dữ liệu sẽ ghi [CẦN XÁC MINH].`;
 }
 $('#assignee').addEventListener('change', updateHint);
 function renderDock() {
@@ -2409,7 +2409,7 @@ $('#dock').addEventListener('submit', e => {
   if (S.off) return;
   taskBox.value = ''; grow();
   for (const id of STAFF) if (A[id].st === 'done' || A[id].st === 'error') setAgent(id, { st: 'idle', prog: null, note: '' });
-  const task = newTask(text, who === 'Daniel' ? null : who); S.history.unshift(task);
+  const task = newTask(text, who === 'Michael' ? null : who); S.history.unshift(task);
   renderOverview(); showTask(task); advance(task);
 });
 $('#run-view').addEventListener('click', () => { if (S.run) showTask(S.run); });
@@ -2445,10 +2445,10 @@ function openScene() {
     h('div', { class: 'tbl' }, h('table', null, h('tbody', null,
       [['SEAT_Mia, SEAT_Leo, SEAT_Olivia, SEAT_Peter, SEAT_Lucas, SEAT_Ava, SEAT_Daniel, SEAT_You', 'Chỗ ngồi làm việc. Empty đặt trên ghế; trục +Y của empty trong Blender là hướng người ngồi nhìn.'],
         ['MEET_Daniel, MEET_Mia… (hoặc MEET_1, MEET_2…)', 'Ghế phòng họp. Thiếu thì team đứng quanh phòng họp.'],
-        ['STAND_Report', 'Chỗ Daniel đứng khi mang báo cáo tới bàn duyệt.'],
+        ['STAND_Report', 'Chỗ Michael đứng khi mang báo cáo tới bàn duyệt.'],
         ['DESK_<tên>, SCREEN_<tên>', 'Bàn bấm vào để chọn người; màn hình sáng màu khi người đó làm việc.'],
         ['POI_<tên>, ZONE_<tên>', 'Chỗ nhân viên đi dạo lúc rảnh (pantry, sofa); nhãn khu vực (ZONE_Meeting, ZONE_Director, ZONE_Approval…).'],
-        ['Nhân vật', 'File .glb có xương và hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Đặt tên file Mia.glb… để tự gán, staff.glb cho cả team.'],
+        ['Nhân vật', 'File .glb có xương và hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Đặt tên file Tommy.glb… để tự gán, staff.glb cho cả team.'],
         ['Cách xuất', 'Blender: File › Export › glTF 2.0, định dạng glTF Binary (.glb), +Y Up, không nén Draco. Đơn vị mét, sàn ở cao độ 0.']]
         .map(([a, b]) => h('tr', null, h('td', null, h('code', { text: a })), h('td', { text: b })))))),
     ok ? h('div', { class: 'row2' }, h('button', { class: 'btn sm', type: 'button', text: info.shadows ? 'Tắt bóng đổ (nhẹ máy hơn)' : 'Bật bóng đổ', onclick: () => { Stage.setShadows(!info.shadows); openScene(); } })) : null);
@@ -2465,7 +2465,7 @@ async function takeFile(file, target) {
   if (file.size > 300 * 1024 * 1024) { toast('File lớn hơn 300 MB, hãy giảm bớt texture rồi xuất lại.', 5000); return; }
   const base = file.name.replace(/\.glb$/i, '').toLowerCase().trim();
   let who = target;
-  if (!who) who = ['Daniel', ...STAFF].find(id => id.toLowerCase() === base) || (/^(you|ban|user)$/.test(base) ? 'You' : /^(staff|team|character|characters|nhan.?vat|nhan.?vien|people)$/.test(base) ? '*' : 'office');
+  if (!who) who = ['Michael', ...STAFF].find(id => id.toLowerCase() === base) || (/^(you|ban|user)$/.test(base) ? 'You' : /^(staff|team|character|characters|nhan.?vat|nhan.?vien|people)$/.test(base) ? '*' : 'office');
   toast(`Đang mở ${file.name}…`, 20000);
   try {
     const buf = await file.arrayBuffer();
@@ -2522,7 +2522,7 @@ function save(task) {
   }).catch(() => {});
 }
 // staff renamed on 9/12: records and notes saved earlier still use the old names
-const OLD_NAME = { Leo: 'CJ', Lucas: 'Jason', Ava: 'Lucia' }, renamed = n => OLD_NAME[n] || n;
+const OLD_NAME = { Daniel: 'Michael', Mia: 'Tommy', Olivia: 'Niko', Peter: 'Franklin', Lucia: 'Trevor', Leo: 'CJ', Lucas: 'Jason', Ava: 'Trevor' }, renamed = n => OLD_NAME[n] || n;
 function unpack(o) {
   const t = newTask(str(o.text, 6000), STAFF.includes(renamed(o.direct)) ? renamed(o.direct) : null); t.id = str(o.id, 40) || t.id; t.title = str(o.title, 120); t.createdAt = +o.createdAt || Date.now(); t.report = str(o.report, 16000); t.approvedAt = o.approvedAt || null; t.met = !!o.met;
   t.status = LIVE.has(o.status) ? 'stopped' : (PILL[o.status] ? o.status : 'stopped');
@@ -2583,6 +2583,7 @@ async function fetchBuf(url, label) {
 const safeFile = f => typeof f === 'string' && /^[\w./-]+\.glb$/i.test(f) && !f.includes('..') && !f.startsWith('/');
 async function loadManifestScene() {
   if (!Stage.ok) return;
+  await Stage.ready; if (!Stage.ok) { $('#stage-note').hidden = true; return; }
   let man = null;
   try { const r = await fetch('scene/scene.json', { cache: 'no-cache' }); if (r.ok) man = await r.json(); } catch (_) {}
   const model = man && safeFile(man.model) ? man.model : null;

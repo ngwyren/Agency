@@ -39,11 +39,25 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 ## App văn phòng AI (`app/`)
 **Hiện app đang ở bản sạch:** chỉ hiện văn phòng 3D và các nhân viên. Các phần khác của giao diện đang ẩn và sẽ được thêm lại dần, gồm thanh trên cùng, khung giao việc, nút góc nhìn, bảng tổng quan, hàng avatar, nhãn tên và thẻ thông tin. Danh sách phần đang ẩn nằm trong CSS, ở dòng `.clean … {display:none}`. Bỏ một mục khỏi danh sách để hiện lại phần đó, hoặc bỏ `class="clean"` ở `#app` để hiện lại tất cả.
 
-Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Daniel mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
+Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Michael mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
 
 - `index.html`: toàn bộ app.
-- `vendor/three-r170.min.js`: three.js r170 (giấy phép MIT).
+- `vendor/three-r187-webgpu.min.js`: three.js r187 bản WebGPU (giấy phép MIT), gói sẵn TSL, GLTFLoader, MapControls và các hiệu ứng GTAO, SSR, TRAA, SMAA.
 - `scene/scene.json`: chọn file 3D cho văn phòng (`model`) và cho nhân vật (`characters`).
+
+**Engine hình ảnh (DMC Render).** App vẽ bằng WebGPU; máy hoặc trình duyệt không có WebGPU thì tự chạy WebGL 2 với cùng các hiệu ứng. Mỗi khung hình:
+- Pre-pass ghi pháp tuyến, chuyển động và độ sâu.
+- GTAO tính bóng góc khuất ở nửa độ phân giải; bóng này chỉ đè lên phần ánh sáng môi trường.
+- Pass chính vẽ cảnh đã chiếu sáng.
+- SSR tạo phản chiếu trên sàn bóng, kính và kim loại.
+- TRAA khử răng cưa và làm sạch nhiễu.
+- Cuối cùng chỉnh màu AgX.
+
+Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
+
+Máy chậm thì app hạ dần: tắt SSR, rồi GTAO, rồi TRAA (thay bằng SMAA). Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
+
+Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người một màu: thân tròn, mắt to viền kim loại, quần yếm, ăng-ten.
 
 Nhân viên AI chỉ làm việc được khi app mở trong Claude; mở `index.html` ở nơi khác thì chỉ xem được cảnh 3D. Công việc và ghi chú huấn luyện được lưu riêng cho từng người dùng.
 
@@ -60,17 +74,18 @@ Muốn xem thử ngay thì thả file `.glb` vào app hoặc bấm nút **Cảnh
 | `SEAT_<tên>` | Chỗ ngồi làm việc. Trục +Y của empty là hướng người ngồi nhìn. |
 | `DESK_<tên>`, `SCREEN_<tên>` | Bấm vào bàn để chọn người; màn hình sáng khi người đó làm việc. |
 | `MEET_<tên>` hoặc `MEET_1`, `MEET_2`… | Ghế phòng họp. |
-| `STAND_Report` | Chỗ Daniel đứng khi mang báo cáo tới bàn duyệt. |
+| `STAND_Report` | Chỗ Michael đứng khi mang báo cáo tới bàn duyệt. |
 | `ZONE_…`, `POI_…` | Nhãn khu vực (`ZONE_Meeting`, `ZONE_Director`, `ZONE_Approval`…) và chỗ đi dạo lúc rảnh (pantry, sofa). |
 
-`<tên>` là Daniel, Mia, CJ, Olivia, Peter, Jason, Lucia, hoặc `You` cho bàn của bạn. Thiếu điểm nào thì app tự xếp chỗ tạm.
+`<tên>` là Michael, Tommy, CJ, Niko, Franklin, Jason, Trevor, hoặc `You` cho bàn của bạn. Thiếu điểm nào thì app tự xếp chỗ tạm.
 
-Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Ghi vào `characters` theo tên người, ví dụ `{"Mia": "Mia.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team.
+Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team.
 
 File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công khai mà mô hình thường chứa asset có bản quyền.
 
 ## Văn phòng 3D (Blender 5.3)
 Thư mục `blender/`:
+- `build_office_plan.py`: dựng văn phòng theo mặt bằng mới, bằng nội thất thật (Assets.blend, cây và nội thất BlenderKit trong `blender/assets/`, không đưa lên repo). Script giảm lưới cho chạy thời gian thực, nướng ánh sáng (sàn, tường và bóng góc khuất của đồ nội thất) bằng Cycles, rồi xuất `app/scene/office.glb`. Chạy: `blender -b --factory-startup -P build_office_plan.py -- --glb ../app/scene/office.glb` (thêm `--no-bake` để xuất nhanh, `--render` để render ảnh xem trước).
 - `build_office.py`: dựng văn phòng và render `office-render.png`. Dùng nội thất, cây thật trong `blender/assets/` (Assets.blend + cây BlenderKit, không đưa lên repo vì có bản quyền); thiếu thư mục này thì dựng bằng khối đơn giản.
 - `make_delivery.py`: từ `office.blend` tạo `DMC-Office.blend` gọn nhẹ (texture tối đa 2048 px), mở ra là ở góc camera.
 - `open_rendered.py`: script nhúng trong file giao. Mở file, bấm **Allow Execution** là vào thẳng chế độ Rendered (Cycles); bấm **Continue Safely** thì nhấn Z → Rendered.

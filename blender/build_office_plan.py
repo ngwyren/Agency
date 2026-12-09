@@ -4,7 +4,7 @@ Chạy:  blender -b -P build_office_plan.py [-- --render] [--glb đường/dẫn
 Toạ độ ghi theo mặt bằng: x sang phải, z về phía trước (tường sau ở z = -8). Trong Blender y = -z.
 Hướng nhìn: 'back' (về tường sau), 'front', 'left', 'right'.
 """
-import bpy, math, os, sys, glob, random
+import bpy, re, math, os, sys, glob, random
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -180,7 +180,7 @@ def glass_wall(x0, z0, x1, z1, door=None):
         bs = (door[1] - door[0], .06, .06) if abs(ux) > .5 else (.06, door[1] - door[0], .06)
         cube('Rail', bs, P((dx0 + dx1) / 2, (dz0 + dz1) / 2, 2.6), TRIM)
 
-# ---------- Daniel's office (back left) ----------
+# ---------- Michael's office (back left) ----------
 glass_wall(-11, -2.5, -5.5, -2.5, door=(4.5, 5.4))
 glass_wall(-5.5, -8, -5.5, -2.5)
 put('kit:rug3', -8.4, -5.3, 'front', s=1.4, max_faces=10)
@@ -197,7 +197,7 @@ glass_wall(-4.5, -3.5, 2.5, -3.5, door=(5.8, 6.8))
 glass_wall(2.5, -8, 2.5, -3.5)
 put('kit:rug2', -1.0, -5.75, 'back', turn=math.pi / 2, s=1.5, max_faces=10)
 put('kit:conf', -1.0, -5.75, 'back', max_faces=3000)
-names_n, names_s = ['Olivia', 'CJ', 'Mia'], ['Lucia', 'Jason', 'Peter']
+names_n, names_s = ['Niko', 'CJ', 'Tommy'], ['Trevor', 'Jason', 'Franklin']
 for i, x in enumerate((-2.1, -1.0, .1)):
     put('kit:dchair', x, -6.95, 'front'); marker('MEET_' + names_n[i], x, -6.95, 'front')
     put('kit:dchair', x, -4.55, 'back'); marker('MEET_' + names_s[i], x, -4.55, 'back')
@@ -206,7 +206,7 @@ put('plant:snake', 2.1, -7.5)
 
 # ---------- staff: two rows of paired desks; the six sit back to back across the middle aisle ----------
 ROW_A, ROW_B, XS = -.8, 3.2, (-1.8, 0., 1.8)
-team_a, team_b = ['Mia', 'CJ', 'Olivia'], ['Peter', 'Jason', 'Lucia']
+team_a, team_b = ['Tommy', 'CJ', 'Niko'], ['Franklin', 'Jason', 'Trevor']
 def workplace(x, z, face, who=None):
     """Desk centred at (x, z) with its sitter facing `face`; monitor, chair, and anchors for a named person."""
     d = 1 if face == 'back' else -1                          # the sitter sits behind the desk, looking towards `face`
@@ -223,8 +223,8 @@ def workplace(x, z, face, who=None):
         if rnd.random() < .7: put('Apple MacBook Pro 14 M4 silver', x + .45, z + d * .02, face, h=.735, max_faces=1500, tex=512)
 for i, x in enumerate(XS):
     workplace(x, ROW_A - .41, 'front')                       # outer side of row A (spare seats)
-    workplace(x, ROW_A + .41, 'back', team_a[i])             # inner side: Mia, CJ, Olivia
-    workplace(x, ROW_B - .41, 'front', team_b[i])            # inner side: Peter, Jason, Lucia
+    workplace(x, ROW_A + .41, 'back', team_a[i])             # inner side: Tommy, CJ, Niko
+    workplace(x, ROW_B - .41, 'front', team_b[i])            # inner side: Franklin, Jason, Trevor
     workplace(x, ROW_B + .41, 'back')                        # outer side of row B (spare seats)
 for z in (ROW_A, ROW_B):
     for x in (-3.3, 3.3): put('plant:' + rnd.choice(['tropical', 'indoor', 'potted']), x, z, s=.9)
@@ -312,7 +312,44 @@ def bake_floor(px=2048):
     # the exported floor carries the baked picture as its colour; the app shows it unlit
     b = nt.nodes['Principled BSDF']; nt.links.new(tn.outputs['Color'], b.inputs['Base Color'])
     print('baked floor', img.size[:])
-if '--no-bake' not in ARGS: bake_floor()
+def bake_walls(px=2048):
+    """Join the solid wall pieces into one mesh, unwrap it, and bake its light (window light, soft corners) into one image."""
+    walls = [o for o in S.objects if o.type == 'MESH' and o.name.startswith('Wall') and o.data.materials and o.data.materials[0] is WALL]
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in walls: o.select_set(True)
+    bpy.context.view_layer.objects.active = walls[0]; bpy.ops.object.join()
+    w = bpy.context.object; w.name = 'BAKED_Walls'
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.004, scale_to_bounds=True); bpy.ops.object.mode_set(mode='OBJECT')
+    m = WALL.copy(); m.name = 'BAKED_Walls'; w.data.materials.clear(); w.data.materials.append(m); nt = m.node_tree
+    img = bpy.data.images.new('walls_light', px, px)
+    tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = img; nt.nodes.active = tn
+    S.render.bake.target = 'IMAGE_TEXTURES'; S.render.bake.margin = 6
+    bpy.ops.object.bake(type='COMBINED'); img.pack()
+    nt.links.new(tn.outputs['Color'], nt.nodes['Principled BSDF'].inputs['Base Color'])
+    print('baked walls', img.size[:])
+def bake_ao(samples=48):
+    """Contact shadows on every piece of furniture, baked into its vertex colours (no extra texture; the app multiplies them in)."""
+    S.cycles.samples = samples
+    vl = bpy.context.view_layer.objects
+    objs = [o for o in S.objects if o.name in vl and o.type == 'MESH' and not o.name.startswith(('BAKED_', 'SCREEN_', 'Floor')) and o.data.polygons
+            and not o.data.color_attributes and not any(m and (m.blend_method == 'BLEND' or (m.node_tree and m.node_tree.nodes.get('Principled BSDF') and m.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value < .99)) for m in o.data.materials)]
+    for o in objs:
+        if o.data.users > 1: o.data = o.data.copy()          # each copy sits somewhere else, so it gets its own shadows
+        o.data.color_attributes.new('AO', 'BYTE_COLOR', 'POINT'); o.data.color_attributes.active_color = o.data.color_attributes['AO']
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    S.render.bake.target = 'VERTEX_COLORS'; S.render.bake.margin = 0
+    S.world.light_settings.distance = .4                     # contact shadows only (the default 10 m darkens everything)
+    bpy.ops.object.bake(type='AO')
+    for o in objs:                                           # soften: keep 75% of the darkening, never below 0.45; leaves stay as they are
+        leafy = any(m and re.search(r'leaf|plant|grass|foliage', m.name, re.I) for m in o.data.materials)
+        for c in o.data.color_attributes['AO'].data:
+            v = 1. if leafy else max(.45, 1 - .75 * (1 - c.color[0])); c.color = (v, v, v, 1)
+    print('baked AO on', len(objs), 'objects')
+if '--no-bake' not in ARGS: bake_floor(); bake_walls()
 # ---------- export for the app: real meshes, shared data kept shared, no compression ----------
 _hide_lib(False)
 bpy.ops.object.select_all(action='DESELECT')
@@ -330,6 +367,8 @@ for nt in [m.node_tree for m in bpy.data.materials if m.node_tree] + list(bpy.da
         if nd.type == 'TEX_IMAGE' and (nd.image is None or _missing(nd.image)): nt.nodes.remove(nd)
 for im in list(bpy.data.images):
     if _missing(im): bpy.data.images.remove(im)
-bpy.ops.export_scene.gltf(filepath=GLB, export_format='GLB', export_yup=True, export_apply=False, export_cameras=False, export_lights=False,
+if '--no-bake' not in ARGS:
+    look(); _hide_lib(True); bake_ao(int(os.environ.get('DMC_AO_SAMPLES', 48)))
+bpy.ops.export_scene.gltf(filepath=GLB, export_vertex_color='ACTIVE', export_format='GLB', export_yup=True, export_apply=False, export_cameras=False, export_lights=False,
                           export_image_format='JPEG', export_jpeg_quality=82, export_draco_mesh_compression_enable=False, use_visible=False)
 print('GLB', GLB, round(os.path.getsize(GLB) / 1e6, 1), 'MB')
