@@ -566,7 +566,8 @@ function makeStage() {
      SSR:      screen-space reflections on glossy surfaces (floor, glass, metal)
      TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
      AgX tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for what moves.
-     Slow machine: drop SSR, then AO, then TRAA (falls back to SMAA). */
+     Tiers: 5 Cinematic (SSGI bounce, sharpen) > 4 Ultra (full-res AO/SSR, bloom, 4K shadows) > 3 SSR > 2 AO+TRAA > 1 SMAA > 0 plain.
+     A slow machine steps down one tier at a time. */
   function makeEngine() {
     const F = T.TSL, FX = T.FX;
     const rp = new (T.RenderPipeline || T.PostProcessing)(renderer);
@@ -578,27 +579,43 @@ function makeStage() {
     const aoPass = FX.ao(preDepth, preNormal, camera);
     aoPass.resolutionScale = .5; aoPass.samples.value = 16; aoPass.radius.value = .55; aoPass.thickness && (aoPass.thickness.value = 1);
     const main = F.pass(scene, camera);
-    main.setMRT(F.mrt({ output: F.output, metalrough: F.vec2(F.metalness, F.roughness) }));
-    main.getTexture('metalrough').type = T.UnsignedByteType;
-    const color = main.getTextureNode('output'), mr = main.getTextureNode('metalrough');
+    main.setMRT(F.mrt({ output: F.output, metalrough: F.vec2(F.metalness, F.roughness), diffuse: F.diffuseColor }));
+    main.getTexture('metalrough').type = T.UnsignedByteType; main.getTexture('diffuse').type = T.UnsignedByteType;
+    const color = main.getTextureNode('output'), mr = main.getTextureNode('metalrough'), albedo = main.getTextureNode('diffuse');
     const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
     ssrPass.quality.value = .5; ssrPass.maxDistance.value = 6; ssrPass.thickness.value = .03; ssrPass.intensity && (ssrPass.intensity.value = .9); ssrPass.resolutionScale = .5;
     const aoTerm = aoPass.getTextureNode().sample(F.screenUV).r;
-    let level = window.__debug && window.__debug.level != null ? window.__debug.level : 3;
+    // Screen-space global illumination: light bounces once more off what is on screen, so a teal chair tints the floor
+    // beside it and corners fill in. three's SSGI is patched in the vendor bundle to work with this isometric (orthographic) camera.
+    const giPass = FX.ssgi(color, preDepth, preNormal, camera);
+    giPass.sliceCount.value = 2; giPass.stepCount.value = 8; giPass.useScreenSpaceSampling.value = false;
+    giPass.radius.value = 2.2; giPass.giIntensity.value = 6; giPass.aoIntensity.value = 0; giPass.thickness.value = .6; giPass.resolutionScale = .5;
+    const lit = color.rgb.add(albedo.rgb.mul(giPass.getGINode().rgb));
+    // Cinematic (5): Ultra plus the GI bounce above and a light sharpen after TRAA.
+    // Ultra (4): AO and reflections at full resolution, a soft glow on screens and light panels, sharper shadows.
+    // The real WebGPU backend starts at Cinematic; the WebGL2 fallback starts at 3. Slow frames step down one tier at a time.
+    const gpu = !!(renderer.backend && renderer.backend.isWebGPUBackend);
+    let level = window.__debug && window.__debug.level != null ? window.__debug.level : gpu ? 5 : 3;
+    const glow = () => FX.bloom(color, .14, .3, 1.05);
     const outputs = {
+      5: () => FX.sharpen(FX.traa(lit.add(ssrPass.rgb), preDepth, preVel, camera), .18).add(glow()),
+      4: () => FX.traa(color.add(ssrPass.rgb), preDepth, preVel, camera).add(glow()),
       3: () => FX.traa(color.add(ssrPass.rgb), preDepth, preVel, camera),
       2: () => FX.traa(color, preDepth, preVel, camera),
       1: () => FX.smaa(color),
       0: () => color,
     };
     function build() {
+      const ultra = level >= 4;
+      aoPass.resolutionScale = ultra ? 1 : .5; ssrPass.resolutionScale = ultra ? 1 : .5; ssrPass.quality.value = ultra ? .8 : .5;
+      sun.shadow.mapSize.set(ultra ? 4096 : 2048, ultra ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
       main.contextNode = level >= 2 ? F.builtinAOContext(aoTerm) : null;
       const o = outputs[level](); rp.outputNode = F.vec4(o.rgb, color.a); rp.needsUpdate = true;   // keep the canvas see-through around the room
     }
     build();
     return {
       get level() { return level; },
-      set level(v) { v = clamp(v | 0, 0, 3); if (v !== level) { level = v; build(); } },
+      set level(v) { v = clamp(v | 0, 0, 5); if (v !== level) { level = v; build(); } },
       render() { rp.render(); },
       get mainTarget() { return main.renderTarget; },
       dispose() { rp.dispose && rp.dispose(); },
@@ -977,7 +994,7 @@ function makeStage() {
     bBall: new T.SphereGeometry(.03, 12, 10).translate(0, .13, 0), bMouth: new T.TorusGeometry(.05, .012, 8, 20, Math.PI),
   };
   const chars = {}, pins = [];
-  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine, ray: (...a) => rayDist(...a), seatOffset: (...a) => seatOffset(...a), seatCache: () => seatCache });   // test hook only: tests set window.__debug before load
+  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine, ray: (...a) => rayDist(...a), seatOffset: (...a) => seatOffset(...a), seatCache: () => seatCache, sitAt: (id, key) => { const c = chars[id], a = G.anchors[key]; if (!c || !a) return false; c.path = null; c.onArrive = null; c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = 1; c.spot = 'meet'; c.seatOff = seatOffset(c, a.x, a.z, a.yaw || 0); return c.seatOff; } });   // test hook only: tests set window.__debug before load
   const SKIN = mat(0xf0cfb5, { roughness: .7 }), PANTS = mat(0x2b3245, { roughness: .8 }), SHOE = mat(0x1b2130, { roughness: .6 }), EYE = mat(0x1b2130, { roughness: .3 });
   const SIT_Y = -.17;
   function makeChar(t, k) {
@@ -1096,7 +1113,7 @@ function makeStage() {
     world.updateMatrixWorld(true);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), R = c.bodyR || .24, y0 = G.floorY;
     let back = Infinity, front = Infinity;
-    for (const h of [.8, .95, 1.1]) back = Math.min(back, rayDist(x + fx * .05, y0 + h, z + fz * .05, -fx, -fz, .8) - .05);   // backrest (above the armrests)
+    for (const h of [.7, .8, .95, 1.1]) back = Math.min(back, rayDist(x + fx * .05, y0 + h, z + fz * .05, -fx, -fz, .8) - .05);   // backrest (above the armrests)
     for (const h of [.66, .8]) front = Math.min(front, rayDist(x, y0 + h, z, fx, fz, 1.2, .15));                                  // desk edge ahead, past the chair's own parts
     let off = 0;
     if (back > -.2 && back < .6) off = Math.max(0, R + .03 - back);                              // push the body forward until it clears the backrest

@@ -42,7 +42,7 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Michael mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
 
 - `index.html`: toàn bộ app.
-- `vendor/three-r187-webgpu.min.js`: three.js r187 bản WebGPU (giấy phép MIT), gói sẵn TSL, GLTFLoader, MapControls và các hiệu ứng GTAO, SSR, TRAA, SMAA.
+- `vendor/three-r187-webgpu.min.js`: three.js r187 bản WebGPU (giấy phép MIT), gói sẵn TSL, GLTFLoader, MapControls và các hiệu ứng GTAO, SSR, SSGI, TRAA, SMAA, Bloom, Sharpen. SSGI được vá để chạy với camera isometric (trực giao); bản gốc của three.js chỉ hỗ trợ camera phối cảnh.
 - `scene/scene.json`: chọn file 3D cho văn phòng (`model`) và cho nhân vật (`characters`).
 
 **Engine hình ảnh (DMC Render).** App vẽ bằng WebGPU; máy hoặc trình duyệt không có WebGPU thì tự chạy WebGL 2 với cùng các hiệu ứng. Mỗi khung hình:
@@ -50,12 +50,14 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 - GTAO tính bóng góc khuất ở nửa độ phân giải; bóng này chỉ đè lên phần ánh sáng môi trường.
 - Pass chính vẽ cảnh đã chiếu sáng.
 - SSR tạo phản chiếu trên sàn bóng, kính và kim loại.
-- TRAA khử răng cưa và làm sạch nhiễu.
+- SSGI cho ánh sáng dội thêm một lần giữa các bề mặt trên màn hình (góc tối được lấp, màu ghế loang nhẹ xuống sàn).
+- TRAA khử răng cưa và làm sạch nhiễu, sau đó làm nét nhẹ.
+- Bloom nhẹ cho màn hình và mảng đèn.
 - Cuối cùng chỉnh màu AgX.
 
 Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
 
-Máy chậm thì app hạ dần: tắt SSR, rồi GTAO, rồi TRAA (thay bằng SMAA). Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
+Có 6 tầng chất lượng: 5 Cinematic (mọi hiệu ứng trên), 4 Ultra (bỏ SSGI và làm nét), 3 (AO, SSR nửa độ phân giải, bóng 2K, không bloom), 2 (bỏ SSR), 1 (chỉ SMAA), 0 (vẽ thẳng). WebGPU bắt đầu ở tầng 5, WebGL 2 ở tầng 3. Máy chậm thì app tự hạ từng tầng. Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
 
 Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người một màu: thân tròn, mắt to viền kim loại, quần yếm, ăng-ten.
 

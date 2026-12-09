@@ -14,8 +14,8 @@ PLANTS = os.path.join(HERE, 'assets', 'plants')
 KIT = os.environ.get('DMC_KIT', os.path.join(HERE, 'assets', 'kit'))
 GLB = ARGS[ARGS.index('--glb') + 1] if '--glb' in ARGS else os.path.join(HERE, 'office.glb')
 rnd = random.Random(7)
-BUDGET = .35     # share of each model's own face budget kept for the real-time app (1 = render quality)
-KEEP_MAPS = False # keep only base-colour textures; normal, roughness and metal maps add size but little at this distance
+BUDGET = float(os.environ.get('DMC_BUDGET', 1.))   # share of each model's own face budget kept for the real-time app (1 = render quality)
+KEEP_MAPS = True  # keep normal and roughness maps too: the WebGPU engine shades with them
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
@@ -80,15 +80,27 @@ def _simplify(c, max_faces, tex):
                     s.material.node_tree.nodes.remove(nd); continue
                 if im and not KEEP_MAPS and not any(l.to_socket.name == 'Base Color' or l.to_node.type in ('MIX', 'MIX_RGB', 'HUE_SAT', 'BRIGHTCONTRAST', 'GAMMA', 'CURVE_RGB') for l in nd.outputs['Color'].links):
                     s.material.node_tree.nodes.remove(nd); continue
-                if im and im.size[0] and max(im.size) > tex and not im.get('done'):
-                    f = tex / max(im.size); im.scale(max(1, int(im.size[0] * f)), max(1, int(im.size[1] * f))); im['done'] = 1
-def lib(key, max_faces=1500, tex=512):
+                base = im and any(l.to_socket.name == 'Base Color' or l.to_node.type in ('MIX', 'MIX_RGB', 'HUE_SAT', 'BRIGHTCONTRAST', 'GAMMA', 'CURVE_RGB') for l in nd.outputs['Color'].links)
+                cap = tex if base else tex // 2              # detail maps read fine at half size
+                if im and im.size[0] and max(im.size) > cap and not im.get('done'):
+                    f = cap / max(im.size); im.scale(max(1, int(im.size[0] * f)), max(1, int(im.size[1] * f))); im['done'] = 1
+def lib(key, max_faces=1500, tex=1024):
     if key in _lib: return _lib[key]
     if key.startswith('kit:'):
         c = bpy.data.collections.new(key); HOLD.children.link(c)
         lc = bpy.context.view_layer.layer_collection.children['LIBRARY'].children[key]
-        bpy.context.view_layer.active_layer_collection = lc
-        bpy.ops.import_scene.gltf(filepath=os.path.join(KIT, key[4:] + '.glb'))
+        blend = os.path.join(KIT, key[4:] + '.blend')
+        if os.path.exists(blend) and not os.environ.get('DMC_KIT_GLB'):
+            # the BlenderKit original (2K): full mesh, all PBR maps
+            with bpy.data.libraries.load(blend, link=False) as (src, dst): dst.objects = list(src.objects)
+            for o in dst.objects:
+                if o is None or o.type not in ('MESH', 'EMPTY'): continue
+                c.objects.link(o)
+            for o in list(c.objects):
+                if o.parent and o.parent.name not in c.objects: o.parent = None
+        else:
+            bpy.context.view_layer.active_layer_collection = lc
+            bpy.ops.import_scene.gltf(filepath=os.path.join(KIT, key[4:] + '.glb'))
         bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection
     elif key.startswith('plant:'):
         path = os.path.join(PLANTS, key[6:] + '.blend')
