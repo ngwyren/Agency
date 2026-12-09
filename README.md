@@ -11,6 +11,7 @@ export-agency/
 │   ├── pricing-quotation.md   4. Báo giá
 │   ├── logistics-docs.md      5. Logistics & chứng từ
 │   └── account-manager.md     6. Chăm sóc khách hàng / CRM
+├── .claude/hooks/             ← Phiên cloud nạp thêm skill của repo Skills (khai báo trong .claude/settings.json)
 ├── workspace/                 ← Nơi lưu sản phẩm của team
 │   ├── products/ markets/ leads/ emails/ quotes/ shipments/ crm/
 │   └── internal/ sales-kit/ exhibitions/
