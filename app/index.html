@@ -256,12 +256,13 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
 .toast.on{opacity:1;transform:translateX(-50%)}
 .sheet-wrap{position:absolute;inset:0;z-index:70;background:rgba(18,24,38,.32);display:grid;place-items:center;padding:12px}
 .sheet{width:min(660px,100%);max-height:100%;overflow:auto;background:#fff;border-radius:18px;padding:18px 20px 20px;box-shadow:0 12px 32px rgba(18,28,56,.22);display:flex;flex-direction:column;gap:14px}
+.sheet>*{flex-shrink:0}
 .sheet-head{display:flex;align-items:flex-start;gap:10px}
 .sheet-head h2{flex:1;margin:0;font-size:20px;line-height:1.25;font-weight:700;text-wrap:balance}
 .sheet p{margin:0;color:var(--ink-2)}
 .sheet h3{margin:4px 0 0;font-size:14px}
 .sheet ul{margin:0;padding-left:18px;color:var(--ink-2)}
-.sheet .tbl{overflow-x:auto}
+.sheet .tbl{overflow-x:auto;flex:none}
 .sheet table{border-collapse:collapse;font-size:13px;width:100%}
 .sheet td,.sheet th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 .sheet code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;background:#f1f3f9;padding:1px 5px;border-radius:5px}
@@ -518,7 +519,7 @@ function makeStage() {
     ok: false, reason: '', busy: false, onPick: null, onFrame: null, hud: null,
     agent() {}, say() {}, gather: async () => {}, disperse: async () => {}, callHome() {}, handoff: async () => {}, fly: async () => {},
     deliver: async () => true, release() {}, tv() {}, boards() {}, inbox() {}, cheer() {}, select() {}, focus() {}, rotate() {}, zoomBy() {}, reset() {}, layout() {},
-    screenText() {}, screenPos: () => null, wake() {}, setShadows() {}, setAmbient() {},
+    screenText() {}, screenPos: () => null, wake() {}, setShadows() {}, setGfx() {}, setAmbient() {},
     loadOffice: async () => { throw new Error('Máy này chưa hiển thị được 3D.'); }, loadCharacter: async () => { throw new Error('Máy này chưa hiển thị được 3D.'); }, useDefault() {}, resetCharacters() {}, info: () => null,
   };
   const T = window.THREE;
@@ -545,6 +546,46 @@ function makeStage() {
   const DPR_CAP = Math.min(window.devicePixelRatio || 1, 2);
   let dpr = Math.min(DPR_CAP, 1.5);
   renderer.setPixelRatio(dpr);
+  /* Graphics settings, like a game's: a fixed preset, or Auto, which holds the frame rate by walking a ladder of steps
+     (render resolution goes first, effects after) and climbs back when the machine has room to spare. */
+  // [tier, resolution]: 1 = the screen's pixel density capped at 1.5x (the usual start), 1.34 climbs to the full 2x of a retina screen
+  const LADDER = [[5, 1.34], [5, 1], [5, .75], [4, .75], [4, .6], [3, .6], [2, .6], [2, .45], [1, .45], [0, .45]];
+  const PRESET = { cinematic: [5, 1], high: [4, 1], medium: [3, .75], low: [1, .6] };
+  const gfx = { mode: (() => { try { return localStorage.getItem('dmc-gfx') || 'auto'; } catch (e) { return 'auto'; } })(), step: -1, avg: 16.7, jit: 4, fps: 60, calm: 0, slowN: 0, fastN: 0, climbedAt: 0, blocked: {} };
+  const pixelsFor = (tier, share) => { const pr = Math.min(DPR_CAP, Math.min(DPR_CAP, 1.5) * share); return tier >= 3 ? Math.max(Math.min(1, DPR_CAP), pr) : Math.max(.6, pr); };   // good tiers never drop below 1:1
+  function gfxApply(tier, share) {
+    if (engine) engine.level = tier;
+    const pr = pixelsFor(tier, share); if (Math.abs(pr - dpr) > .01) { dpr = pr; renderer.setPixelRatio(dpr); resize(); }
+    gfx.calm = performance.now() + 1800; gfx.slowN = gfx.fastN = 0;   // shaders recompile after a change: don't judge those frames
+  }
+  function gfxStart() {   // once the renderer knows its backend; returns the tier to start on
+    if (gfx.mode !== 'auto') { const p = PRESET[gfx.mode] || PRESET.high; gfxApply(p[0], p[1]); return p[0]; }
+    gfx.step = renderer.backend && renderer.backend.isWebGPUBackend ? 1 : LADDER.findIndex(x => x[0] <= 3);
+    const st = LADDER[gfx.step]; gfxApply(st[0], st[1]); return st[0];
+  }
+  const gfxCalm = (ms = 2500) => { gfx.calm = Math.max(gfx.calm, performance.now() + ms); gfx.slowN = gfx.fastN = 0; };   // loads and shader compiles stall the page: not the GPU's fault
+  function gfxWatch(ft, now) {
+    if (ft > 250) { if (!gfx.long) { gfx.long = true; return; } ft = 100; }   // one long frame is a stall (compile, file load); several in a row is a slow machine
+    else gfx.long = false;
+    gfx.avg += (ft - gfx.avg) * .08; gfx.jit += (Math.abs(ft - gfx.avg) - gfx.jit) * .08; gfx.fps = 1000 / gfx.avg;
+    if (gfx.mode !== 'auto' || engine === null || now < gfx.calm) return;
+    // a browser saving battery holds a dead-steady 30 fps (Low Power Mode, battery saver): that is a cap, not a slow GPU
+    const capped = Math.abs(gfx.avg - 33.3) < 2.5 && gfx.jit < 2;
+    if (gfx.avg > 25 && !capped) { gfx.fastN = 0; if (++gfx.slowN > 24) gfxStep(1, now); }          // under ~40 fps for a moment: step down
+    else if (gfx.avg < 18.5) { gfx.slowN = 0; if (++gfx.fastN > 360) gfxStep(-1, now); } // a steady 60 for ~6 s: try one step up
+    else gfx.slowN = gfx.fastN = 0;
+  }
+  function gfxStep(dir, now) {
+    const to = gfx.step + dir;
+    if (dir < 0 && (to < 0 || (gfx.blocked[to] || 0) > now)) { gfx.fastN = 0; return; }
+    if (dir > 0 && to >= LADDER.length) {   // already at the bottom: shadows are the last thing to go
+      if (renderer.shadowMap.enabled) { api.setShadows(false); toast('Máy hơi chậm, mình tắt bóng đổ để văn phòng chạy mượt hơn. Bật lại trong Cảnh 3D.', 5000); }
+      gfx.slowN = 0; return;
+    }
+    if (dir > 0 && now - gfx.climbedAt < 8000) gfx.blocked[gfx.step] = now + 120000;   // the step we just climbed to was too much: leave it for two minutes
+    if (dir < 0) gfx.climbedAt = now;
+    gfx.step = to; gfxApply(LADDER[to][0], LADDER[to][1]);
+  }
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.NeutralToneMapping;
@@ -567,11 +608,21 @@ function makeStage() {
      TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
      AgX tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for what moves.
      Tiers: 5 Cinematic (SSGI bounce, sharpen) > 4 Ultra (full-res AO/SSR, bloom, 4K shadows) > 3 SSR > 2 AO+TRAA > 1 SMAA > 0 plain.
-     A slow machine steps down one tier at a time. */
+     Auto graphics (gfx above) moves between them; render resolution is lowered before any effect is dropped. */
+  // polished concrete floor: the Blender-baked light shows as is (emissive), with soft large-scale mottling and a little
+  // roughness variation so reflections break up the way they do on a real poured floor
+  function bakedFloor(map, tint) {
+    const F = T.TSL, m = new T.MeshStandardNodeMaterial({ color: 0x000000, emissive: tint, emissiveMap: map, metalness: .3, roughness: .34 });
+    const p = F.positionWorld.xz, big = F.mx_fractal_noise_float(F.vec3(p.mul(.22), 0), 3, 2, .5), fine = F.mx_noise_float(F.vec3(p.mul(6), 1.7));
+    m.emissiveNode = F.materialEmissive.mul(F.float(1).add(big.mul(.012)).add(fine.mul(.006)));
+    m.roughnessNode = F.clamp(F.float(.34).add(big.mul(.12)), .2, .55);
+    return m;
+  }
   function makeEngine() {
     const F = T.TSL, FX = T.FX;
     const rp = new (T.RenderPipeline || T.PostProcessing)(renderer);
     const pre = F.pass(scene, camera);
+    pre.transparent = false;   // glass stays out of depth/normals, so AO, reflections and GI read the table behind it, not the pane
     pre.setMRT(F.mrt({ output: F.packNormalToRGB(F.normalView), velocity: F.velocity }));
     pre.getTexture('output').type = T.UnsignedByteType;
     const preDepth = pre.getTextureNode('depth'), preVel = pre.getTextureNode('velocity');
@@ -585,23 +636,24 @@ function makeStage() {
     const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
     ssrPass.quality.value = .5; ssrPass.maxDistance.value = 6; ssrPass.thickness.value = .03; ssrPass.intensity && (ssrPass.intensity.value = .9); ssrPass.resolutionScale = .5;
     const aoTerm = aoPass.getTextureNode().sample(F.screenUV).r;
+    // contact shadows: the baked floor and walls are unlit, so the live AO is also multiplied over the final image (gently)
+    const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, .5)), color.a);
     // Screen-space global illumination: light bounces once more off what is on screen, so a teal chair tints the floor
     // beside it and corners fill in. three's SSGI is patched in the vendor bundle to work with this isometric (orthographic) camera.
     const giPass = FX.ssgi(color, preDepth, preNormal, camera);
     giPass.sliceCount.value = 2; giPass.stepCount.value = 8; giPass.useScreenSpaceSampling.value = false;
     giPass.radius.value = 2.2; giPass.giIntensity.value = 6; giPass.aoIntensity.value = 0; giPass.thickness.value = .6; giPass.resolutionScale = .5;
-    const lit = color.rgb.add(albedo.rgb.mul(giPass.getGINode().rgb));
+    const lit = shaded.rgb.add(albedo.rgb.mul(giPass.getGINode().rgb));
     // Cinematic (5): Ultra plus the GI bounce above and a light sharpen after TRAA.
     // Ultra (4): AO and reflections at full resolution, a soft glow on screens and light panels, sharper shadows.
     // The real WebGPU backend starts at Cinematic; the WebGL2 fallback starts at 3. Slow frames step down one tier at a time.
-    const gpu = !!(renderer.backend && renderer.backend.isWebGPUBackend);
-    let level = window.__debug && window.__debug.level != null ? window.__debug.level : gpu ? 5 : 3;
+    let level = window.__debug && window.__debug.level != null ? (gfx.mode = 'fixed', window.__debug.level) : gfxStart();
     const glow = () => FX.bloom(color, .14, .3, 1.05);
     const outputs = {
       5: () => FX.sharpen(FX.traa(lit.add(ssrPass.rgb), preDepth, preVel, camera), .18).add(glow()),
-      4: () => FX.traa(color.add(ssrPass.rgb), preDepth, preVel, camera).add(glow()),
-      3: () => FX.traa(color.add(ssrPass.rgb), preDepth, preVel, camera),
-      2: () => FX.traa(color, preDepth, preVel, camera),
+      4: () => FX.traa(shaded.add(ssrPass.rgb), preDepth, preVel, camera).add(glow()),
+      3: () => FX.traa(shaded.add(ssrPass.rgb), preDepth, preVel, camera),
+      2: () => FX.traa(shaded, preDepth, preVel, camera),
       1: () => FX.smaa(color),
       0: () => color,
     };
@@ -1424,7 +1476,7 @@ function makeStage() {
   }
 
   /* ---------- the frame loop ---------- */
-  let raf = 0, last = 0, lastRender = 0, awake = 0, slow = 0, fast = 0, nextWander = performance.now() + 14000;
+  let raf = 0, last = 0, lastRender = 0, awake = 0, wasBusy = false, nextWander = performance.now() + 14000;
   function wake(ms = 1600) { awake = Math.max(awake, performance.now() + ms); if (!raf) raf = requestAnimationFrame(tick); }
   api.wake = wake;
   function ambient(now) {
@@ -1497,7 +1549,7 @@ function makeStage() {
     const ft = now - lastRender; lastRender = now;
     if (!gpuReady) return;
     if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
-    if (!engine) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = false; } }
+    if (engine === null) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = false; gfxStart(); } }   // without effects, Auto still trades resolution and shadows
     if (engine && !window.__plain) engine.render(); else renderer.render(scene, camera);
     if (window.__debug && window.__debug.grab && !window.__debug.grabbing) {        // test hook: read one finished frame back (headless browsers cannot screenshot a WebGPU canvas)
       window.__debug.grabbing = true; const d = new T.Vector2(); renderer.getDrawingBufferSize(d);
@@ -1507,17 +1559,12 @@ function makeStage() {
       } catch (e) { renderer.setRenderTarget(null); renderer.setOutputRenderTarget && renderer.setOutputRenderTarget(null); window.__debug.frame = { err: String(e && e.stack || e) }; }
     }
     placePins(); if (api.onFrame) api.onFrame();
-    if (busy) {
-      if (ft > 42) { slow++; fast = 0; } else if (ft < 18) { fast++; slow = 0; }
-      if (slow > 30 && engine && engine.level > 1) { engine.level = engine.level - 1; slow = 0; }
-      else if (slow > 40 && dpr > 1) { dpr = Math.max(1, dpr - .25); renderer.setPixelRatio(dpr); resize(); slow = 0; }
-      else if (slow > 90 && renderer.shadowMap.enabled) { api.setShadows(false); slow = 0; toast('Máy hơi chậm, mình tắt bóng đổ để văn phòng chạy mượt hơn. Bật lại trong Cảnh 3D.', 5000); }
-      else if (fast > 240 && dpr < DPR_CAP) { dpr = Math.min(DPR_CAP, dpr + .25); renderer.setPixelRatio(dpr); resize(); fast = 0; }
-    }
+    if (busy && wasBusy) gfxWatch(ft, now);   // only back-to-back frames say how fast the machine is
+    wasBusy = busy;
   }
   function resize() { const w = canvas.clientWidth, hh = canvas.clientHeight; if (!w || !hh) return; renderer.setSize(w, hh, false); api.layout(true); wake(); }
   new ResizeObserver(resize).observe(canvas);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; wake(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; wasBusy = false; gfxCalm(); wake(); } });
 
   /* ---------- loading offices ---------- */
   const zoneTags = [];
@@ -1549,6 +1596,7 @@ function makeStage() {
     return out;
   }
   function useOffice(built) {
+    gfxCalm(4000);   // the new office compiles its materials over the next frames
     seatCache.clear();
     if (G.office) { world.remove(G.office); disposeTree(G.office); }
     Object.values(G.screenTex).forEach(t => t.tex.dispose()); G.screenTex = {};
@@ -1582,7 +1630,23 @@ function makeStage() {
   function parseGlb(buf) {
     const loader = new T.GLTFLoader();
     loader.register(parser => { const tl = new T.TextureLoader(parser.options.manager); tl.setCrossOrigin(parser.options.crossOrigin); parser.textureLoader = tl; return { name: 'dmc_image_textures' }; });
-    return new Promise((res, rej) => loader.parse(buf, '', res, rej));
+    if (T.MeshoptDecoder) loader.setMeshoptDecoder(T.MeshoptDecoder);   // offices exported with meshopt compression (about half the size)
+    return new Promise((res, rej) => loader.parse(buf, '', res, rej)).then(g => { if (g.scene) unquantize(g.scene); return g; });
+  }
+  // compressed meshes store positions, normals and UVs as small integers; the app moves, merges and ray-casts geometry,
+  // so turn them back into plain floats once at load (the GPU cost is the same, the download stays small)
+  function unquantize(root) {
+    const done = new Set();
+    root.traverse(o => {
+      const g = o.isMesh && o.geometry; if (!g || done.has(g)) return; done.add(g);
+      for (const [k, a] of Object.entries(g.attributes)) {
+        if (!/^(position|normal|tangent|color|uv\d*)$/.test(k)) continue;   // skinIndex stays integer: GPU skinning reads it as uvec4
+        if (!a.isInterleavedBufferAttribute && a.array instanceof Float32Array && !a.normalized) continue;
+        const f = new Float32Array(a.count * a.itemSize), get = ['getX', 'getY', 'getZ', 'getW'];   // these undo the normalisation
+        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a[get[c]](i);
+        g.setAttribute(k, new T.BufferAttribute(f, a.itemSize));
+      }
+    });
   }
   const NAMES = { michael: 'Michael', tommy: 'Tommy', cj: 'CJ', niko: 'Niko', franklin: 'Franklin', jason: 'Jason', trevor: 'Trevor', daniel: 'Michael', mia: 'Tommy', olivia: 'Niko', peter: 'Franklin', lucia: 'Trevor', leo: 'CJ', lucas: 'Jason', ava: 'Trevor', director: 'Michael', you: 'You', ban: 'You', user: 'You', me: 'You' };
   const ZONE_LABEL = { meeting: 'Phòng họp', meet: 'Phòng họp', hop: 'Phòng họp', director: 'Khu Giám đốc', daniel: 'Khu Giám đốc', michael: 'Khu Giám đốc', staff: 'Khu nhân viên', team: 'Khu nhân viên', approval: 'Bàn duyệt của bạn', you: 'Bàn duyệt của bạn', pantry: 'Pantry', coffee: 'Pantry', lounge: 'Góc nghỉ' };
@@ -1632,6 +1696,15 @@ function makeStage() {
     });
     const order = ['Michael', ...STAFF];
     meetSlots.forEach(s => { const id = order.find(x => !anchors['MEET_' + x]); if (id) { anchors['MEET_' + id] = s; found.push('MEET_' + id); } });
+    // refractive glass (transmission) samples what is behind it, and here that is the see-through canvas, so it shows as a black disc:
+    // render glass as plain see-through glass instead, and anything else marked refractive (plant stems) as solid
+    root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.transmission > 0) {
+      const c = m.color || { r: 1, g: 1, b: 1 }, light = .2126 * c.r + .7152 * c.g + .0722 * c.b > .5;
+      const glass = /glass|kính|kinh|crystal|clear/i.test(m.name || '') || (m.transmission >= .5 && !m.map && light);
+      m.transmission = 0; m.clearcoat = 0;
+      if (glass) Object.assign(m, { transparent: true, opacity: .28, depthWrite: false, roughness: .08, metalness: 0 });
+      m.needsUpdate = true;
+    } });
     root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; o.castShadow = !ms.some(m => m && m.transparent && m.opacity < .9); o.receiveShadow = true; } });
     // surfaces with light baked in Blender (BAKED_…): show the baked picture as is, and catch only the moving people's shadows on top
     const baked = [];
@@ -1641,13 +1714,27 @@ function makeStage() {
       const map = src && src.map || null, tint = map ? 0xffffff : (src && src.color || 0xffffff);
       o.material = /floor/i.test(o.name) || /floor/i.test(src && src.name || '')
         // polished floor: the baked light shows as is (emissive), and the surface still reflects (light highlights + SSR)
-        ? new T.MeshStandardMaterial({ color: 0x000000, emissive: tint, emissiveMap: map, metalness: .3, roughness: .34 })
+        ? bakedFloor(map, tint)
         : new T.MeshBasicMaterial({ map, color: tint });
       if (src) src.dispose();
       o.castShadow = o.receiveShadow = false; o.userData.keep = true;
-      const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ opacity: .22 }));
-      catcher.position.y = .002; catcher.receiveShadow = true; catcher.userData = { keep: true, noNav: true }; o.add(catcher);
+      const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ opacity: .34 }));
+      catcher.position.y = .002; catcher.receiveShadow = true; catcher.visible = renderer.shadowMap.enabled; catcher.userData = { keep: true, noNav: true }; o.add(catcher);
     }
+    // mirror-like dark or metal tops reflect the bright studio probe as hard white blobs: give every opaque surface at least a satin finish
+    // (dark is measured on the colour times its texture, since BlenderKit models keep the colour in the map)
+    const tamed = new Set(), texLum = new Map(), cv = document.createElement('canvas'); cv.width = cv.height = 8;
+    const lumOf = t => { if (!t || !t.image || !t.image.width) return 1; if (texLum.has(t)) return texLum.get(t); let v = 1;
+      try { const x = cv.getContext('2d', { willReadFrequently: true }); x.clearRect(0, 0, 8, 8); x.drawImage(t.image, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data, lin = u => (u /= 255) <= .04045 ? u / 12.92 : ((u + .055) / 1.055) ** 2.4;
+        let s = 0; for (let i = 0; i < d.length; i += 4) s += .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]); v = s / 64; } catch (e) { v = 1; }
+      texLum.set(t, v); return v; };
+    root.traverse(o => { if (!o.isMesh || baked.includes(o)) return; for (const m of [].concat(o.material)) {
+      if (!m || tamed.has(m) || m.transparent || !m.color || m.roughness == null) continue;
+      tamed.add(m); const c = m.color, lum = (.2126 * c.r + .7152 * c.g + .0722 * c.b) * lumOf(m.map);
+      const dark = lum < .12, metal = (m.metalness || 0) > .5;   // bright metal (chrome, silver) keeps its shine
+      if (dark && m.roughnessMap) { m.roughnessMap = null; m.roughness = .55; m.needsUpdate = true; }   // a map can still hold mirror-smooth texels
+      else if (!metal || dark) m.roughness = Math.max(m.roughness, dark ? .5 : m.roughnessMap ? m.roughness : .3);
+    } });
     // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
     if (!skinned(root) && !window.__noMerge) mergeStatic(root);
     const wanted = [...['Michael', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
@@ -1664,8 +1751,10 @@ function makeStage() {
     return { ids, clips: (gltf.animations || []).map(a => a.name) };
   };
   api.resetCharacters = () => { for (const id in chars) { const c = chars[id]; if (c.model) { c.root.remove(c.model); disposeTree(c.model); c.model = null; } c.mixer = null; c.actions = null; c.current = null; c.proc.visible = true; } wake(); };
-  api.info = () => ({ name: G.name, custom: G.custom, tris: G.tris, meshes: G.meshes, found: G.found.slice(), missing: G.missing.slice(), chars: Object.values(chars).filter(c => c.model).map(c => c.id), shadows: renderer.shadowMap.enabled });
-  api.setShadows = on => { renderer.shadowMap.enabled = on; scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; }); }); wake(); };
+  api.info = () => ({ name: G.name, custom: G.custom, tris: G.tris, meshes: G.meshes, found: G.found.slice(), missing: G.missing.slice(), chars: Object.values(chars).filter(c => c.model).map(c => c.id), shadows: renderer.shadowMap.enabled,
+    gfx: { mode: gfx.mode, tier: engine ? engine.level : engine === false ? -1 : null, res: Math.round(dpr / DPR_CAP * 100), fps: Math.round(gfx.fps) } });
+  api.setGfx = mode => { gfx.mode = mode; gfx.blocked = {}; try { localStorage.setItem('dmc-gfx', mode); } catch (e) {} if (engine) gfxStart(); wake(2500); };
+  api.setShadows = on => { renderer.shadowMap.enabled = on; gfxCalm(); scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; if (m.isShadowMaterial) o.visible = on; }); }); wake(); };   // a shadow catcher has nothing to show (and does not compile) without shadows
   api.setAmbient = on => { G.ambient = on; if (!on) STAFF.forEach(id => { if (chars[id].spot === 'poi') goHome(id); }); };
 
   /* ---------- what the rest of the app calls ---------- */
@@ -2472,7 +2561,12 @@ function openScene() {
   const who = h('select', { id: 'char-who', style: 'height:40px;border:1px solid var(--line-2);border-radius:10px;padding:0 8px;background:#fff' }, h('option', { value: '*', text: 'Cả team' }), ...[...TEAM, YOU].map(t => h('option', { value: t.id, text: t.id === 'You' ? 'Bạn' : t.id })));
   officeIn.addEventListener('change', () => { if (officeIn.files[0]) takeFile(officeIn.files[0], 'office').then(() => { if (!wrap.hidden) openScene(); }); });
   charIn.addEventListener('change', () => { if (charIn.files[0]) takeFile(charIn.files[0], who.value).then(() => { if (!wrap.hidden) openScene(); }); });
+  const TIER = { 5: 'Điện ảnh', 4: 'Cao', 3: 'Khá', 2: 'Vừa', 1: 'Nhẹ', 0: 'Tối thiểu', '-1': 'Cơ bản (máy chưa chạy được hiệu ứng)' }, g = ok && info.gfx;
+  const gsel = h('select', { id: 'gfx' }, [['auto', 'Tự động (giữ mượt)'], ['cinematic', 'Điện ảnh'], ['high', 'Cao'], ['medium', 'Vừa'], ['low', 'Nhẹ']].map(([v, t]) => h('option', { value: v, text: t, selected: g && (g.mode === v || (g.mode === 'fixed' && v === 'high')) })));
+  gsel.addEventListener('change', () => { Stage.setGfx(gsel.value); setTimeout(() => { if (!wrap.hidden) openScene(); }, 2500); });
   openSheet('Cảnh 3D',
+    g ? h('div', { class: 'row2' }, h('label', { class: 'pick', for: 'gfx' }, 'Đồ hoạ', gsel),
+      h('small', { text: g.tier == null ? 'Đang khởi động…' : `Đang chạy: ${TIER[g.tier]}, ${g.res}% độ phân giải, khoảng ${g.fps} khung hình/giây` })) : null,
     h('p', { text: ok ? `Đang dùng: ${info.name}${info.custom ? '' : ' (bản dựng tạm, sẽ thay bằng file 3D của bạn)'}. ${info.meshes} khối, khoảng ${info.tris.toLocaleString('vi-VN')} tam giác.` : (Stage.reason || 'Máy này chưa hiển thị được 3D.') }),
     ok && info.custom ? h('div', { class: 'stack' }, h('h3', { text: 'Điểm neo tìm thấy' }), info.found.length ? h('div', { class: 'tags' }, info.found.map(n => h('span', { text: n }))) : h('p', { text: 'Không có. Nhân vật được xếp tạm giữa phòng.' }), info.missing.length ? h('h3', { text: 'Còn thiếu' }) : null, info.missing.length ? h('div', { class: 'tags miss' }, info.missing.map(n => h('span', { text: n }))) : null) : null,
     ok ? h('div', { class: 'dz' },
@@ -2482,13 +2576,13 @@ function openScene() {
       h('small', { text: 'File chỉ mở trên máy này và mất khi đóng app. Muốn giữ lâu dài, hãy gửi file cho Claude để đưa vào app.' }), officeIn, charIn) : null,
     h('h3', { text: 'Đặt tên trong file 3D để app hiểu' }),
     h('div', { class: 'tbl' }, h('table', null, h('tbody', null,
-      [['SEAT_Mia, SEAT_Leo, SEAT_Olivia, SEAT_Peter, SEAT_Lucas, SEAT_Ava, SEAT_Daniel, SEAT_You', 'Chỗ ngồi làm việc. Empty đặt trên ghế; trục +Y của empty trong Blender là hướng người ngồi nhìn.'],
-        ['MEET_Daniel, MEET_Mia… (hoặc MEET_1, MEET_2…)', 'Ghế phòng họp. Thiếu thì team đứng quanh phòng họp.'],
+      [['SEAT_Michael, SEAT_Tommy, SEAT_CJ, SEAT_Niko, SEAT_Franklin, SEAT_Jason, SEAT_Trevor, SEAT_You', 'Chỗ ngồi làm việc. Empty đặt trên ghế; trục +Y của empty trong Blender là hướng người ngồi nhìn.'],
+        ['MEET_Michael, MEET_Tommy… (hoặc MEET_1, MEET_2…)', 'Ghế phòng họp. Thiếu thì team đứng quanh phòng họp.'],
         ['STAND_Report', 'Chỗ Michael đứng khi mang báo cáo tới bàn duyệt.'],
         ['DESK_<tên>, SCREEN_<tên>', 'Bàn bấm vào để chọn người; màn hình sáng màu khi người đó làm việc.'],
         ['POI_<tên>, ZONE_<tên>', 'Chỗ nhân viên đi dạo lúc rảnh (pantry, sofa); nhãn khu vực (ZONE_Meeting, ZONE_Director, ZONE_Approval…).'],
         ['Nhân vật', 'File .glb có xương và hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Đặt tên file Tommy.glb… để tự gán, staff.glb cho cả team.'],
-        ['Cách xuất', 'Blender: File › Export › glTF 2.0, định dạng glTF Binary (.glb), +Y Up, không nén Draco. Đơn vị mét, sàn ở cao độ 0.']]
+        ['Cách xuất', 'Blender: File › Export › glTF 2.0, định dạng glTF Binary (.glb), +Y Up, không nén Draco (nén meshopt bằng glTF-Transform thì được). Đơn vị mét, sàn ở cao độ 0.']]
         .map(([a, b]) => h('tr', null, h('td', null, h('code', { text: a })), h('td', { text: b })))))),
     ok ? h('div', { class: 'row2' }, h('button', { class: 'btn sm', type: 'button', text: info.shadows ? 'Tắt bóng đổ (nhẹ máy hơn)' : 'Bật bóng đổ', onclick: () => { Stage.setShadows(!info.shadows); openScene(); } })) : null);
 }
