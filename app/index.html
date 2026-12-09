@@ -546,6 +546,117 @@ function makeStage() {
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
   const fill = new T.DirectionalLight(0xe4ebff, 0.55);
   const world = new T.Group(), people = new T.Group(), fxg = new T.Group();
+
+  /* ---------- DMC Render: the app's own frame pipeline on WebGL 2 ----------
+     1. the scene goes into a 4x MSAA HDR buffer (with depth),
+     2. ambient occlusion from the depth buffer at half resolution (contact shadows under and between things),
+     3. a depth-aware blur and the final grade: AgX tone curve and sRGB, done once, on the whole frame.
+     Lighting that never moves (soft shadows on the floor) is baked in Blender, so the GPU only pays for what moves. */
+  function makeEngine() {
+    const gl2 = renderer.capabilities.isWebGL2; if (!gl2) return null;
+    const size = new T.Vector2();
+    const depthTex = new T.DepthTexture(1, 1); depthTex.type = T.UnsignedIntType;
+    const main = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4, depthTexture: depthTex, colorSpace: T.LinearSRGBColorSpace });
+    const aoRT = new T.WebGLRenderTarget(1, 1, { type: T.UnsignedByteType, depthBuffer: false });
+    const N = 12, kernel = [];
+    for (let i = 0; i < N; i++) {                               // fixed hemisphere kernel, denser close to the point
+      const a = i * 2.39996, r = Math.sqrt((i + .5) / N), v = new T.Vector3(Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r));
+      const k = (i + 1) / N; v.multiplyScalar(.15 + .85 * k * k); kernel.push(v);
+    }
+    const quad = new T.Mesh(new T.PlaneGeometry(2, 2)), qs = new T.Scene(), qc = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); qs.add(quad); quad.frustumCulled = false;
+    const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+    const viewPos = `
+      uniform sampler2D tDepth; uniform mat4 projInv;
+      vec3 viewAt(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = projInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); return p.xyz / p.w; }`;
+    const aoMat = new T.ShaderMaterial({
+      uniforms: { tDepth: { value: depthTex }, projInv: { value: new T.Matrix4() }, proj: { value: new T.Matrix4() }, kernel: { value: kernel }, radius: { value: .5 }, power: { value: 1.9 }, texel: { value: new T.Vector2() } },
+      vertexShader: vs, defines: { N },
+      fragmentShader: viewPos + `
+        uniform mat4 proj; uniform vec3 kernel[N]; uniform float radius, power; uniform vec2 texel; varying vec2 vUv;
+        void main(){
+          float d = texture2D(tDepth, vUv).x; if (d >= .9999) { gl_FragColor = vec4(1.); return; }
+          vec3 p = viewAt(vUv);
+          vec3 n = normalize(cross(viewAt(vUv + vec2(texel.x, 0.)) - p, viewAt(vUv + vec2(0., texel.y)) - p));
+          float g = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2831853;   // per-pixel spin, blurred away later
+          vec3 rv = vec3(cos(g), sin(g), 0.), t = normalize(rv - n * dot(rv, n)), b = cross(n, t);
+          float occ = 0.;
+          for (int i = 0; i < N; i++) {
+            vec3 s = p + mat3(t, b, n) * kernel[i] * radius;
+            vec4 c = proj * vec4(s, 1.); vec2 suv = c.xy / c.w * .5 + .5;
+            if (suv.x < 0. || suv.y < 0. || suv.x > 1. || suv.y > 1.) continue;
+            float sz = viewAt(suv).z;
+            float range = smoothstep(0., 1., radius / max(abs(p.z - sz), 1e-4));
+            occ += (sz >= s.z + .025 ? 1. : 0.) * range;
+          }
+          float ao = pow(clamp(1. - occ / float(N), 0., 1.), power);
+          gl_FragColor = vec4(ao, ao, ao, 1.);
+        }`,
+      depthTest: false, depthWrite: false,
+    });
+    const outMat = new T.ShaderMaterial({
+      uniforms: { tColor: { value: main.texture }, tAO: { value: aoRT.texture }, tDepth: { value: depthTex }, projInv: { value: new T.Matrix4() }, aoTexel: { value: new T.Vector2() }, useAO: { value: 1 } },
+      vertexShader: vs,
+      fragmentShader: viewPos + `
+        uniform sampler2D tColor, tAO; uniform vec2 aoTexel; uniform float useAO; varying vec2 vUv;
+        void main(){
+          vec4 col = texture2D(tColor, vUv);
+          float ao = 1.;
+          if (useAO > .5) {                                           // 4x4 blur that ignores samples across a depth edge
+            float z0 = viewAt(vUv).z, sum = 0., wsum = 0.;
+            for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) {
+              vec2 o = (vec2(float(x), float(y)) + .5) * aoTexel;
+              float w = 1. / (1. + abs(viewAt(vUv + o).z - z0) * 18.);
+              sum += texture2D(tAO, vUv + o).r * w; wsum += w;
+            }
+            ao = sum / wsum;
+          }
+          gl_FragColor = vec4(col.rgb * ao, col.a);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      depthTest: false, depthWrite: false, toneMapped: true,
+    });
+    let ao = true;
+    return {
+      get ao() { return ao; }, set ao(v) { ao = !!v; },
+      setSize() {
+        renderer.getDrawingBufferSize(size); const w = Math.max(1, size.x), hh = Math.max(1, size.y);
+        main.setSize(w, hh); aoRT.setSize(Math.ceil(w / 2), Math.ceil(hh / 2));
+        aoMat.uniforms.texel.value.set(1 / w, 1 / hh); outMat.uniforms.aoTexel.value.set(2 / w, 2 / hh);
+      },
+      render() {
+        renderer.getDrawingBufferSize(size); if (size.x !== main.width || size.y !== main.height) this.setSize();
+        const clear = renderer.getClearAlpha(); renderer.setRenderTarget(main); renderer.setClearAlpha(0); renderer.clear(); renderer.render(scene, camera);
+        if (ao) {
+          aoMat.uniforms.proj.value.copy(camera.projectionMatrix); aoMat.uniforms.projInv.value.copy(camera.projectionMatrixInverse);
+          quad.material = aoMat; renderer.setRenderTarget(aoRT); renderer.render(qs, qc);
+        }
+        outMat.uniforms.useAO.value = ao ? 1 : 0; outMat.uniforms.projInv.value.copy(camera.projectionMatrixInverse);
+        quad.material = outMat; renderer.setRenderTarget(null); renderer.setClearAlpha(clear); renderer.clear(); renderer.render(qs, qc);
+      },
+      dispose() { main.dispose(); aoRT.dispose(); depthTex.dispose(); aoMat.dispose(); outMat.dispose(); quad.geometry.dispose(); },
+    };
+  }
+  let engine = null;
+  // studio light probe for real-furniture offices: a bright room with soft light panels, prefiltered once (like a game's reflection probe)
+  let envTex = null;
+  function studioEnv() {
+    if (envTex) return envTex;
+    const room = new T.Scene(), box = new T.BoxGeometry(1, 1, 1);
+    const shell = new T.Mesh(box, new T.MeshBasicMaterial({ color: 0xc9ccd2, side: T.BackSide })); shell.scale.set(30, 14, 30); shell.position.y = 6; room.add(shell);
+    const panel = (x, y, z, sx, sy, sz, k) => { const m = new T.Mesh(box, new T.MeshBasicMaterial({ color: new T.Color(1, 1, 1).multiplyScalar(k) })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); room.add(m); };
+    panel(0, 12.8, 0, 14, .2, 14, 2.2); panel(-14.6, 6, 0, .2, 6, 18, 3.2); panel(14.6, 6, 0, .2, 6, 18, 1.6); panel(0, 6, -14.6, 18, 6, .2, 2.6); panel(0, 6, 14.6, 18, 6, .2, 1.4);
+    const pm = new T.PMREMGenerator(renderer); envTex = pm.fromScene(room, .035).texture; pm.dispose();
+    room.traverse(o => { if (o.material) o.material.dispose(); }); box.dispose();
+    return envTex;
+  }
+  function lookFor(custom) {          // real furniture: image-based light and filmic AgX colour, like the Blender render
+    if (custom && !engine) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = null; } }
+    scene.environment = custom ? studioEnv() : null; scene.environmentIntensity = custom ? .85 : 1;
+    renderer.toneMapping = custom ? T.AgXToneMapping : T.NeutralToneMapping; renderer.toneMappingExposure = custom ? 1.25 : 1;
+    hemi.intensity = custom ? .55 : 1.45; sun.intensity = custom ? 2.6 : 2.35; fill.intensity = custom ? .25 : .55;
+    sun.shadow.radius = custom ? 6 : 1;
+  }
   scene.add(hemi, sun, sun.target, fill, fill.target, world, people, fxg);
 
   const controls = new T.MapControls(camera, canvas);
@@ -712,14 +823,22 @@ function makeStage() {
     mergeStatic(root);
     return { root, anchors, pois, zones, screens, hits, boards, name: 'Văn phòng mặc định', custom: false };
   }
+  const skinned = root => { let k = false; root.traverse(o => { if (o.isSkinnedMesh || (o.morphTargetInfluences && o.morphTargetInfluences.length)) k = true; }); return k; };
   function mergeStatic(root) {
     root.updateMatrixWorld(true);
     const buckets = new Map(), drop = [];
     root.traverse(o => {
       if (!o.isMesh || o.userData.keep || !o.material || Array.isArray(o.material)) return;
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+      // keep what the material reads: the UV set its textures use (moved to the first set) and vertex colours
+      const m = o.material, ch = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap'].map(k => m[k]).filter(Boolean).map(t => t.channel || 0).find(c => c > 0);
+      if (ch && g.attributes['uv' + ch]) g.setAttribute('uv', g.attributes['uv' + ch]);
+      if (ch) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap']) if (m[k]) m[k].channel = 0;
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && !(k === 'color' && m.vertexColors)) g.deleteAttribute(k);
       if (!g.attributes.uv) g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      if (m.vertexColors && !g.attributes.color) g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      else if (m.vertexColors && g.attributes.color.itemSize === 4) { const c = g.attributes.color, a3 = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) { a3[i * 3] = c.getX(i); a3[i * 3 + 1] = c.getY(i); a3[i * 3 + 2] = c.getZ(i); } g.setAttribute('color', new T.Float32BufferAttribute(a3, 3)); }
+      else if (m.vertexColors && g.attributes.color.normalized) g.setAttribute('color', new T.Float32BufferAttribute(Float32Array.from({ length: g.attributes.color.count * 3 }, (_, i) => g.attributes.color.getComponent(Math.floor(i / 3), i % 3)), 3));
       if (!g.attributes.normal) g.computeVertexNormals();
       g.applyMatrix4(o.matrixWorld);
       let b = buckets.get(o.material); if (!b) buckets.set(o.material, b = []);
@@ -835,8 +954,25 @@ function makeStage() {
       for (let k = 1; k < n; k++) { const t = k / n, [i, j] = cellOf({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }); if (!free(i, j)) return false; }
       return true;
     }
+    // cells you can actually walk to from s (a seat can sit in a pocket closed off by a table and a wall)
+    function reachable(s) {
+      const seen = new Uint8Array(nx * nz), q = [s[1] * nx + s[0]]; seen[q[0]] = 1;
+      for (let h = 0; h < q.length; h++) {
+        const k = q[h], i = k % nx, j = (k / nx) | 0;
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj, kk = jj * nx + ii; if (free(ii, jj) && !seen[kk]) { seen[kk] = 1; q.push(kk); } }
+      }
+      return seen;
+    }
+    function nearestReach(seen, p) {
+      const [gi, gj] = cellOf(p); let best = null, bd = Infinity;
+      for (let j = Math.max(0, gj - 30); j < Math.min(nz, gj + 31); j++) for (let i = Math.max(0, gi - 30); i < Math.min(nx, gi + 31); i++) {
+        if (!seen[j * nx + i]) continue; const d = (i - gi) ** 2 + (j - gj) ** 2; if (d < bd) { bd = d; best = [i, j]; }
+      }
+      return best;
+    }
     function path(fromP, toP, ortho) {
-      const sc = nearestFree(...cellOf(fromP)), gc = nearestFree(...cellOf(toP));
+      const sc = nearestFree(...cellOf(fromP));
+      const gc = sc && (free(...cellOf(toP)) ? cellOf(toP) : nearestReach(reachable(sc), toP)) || nearestFree(...cellOf(toP));
       if (!sc || !gc) return [fromP, toP];
       const cells = astar(sc, gc, !ortho);
       if (!cells) return [fromP, toP];
@@ -866,6 +1002,7 @@ function makeStage() {
     sheet: new T.BoxGeometry(.21, .006, .29), packet: new T.BoxGeometry(.24, .05, .3),
   };
   const chars = {}, pins = [];
+  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G });   // test hook only: tests set window.__debug before load
   const SKIN = mat(0xf0cfb5, { roughness: .7 }), PANTS = mat(0x2b3245, { roughness: .8 }), SHOE = mat(0x1b2130, { roughness: .6 }), EYE = mat(0x1b2130, { roughness: .3 });
   const SIT_Y = -.17;
   function makeChar(t, k) {
@@ -1336,11 +1473,12 @@ function makeStage() {
     const gap = busy ? 0 : api.busy ? 33 : 66;
     if (now - lastRender < gap) return;
     const ft = now - lastRender; lastRender = now;
-    renderer.render(scene, camera);
+    if (engine && G.custom && !window.__plain) engine.render(); else renderer.render(scene, camera);
     placePins(); if (api.onFrame) api.onFrame();
     if (busy) {
       if (ft > 42) { slow++; fast = 0; } else if (ft < 18) { fast++; slow = 0; }
-      if (slow > 40 && dpr > 1) { dpr = Math.max(1, dpr - .25); renderer.setPixelRatio(dpr); resize(); slow = 0; }
+      if (slow > 30 && engine && engine.ao && G.custom) { engine.ao = false; slow = 0; }
+      else if (slow > 40 && dpr > 1) { dpr = Math.max(1, dpr - .25); renderer.setPixelRatio(dpr); resize(); slow = 0; }
       else if (slow > 90 && renderer.shadowMap.enabled) { api.setShadows(false); slow = 0; toast('Máy hơi chậm, mình tắt bóng đổ để văn phòng chạy mượt hơn. Bật lại trong Cảnh 3D.', 5000); }
       else if (fast > 240 && dpr < DPR_CAP) { dpr = Math.min(DPR_CAP, dpr + .25); renderer.setPixelRatio(dpr); resize(); fast = 0; }
     }
@@ -1383,7 +1521,7 @@ function makeStage() {
     Object.values(G.screenTex).forEach(t => t.tex.dispose()); G.screenTex = {};
     if (built.custom) { G.trayPos = built.trayPos || null; G.tvTex = null; G.signTex = null; }
     Object.assign(G, { office: built.root, anchors: built.anchors, pois: built.pois, screens: built.screens, hits: built.hits, boards: built.boards || [], name: built.name, custom: built.custom, floorY: built.floorY || 0, found: built.found || [], missing: built.missing || [] });
-    world.add(built.root);
+    world.add(built.root); lookFor(!!built.custom);
     G.bounds.copy(boundsOf(built.root));
     if (G.bounds.isEmpty()) G.bounds.set(new T.Vector3(-10, 0, -8), new T.Vector3(10, 3, 8));
     G.bounds.getCenter(G.center); G.center.y = G.floorY;
@@ -1449,19 +1587,32 @@ function makeStage() {
       else if (kind === 'MEET') { if (id) { anchors['MEET_' + id] = spot; found.push('MEET_' + id); } else meetSlots.push(spot); }
       else if (kind === 'POI') { pois.push({ key: raw, x: p.x, z: p.z, yaw }); found.push('POI_' + raw); }
       else if (kind === 'ZONE') { const key = raw.toLowerCase(); zones.push({ key: ZONE_KEY[key] || key, label: ZONE_LABEL[key] || raw.replace(/[_-]+/g, ' '), x: p.x, y: Math.max(p.y, floorY + .3), z: p.z, color: ZONE_KEY[key] === 'you' ? '#f2a600' : '#2f5bff' }); found.push('ZONE_' + raw); }
-      else if (kind === 'DESK' && id) { o.traverse(n => { if (n.isMesh) { n.userData.agent = id; hits.push(n); } }); found.push('DESK_' + id); }
+      else if (kind === 'DESK' && id) { o.traverse(n => { if (n.isMesh) { n.userData.agent = id; n.userData.keep = true; hits.push(n); } }); found.push('DESK_' + id); }
       else if (kind === 'SCREEN' && id && !screens[id]) {
         let mesh = null; o.traverse(n => { if (!mesh && n.isMesh) mesh = n; });
         if (mesh) {
           const src = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
           const mm = src && src.emissive ? src.clone() : new T.MeshStandardMaterial({ color: 0x0b1220, roughness: .35 });
-          mm.emissive = new T.Color(0x2a3a5c); mm.emissiveIntensity = .6; mesh.material = mm; screens[id] = mesh; found.push('SCREEN_' + id);
+          mm.emissive = new T.Color(0x2a3a5c); mm.emissiveIntensity = .6; mesh.material = mm; mesh.userData.keep = true; screens[id] = mesh; found.push('SCREEN_' + id);
         }
       }
     });
     const order = ['Daniel', ...STAFF];
     meetSlots.forEach(s => { const id = order.find(x => !anchors['MEET_' + x]); if (id) { anchors['MEET_' + id] = s; found.push('MEET_' + id); } });
     root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; o.castShadow = !ms.some(m => m && m.transparent && m.opacity < .9); o.receiveShadow = true; } });
+    // surfaces with light baked in Blender (BAKED_…): show the baked picture as is, and catch only the moving people's shadows on top
+    const baked = [];
+    root.traverse(o => { if (o.isMesh && /^BAKED[_\s.-]/i.test(String(o.userData && o.userData.name || o.name || (o.parent && o.parent.name) || ''))) baked.push(o); });
+    for (const o of baked) {
+      const src = Array.isArray(o.material) ? o.material[0] : o.material;
+      o.material = new T.MeshBasicMaterial({ map: src && src.map || null, color: src && src.map ? 0xffffff : (src && src.color || 0xffffff) });
+      if (src) src.dispose();
+      o.castShadow = o.receiveShadow = false; o.userData.keep = true;
+      const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ opacity: .22 }));
+      catcher.position.y = .002; catcher.receiveShadow = true; catcher.userData = { keep: true, noNav: true }; o.add(catcher);
+    }
+    // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
+    if (!skinned(root) && !window.__noMerge) mergeStatic(root);
     const wanted = [...['Daniel', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
     const missing = wanted.filter(n => !found.includes(n) && !(n.startsWith('SEAT_') && found.includes('STAND_' + n.slice(5))));
     useOffice({ root, anchors, pois, zones, screens, hits, boards: [], name: name || 'Mô hình của bạn', custom: true, floorY, found: [...seen], missing, trayPos: null });
@@ -2436,7 +2587,10 @@ async function loadManifestScene() {
   try { const r = await fetch('scene/scene.json', { cache: 'no-cache' }); if (r.ok) man = await r.json(); } catch (_) {}
   const model = man && safeFile(man.model) ? man.model : null;
   if (model) {
-    try { await Stage.loadOffice(await fetchBuf('scene/' + model, 'văn phòng 3D'), model); }
+    // a big office can live as an artifact asset (/_blob/<id>); the copy in scene/ is the fallback for local runs
+    const blob = man && typeof man.asset === 'string' && /^\/_blob\/[0-9a-f]{16,64}$/.test(man.asset) ? man.asset : null;
+    const fetchOffice = async () => { if (blob) { try { return await fetchBuf(blob, 'văn phòng 3D'); } catch (_) {} } return fetchBuf('scene/' + model, 'văn phòng 3D'); };
+    try { await Stage.loadOffice(await fetchOffice(), model); }
     catch (e) { Stage.useDefault(); toast('Chưa mở được file 3D của văn phòng: ' + String(e && e.message || e).slice(0, 120) + '. Đang dùng văn phòng mặc định.', 6000); }
   } else Stage.useDefault();
   const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {};
