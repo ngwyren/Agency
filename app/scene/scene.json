@@ -4,5 +4,6 @@
   "model": "office.glb",
   "characters": {},
   "floorY": 0,
-  "asset": "/_blob/9bc236df7368d32039a3d17265874ed2"
+  "asset": "/_blob/9bc236df7368d32039a3d17265874ed2",
+  "stream": "stream.json"
 }

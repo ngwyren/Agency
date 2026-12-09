@@ -546,21 +546,22 @@ function makeStage() {
   const DPR_CAP = Math.min(window.devicePixelRatio || 1, 2);
   let dpr = Math.min(DPR_CAP, 1.5);
   renderer.setPixelRatio(dpr);
-  /* Graphics settings, like a game's: a fixed preset, or Auto, which holds the frame rate by walking a ladder of steps
-     (render resolution goes first, effects after) and climbs back when the machine has room to spare. */
-  // [tier, resolution]: 1 = the screen's pixel density capped at 1.5x (the usual start), 1.34 climbs to the full 2x of a retina screen
-  const LADDER = [[5, 1.34], [5, 1], [5, .75], [4, .75], [4, .6], [3, .6], [2, .6], [2, .45], [1, .45], [0, .45]];
-  const PRESET = { cinematic: [5, 1], high: [4, 1], medium: [3, .75], low: [1, .6] };
+  /* Graphics settings, like a game's: three levels, Low, Medium and High. Until one is picked in the menu, the app starts on
+     the best level the browser has (High on WebGPU, Medium on WebGL 2) and holds the frame rate by walking a ladder of steps
+     (render resolution goes first, then the level) and climbs back when the machine has room to spare. */
+  // [level, resolution]: 1 = the screen's pixel density capped at 1.5x (the usual start), 1.34 climbs to the full 2x of a retina screen
+  const LADDER = [[2, 1.34], [2, 1], [2, .75], [1, .75], [1, .6], [0, .6], [0, .45]];
+  const PRESET = { high: [2, 1], medium: [1, .75], low: [0, .6] };
   const gfx = { mode: (() => { try { return localStorage.getItem('dmc-gfx') || 'auto'; } catch (e) { return 'auto'; } })(), step: -1, avg: 16.7, jit: 4, fps: 60, calm: 0, slowN: 0, fastN: 0, climbedAt: 0, blocked: {} };
-  const pixelsFor = (tier, share) => { const pr = Math.min(DPR_CAP, Math.min(DPR_CAP, 1.5) * share); return tier >= 3 ? Math.max(Math.min(1, DPR_CAP), pr) : Math.max(.6, pr); };   // good tiers never drop below 1:1
+  const pixelsFor = (tier, share) => { const pr = Math.min(DPR_CAP, Math.min(DPR_CAP, 1.5) * share); return tier >= 1 ? Math.max(Math.min(1, DPR_CAP), pr) : Math.max(.6, pr); };   // Medium and High never drop below 1:1
   function gfxApply(tier, share) {
     if (engine) engine.level = tier;
     const pr = pixelsFor(tier, share); if (Math.abs(pr - dpr) > .01) { dpr = pr; renderer.setPixelRatio(dpr); resize(); }
     gfx.calm = performance.now() + 1800; gfx.slowN = gfx.fastN = 0;   // shaders recompile after a change: don't judge those frames
   }
   function gfxStart() {   // once the renderer knows its backend; returns the tier to start on
-    if (gfx.mode !== 'auto') { const p = PRESET[gfx.mode] || PRESET.high; gfxApply(p[0], p[1]); return p[0]; }
-    gfx.step = renderer.backend && renderer.backend.isWebGPUBackend ? 1 : LADDER.findIndex(x => x[0] <= 3);
+    if (gfx.mode !== 'auto') { const p = PRESET[gfx.mode] || PRESET.high; gfxApply(p[0], p[1]); return p[0]; }   // an old saved 'cinematic' opens on High
+    gfx.step = renderer.backend && renderer.backend.isWebGPUBackend ? 1 : LADDER.findIndex(x => x[0] <= 1);
     const st = LADDER[gfx.step]; gfxApply(st[0], st[1]); return st[0];
   }
   const gfxCalm = (ms = 2500) => { gfx.calm = Math.max(gfx.calm, performance.now() + ms); gfx.slowN = gfx.fastN = 0; };   // loads and shader compiles stall the page: not the GPU's fault
@@ -606,9 +607,10 @@ function makeStage() {
      main:     the lit scene, plus metalness/roughness for reflections
      SSR:      screen-space reflections on glossy surfaces (floor, glass, metal)
      TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
-     AgX tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for what moves.
-     Tiers: 5 Cinematic (SSGI bounce, sharpen) > 4 Ultra (full-res AO/SSR, bloom, 4K shadows) > 3 SSR > 2 AO+TRAA > 1 SMAA > 0 plain.
-     Auto graphics (gfx above) moves between them; render resolution is lowered before any effect is dropped. */
+     Neutral tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for
+     what moves; the baked light already carries the bounce light a screen-space GI pass would add.
+     Levels: 2 High (AO and reflections at full resolution, TRAA, a soft glow, 4K shadows) > 1 Medium (the same at half
+     resolution, no glow) > 0 Low (SMAA only). */
   // polished concrete floor: the Blender-baked light shows as is (emissive), with soft large-scale mottling and a little
   // roughness variation so reflections break up the way they do on a real poured floor
   function bakedFloor(map, tint) {
@@ -622,7 +624,7 @@ function makeStage() {
     const F = T.TSL, FX = T.FX;
     const rp = new (T.RenderPipeline || T.PostProcessing)(renderer);
     const pre = F.pass(scene, camera);
-    pre.transparent = false;   // glass stays out of depth/normals, so AO, reflections and GI read the table behind it, not the pane
+    pre.transparent = false;   // glass stays out of depth/normals, so AO and reflections read the table behind it, not the pane
     pre.setMRT(F.mrt({ output: F.packNormalToRGB(F.normalView), velocity: F.velocity }));
     pre.getTexture('output').type = T.UnsignedByteType;
     const preDepth = pre.getTextureNode('depth'), preVel = pre.getTextureNode('velocity');
@@ -630,45 +632,39 @@ function makeStage() {
     const aoPass = FX.ao(preDepth, preNormal, camera);
     aoPass.resolutionScale = .5; aoPass.samples.value = 16; aoPass.radius.value = .55; aoPass.thickness && (aoPass.thickness.value = 1);
     const main = F.pass(scene, camera);
-    main.setMRT(F.mrt({ output: F.output, metalrough: F.vec2(F.metalness, F.roughness), diffuse: F.diffuseColor }));
-    main.getTexture('metalrough').type = T.UnsignedByteType; main.getTexture('diffuse').type = T.UnsignedByteType;
-    const color = main.getTextureNode('output'), mr = main.getTextureNode('metalrough'), albedo = main.getTextureNode('diffuse');
+    main.setMRT(F.mrt({ output: F.output, metalrough: F.vec2(F.metalness, F.roughness) }));
+    main.getTexture('metalrough').type = T.UnsignedByteType;
+    const color = main.getTextureNode('output'), mr = main.getTextureNode('metalrough');
     const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
     ssrPass.quality.value = .5; ssrPass.maxDistance.value = 6; ssrPass.thickness.value = .03; ssrPass.intensity && (ssrPass.intensity.value = .9); ssrPass.resolutionScale = .5;
     const aoTerm = aoPass.getTextureNode().sample(F.screenUV).r;
     // contact shadows: the baked floor and walls are unlit, so the live AO is also multiplied over the final image (gently)
-    const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, .5)), color.a);
-    // Screen-space global illumination: light bounces once more off what is on screen, so a teal chair tints the floor
-    // beside it and corners fill in. three's SSGI is patched in the vendor bundle to work with this isometric (orthographic) camera.
-    const giPass = FX.ssgi(color, preDepth, preNormal, camera);
-    giPass.sliceCount.value = 2; giPass.stepCount.value = 8; giPass.useScreenSpaceSampling.value = false;
-    giPass.radius.value = 2.2; giPass.giIntensity.value = 6; giPass.aoIntensity.value = 0; giPass.thickness.value = .6; giPass.resolutionScale = .5;
-    const lit = shaded.rgb.add(albedo.rgb.mul(giPass.getGINode().rgb));
-    // Cinematic (5): Ultra plus the GI bounce above and a light sharpen after TRAA.
-    // Ultra (4): AO and reflections at full resolution, a soft glow on screens and light panels, sharper shadows.
-    // The real WebGPU backend starts at Cinematic; the WebGL2 fallback starts at 3. Slow frames step down one tier at a time.
-    let level = window.__debug && window.__debug.level != null ? (gfx.mode = 'fixed', window.__debug.level) : gfxStart();
+    const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, .5)), color.a), ssr = ssrPass.rgb;
+    // the level comes from the graphics settings (gfx above); a slow machine steps down a level only after resolution
+    let level = window.__debug && window.__debug.level != null ? (gfx.mode = 'fixed', clamp(window.__debug.level | 0, 0, 2)) : gfxStart();
     const glow = () => FX.bloom(color, .14, .3, 1.05);
+    let traa = null, resetIn = 0;   // kept so its history can be dropped (see resetHistory)
     const outputs = {
-      5: () => FX.sharpen(FX.traa(lit.add(ssrPass.rgb), preDepth, preVel, camera), .18).add(glow()),
-      4: () => FX.traa(shaded.add(ssrPass.rgb), preDepth, preVel, camera).add(glow()),
-      3: () => FX.traa(shaded.add(ssrPass.rgb), preDepth, preVel, camera),
-      2: () => FX.traa(shaded, preDepth, preVel, camera),
-      1: () => FX.smaa(color),
-      0: () => color,
+      2: () => (traa = FX.traa(shaded.add(ssr), preDepth, preVel, camera)).add(glow()),
+      1: () => (traa = FX.traa(shaded.add(ssr), preDepth, preVel, camera)),
+      0: () => (traa = null, FX.smaa(color)),
     };
     function build() {
-      const ultra = level >= 4;
+      const ultra = level >= 2;
       aoPass.resolutionScale = ultra ? 1 : .5; ssrPass.resolutionScale = ultra ? 1 : .5; ssrPass.quality.value = ultra ? .8 : .5;
       sun.shadow.mapSize.set(ultra ? 4096 : 2048, ultra ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-      main.contextNode = level >= 2 ? F.builtinAOContext(aoTerm) : null;
+      main.contextNode = level >= 1 ? F.builtinAOContext(aoTerm) : null;
       const o = outputs[level](); rp.outputNode = F.vec4(o.rgb, color.a); rp.needsUpdate = true;   // keep the canvas see-through around the room
     }
     build();
     return {
       get level() { return level; },
-      set level(v) { v = clamp(v | 0, 0, 5); if (v !== level) { level = v; build(); } },
-      render() { rp.render(); },
+      set level(v) { v = clamp(v | 0, 0, 2); if (v !== level) { level = v; build(); } },
+      render() { if (resetIn && --resetIn === 0 && traa) traa.setSize(1, 1); rp.render(); },
+      // TRAA blends every frame into the last; a bad frame while new models compile would linger as a dark smear.
+      // A history of the wrong size is reseeded from the current frame on the next render, so shrinking it is a cheap reset.
+      // It waits a few frames, so the reseed does not copy the bad frame itself.
+      resetHistory(frames = 3) { resetIn = Math.max(resetIn, frames + 1); },
       get mainTarget() { return main.renderTarget; },
       dispose() { rp.dispose && rp.dispose(); },
     };
@@ -861,9 +857,21 @@ function makeStage() {
   const skinned = root => { let k = false; root.traverse(o => { if (o.isSkinnedMesh || (o.morphTargetInfluences && o.morphTargetInfluences.length)) k = true; }); return k; };
   function mergeStatic(root) {
     root.updateMatrixWorld(true);
+    // a model placed many times (12 chairs, 13 iMacs) arrives as one shared geometry: draw all its copies in one call
+    // (instancing) instead of copying its triangles once per copy
+    const users = new Map();
+    root.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.userData.keep && o.material && !Array.isArray(o.material)) {
+      const k = o.geometry.uuid + '|' + o.material.uuid, l = users.get(k); if (l) l.push(o); else users.set(k, [o]); } });
+    for (const list of users.values()) {
+      if (list.length < 2) continue;
+      const { geometry: g, material: m } = list[0], im = new T.InstancedMesh(g, m, list.length);
+      list.forEach((o, i) => { im.setMatrixAt(i, o.matrixWorld); o.parent.remove(o); });
+      im.instanceMatrix.needsUpdate = true; im.computeBoundingBox(); im.computeBoundingSphere();
+      im.castShadow = !m.transparent; im.receiveShadow = true; root.add(im);
+    }
     const buckets = new Map(), drop = [];
     root.traverse(o => {
-      if (!o.isMesh || o.userData.keep || !o.material || Array.isArray(o.material)) return;
+      if (!o.isMesh || o.isInstancedMesh || o.userData.keep || !o.material || Array.isArray(o.material)) return;
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       // keep what the material reads: the UV set its textures use (moved to the first set) and vertex colours
       const m = o.material, ch = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap'].map(k => m[k]).filter(Boolean).map(t => t.channel || 0).find(c => c > 0);
@@ -1035,24 +1043,24 @@ function makeStage() {
     bun: new T.CapsuleGeometry(.12, .13, 4, 10), eye: new T.SphereGeometry(.024, 8, 6), tie: new T.BoxGeometry(.06, .22, .02),
     hit: new T.CylinderGeometry(.42, .42, 1.8, 10).translate(0, .9, 0), ring: new T.RingGeometry(.46, .56, 48).rotateX(-Math.PI / 2),
     sheet: new T.BoxGeometry(.21, .006, .29), packet: new T.BoxGeometry(.24, .05, .3),
-    // DMC "bean" mascots: a round capsule body in the person's team colour, big chrome-rimmed eyes, a work bib, a little antenna
+    // DMC "bean" mascots: a round capsule body in the person's team colour, big chrome-rimmed eyes, a work bib
     bThigh: new T.CapsuleGeometry(.07, .03, 4, 10).translate(0, -.05, 0), bShin: new T.CapsuleGeometry(.066, .03, 4, 10).translate(0, -.04, 0),
     bShoe: new T.SphereGeometry(.085, 14, 10).scale(1, .62, 1.35).translate(0, -.11, .03),
     bBody: new T.CapsuleGeometry(.235, .32, 10, 24), bBelly: new T.CylinderGeometry(.24, .238, .22, 28, 1, false),
     bBib: new T.BoxGeometry(.2, .16, .03), bStrap: new T.BoxGeometry(.035, .26, .02), bPocket: new T.BoxGeometry(.09, .06, .012),
     bArm: new T.CapsuleGeometry(.048, .17, 4, 10).translate(0, -.13, 0), bHand: new T.SphereGeometry(.058, 12, 10).translate(0, -.26, 0),
     bRim: new T.TorusGeometry(.078, .02, 10, 28), bWhite: new T.SphereGeometry(.07, 18, 14).scale(1, 1, .45), bPupil: new T.SphereGeometry(.03, 12, 10),
-    bBand: new T.CylinderGeometry(.243, .243, .05, 32, 1, true), bStalk: new T.CylinderGeometry(.008, .008, .12, 6).translate(0, .06, 0),
-    bBall: new T.SphereGeometry(.03, 12, 10).translate(0, .13, 0), bMouth: new T.TorusGeometry(.05, .012, 8, 20, Math.PI),
+    bBand: new T.CylinderGeometry(.243, .243, .05, 32, 1, true),
+    bMouth: new T.TorusGeometry(.05, .012, 8, 20, Math.PI),
   };
   const chars = {}, pins = [];
-  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine, ray: (...a) => rayDist(...a), seatOffset: (...a) => seatOffset(...a), seatCache: () => seatCache, sitAt: (id, key) => { const c = chars[id], a = G.anchors[key]; if (!c || !a) return false; c.path = null; c.onArrive = null; c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = 1; c.spot = 'meet'; c.seatOff = seatOffset(c, a.x, a.z, a.yaw || 0); return c.seatOff; } });   // test hook only: tests set window.__debug before load
+  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine, camera: () => camera, ray: (...a) => rayDist(...a), seatOffset: (...a) => seatOffset(...a), seatCache: () => seatCache, sitAt: (id, key) => { const c = chars[id], a = G.anchors[key]; if (!c || !a) return false; c.path = null; c.onArrive = null; c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = 1; c.spot = 'meet'; c.seatOff = seatOffset(c, a.x, a.z, a.yaw || 0); return c.seatOff; } });   // test hook only: tests set window.__debug before load
   const SKIN = mat(0xf0cfb5, { roughness: .7 }), PANTS = mat(0x2b3245, { roughness: .8 }), SHOE = mat(0x1b2130, { roughness: .6 }), EYE = mat(0x1b2130, { roughness: .3 });
   const SIT_Y = -.17;
   function makeChar(t, k) {
     const root = new T.Group(), proc = new T.Group(), body = new T.Group();
     root.add(proc); proc.add(body); people.add(root);
-    const shirt = mat(t.hue, { roughness: .78 }), hairM = mat(t.hair, { roughness: .85 });
+    const shirt = mat(t.hue, { roughness: .78 });
     const part = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
     const hips = new T.Group(); hips.position.y = .3; body.add(hips);          // short stubby legs
     const navy = mat(0x26324f, { roughness: .82 }), dark = mat(0x1d2230, { roughness: .55 });
@@ -1075,7 +1083,6 @@ function makeStage() {
       part(CG.bRim, RIM, g); part(CG.bWhite, WHITE, g); part(CG.bPupil, EYE, g, sx * -.008, 0, .03);
     }
     const mouth = part(CG.bMouth, EYE, head, 0, -.1, .225); mouth.rotation.z = Math.PI;
-    part(CG.bStalk, hairM, head, 0, .38, 0); part(CG.bBall, shirt, head, 0, .38, 0);
     const hit = new T.Mesh(CG.hit, C.hit); hit.userData = { agent: t.id }; root.add(hit);
     const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, seed: k * 1.7, sitY: .17, top: 1.25, bodyR: .24,
       w: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 }, tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
@@ -1550,6 +1557,7 @@ function makeStage() {
     if (!gpuReady) return;
     if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
     if (engine === null) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = false; gfxStart(); } }   // without effects, Auto still trades resolution and shadows
+    if (G.stream) G.stream.update(now);   // levels of detail for this view
     if (engine && !window.__plain) engine.render(); else renderer.render(scene, camera);
     if (window.__debug && window.__debug.grab && !window.__debug.grabbing) {        // test hook: read one finished frame back (headless browsers cannot screenshot a WebGPU canvas)
       window.__debug.grabbing = true; const d = new T.Vector2(); renderer.getDrawingBufferSize(d);
@@ -1598,6 +1606,8 @@ function makeStage() {
   function useOffice(built) {
     gfxCalm(4000);   // the new office compiles its materials over the next frames
     seatCache.clear();
+    if (G.stream && G.stream !== built.stream) G.stream.stop();
+    G.stream = built.stream || null;
     if (G.office) { world.remove(G.office); disposeTree(G.office); }
     Object.values(G.screenTex).forEach(t => t.tex.dispose()); G.screenTex = {};
     if (built.custom) { G.trayPos = built.trayPos || null; G.tvTex = null; G.signTex = null; }
@@ -1625,6 +1635,9 @@ function makeStage() {
     $('#stage-note').hidden = true; pinsEl.style.visibility = '';
     api.boards(api.lastBoards || []); api.tv(api.lastTv || null); inbox(api.lastInbox || 0);
     wake(3000);
+    clearTimeout(useOffice.reset);   // drop the anti-aliasing history while the new office finishes compiling (gfxCalm above)
+    const reset = n => { if (engine) engine.resetHistory(3); wake(1500); if (n) useOffice.reset = setTimeout(reset, 1500, n - 1); };
+    useOffice.reset = setTimeout(reset, 600, 3);
   }
   api.useDefault = () => { useOffice(buildDefault()); };
   function parseGlb(buf) {
@@ -1651,7 +1664,7 @@ function makeStage() {
   const NAMES = { michael: 'Michael', tommy: 'Tommy', cj: 'CJ', niko: 'Niko', franklin: 'Franklin', jason: 'Jason', trevor: 'Trevor', daniel: 'Michael', mia: 'Tommy', olivia: 'Niko', peter: 'Franklin', lucia: 'Trevor', leo: 'CJ', lucas: 'Jason', ava: 'Trevor', director: 'Michael', you: 'You', ban: 'You', user: 'You', me: 'You' };
   const ZONE_LABEL = { meeting: 'Phòng họp', meet: 'Phòng họp', hop: 'Phòng họp', director: 'Khu Giám đốc', daniel: 'Khu Giám đốc', michael: 'Khu Giám đốc', staff: 'Khu nhân viên', team: 'Khu nhân viên', approval: 'Bàn duyệt của bạn', you: 'Bàn duyệt của bạn', pantry: 'Pantry', coffee: 'Pantry', lounge: 'Góc nghỉ' };
   const ZONE_KEY = { meeting: 'meet', meet: 'meet', hop: 'meet', approval: 'you', you: 'you', director: 'dir', daniel: 'dir', michael: 'dir', staff: 'staff', team: 'staff' };
-  api.loadOffice = async (buf, name) => {
+  api.loadOffice = async (buf, name, streamed) => {   // streamed: { st: stream.json, fetchFile } when the furniture comes as separate files
     let gltf;
     try { gltf = await parseGlb(buf); }
     catch (e) { const m = String(e && e.message || e); throw new Error(/draco|meshopt|ktx|basis/i.test(m) ? 'File dùng nén Draco, Meshopt hoặc KTX2. Hãy xuất lại .glb không nén (trong Blender: bỏ chọn Compression).' : 'Không đọc được file .glb này: ' + m.slice(0, 140)); }
@@ -1696,15 +1709,7 @@ function makeStage() {
     });
     const order = ['Michael', ...STAFF];
     meetSlots.forEach(s => { const id = order.find(x => !anchors['MEET_' + x]); if (id) { anchors['MEET_' + id] = s; found.push('MEET_' + id); } });
-    // refractive glass (transmission) samples what is behind it, and here that is the see-through canvas, so it shows as a black disc:
-    // render glass as plain see-through glass instead, and anything else marked refractive (plant stems) as solid
-    root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.transmission > 0) {
-      const c = m.color || { r: 1, g: 1, b: 1 }, light = .2126 * c.r + .7152 * c.g + .0722 * c.b > .5;
-      const glass = /glass|kính|kinh|crystal|clear/i.test(m.name || '') || (m.transmission >= .5 && !m.map && light);
-      m.transmission = 0; m.clearcoat = 0;
-      if (glass) Object.assign(m, { transparent: true, opacity: .28, depthWrite: false, roughness: .08, metalness: 0 });
-      m.needsUpdate = true;
-    } });
+    prepMaterials(root);
     root.traverse(o => { if (o.isMesh) { const ms = Array.isArray(o.material) ? o.material : [o.material]; o.castShadow = !ms.some(m => m && m.transparent && m.opacity < .9); o.receiveShadow = true; } });
     // surfaces with light baked in Blender (BAKED_…): show the baked picture as is, and catch only the moving people's shadows on top
     const baked = [];
@@ -1721,27 +1726,185 @@ function makeStage() {
       const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ opacity: .34 }));
       catcher.position.y = .002; catcher.receiveShadow = true; catcher.visible = renderer.shadowMap.enabled; catcher.userData = { keep: true, noNav: true }; o.add(catcher);
     }
-    // mirror-like dark or metal tops reflect the bright studio probe as hard white blobs: give every opaque surface at least a satin finish
-    // (dark is measured on the colour times its texture, since BlenderKit models keep the colour in the map)
-    const tamed = new Set(), texLum = new Map(), cv = document.createElement('canvas'); cv.width = cv.height = 8;
-    const lumOf = t => { if (!t || !t.image || !t.image.width) return 1; if (texLum.has(t)) return texLum.get(t); let v = 1;
-      try { const x = cv.getContext('2d', { willReadFrequently: true }); x.clearRect(0, 0, 8, 8); x.drawImage(t.image, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data, lin = u => (u /= 255) <= .04045 ? u / 12.92 : ((u + .055) / 1.055) ** 2.4;
-        let s = 0; for (let i = 0; i < d.length; i += 4) s += .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]); v = s / 64; } catch (e) { v = 1; }
-      texLum.set(t, v); return v; };
-    root.traverse(o => { if (!o.isMesh || baked.includes(o)) return; for (const m of [].concat(o.material)) {
+    tameMaterials(root, new Set(baked));
+    // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
+    if (!skinned(root) && !window.__noMerge) mergeStatic(root);
+    let stream = null;
+    if (streamed) {   // the furniture: each model in its own files, at the level of detail the screen can show
+      stream = makeStreamer(streamed.st, streamed.fetchFile, root);
+      await stream.ready;
+      for (const h of stream.hits) { hits.push(h); found.push('DESK_' + h.userData.agent); }
+    }
+    const wanted = [...['Michael', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
+    const missing = wanted.filter(n => !found.includes(n) && !(n.startsWith('SEAT_') && found.includes('STAND_' + n.slice(5))));
+    useOffice({ root, anchors, pois, zones, screens, hits, boards: [], name: name || 'Mô hình của bạn', custom: true, floorY, found: [...seen], missing, trayPos: null, stream });
+    return api.info();
+  };
+  // refractive glass, cut-outs and mirror-like tops, fixed the same way for a whole office file and for each streamed model
+  function prepMaterials(root) {
+    // refractive glass (transmission) samples what is behind it, and here that is the see-through canvas, so it shows as a black disc:
+    // render glass as plain see-through glass instead, and anything else marked refractive (plant stems) as solid
+    root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.transmission > 0) {
+      const c = m.color || { r: 1, g: 1, b: 1 }, light = .2126 * c.r + .7152 * c.g + .0722 * c.b > .5;
+      const glass = /glass|kính|kinh|crystal|clear/i.test(m.name || '') || (m.transmission >= .5 && !m.map && light);
+      m.transmission = 0; m.clearcoat = 0;
+      if (glass) Object.assign(m, { transparent: true, opacity: .28, depthWrite: false, roughness: .08, metalness: 0 });
+      m.needsUpdate = true;
+    } });
+    // cut-outs (leaf cards, the Embody's mesh back, woven rattan) arrive as see-through "blend" materials, which skip the depth
+    // buffer, so the chair shows what is behind it like an x-ray: draw them solid with a sharp cut-out edge (real glass keeps its blend)
+    root.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m && m.transparent && !(m.opacity < .9) && !/glass|kính|kinh|crystal|clear|window|flute/i.test(m.name || '')) {
+      const cut = m.map && !/jpe?g/i.test(m.map.userData && m.map.userData.mimeType || '');   // a JPEG has no alpha to cut with
+      Object.assign(m, { transparent: false, depthWrite: true, alphaTest: cut ? .5 : 0 }); m.needsUpdate = true;
+    } });
+  }
+  // mirror-like dark or metal tops reflect the bright studio probe as hard white blobs: give every opaque surface at least a satin finish
+  // (dark is measured on the colour times its texture, since BlenderKit models keep the colour in the map)
+  const texLum = new WeakMap(), lumCanvas = document.createElement('canvas'); lumCanvas.width = lumCanvas.height = 8;
+  const lumOf = t => { if (!t || !t.image || !t.image.width) return 1; if (texLum.has(t)) return texLum.get(t); let v = 1;
+    try { const x = lumCanvas.getContext('2d', { willReadFrequently: true }); x.clearRect(0, 0, 8, 8); x.drawImage(t.image, 0, 0, 8, 8); const d = x.getImageData(0, 0, 8, 8).data, lin = u => (u /= 255) <= .04045 ? u / 12.92 : ((u + .055) / 1.055) ** 2.4;
+      let s = 0; for (let i = 0; i < d.length; i += 4) s += .2126 * lin(d[i]) + .7152 * lin(d[i + 1]) + .0722 * lin(d[i + 2]); v = s / 64; } catch (e) { v = 1; }
+    texLum.set(t, v); return v; };
+  function tameMaterials(root, skip) {
+    const tamed = new Set();
+    root.traverse(o => { if (!o.isMesh || (skip && skip.has(o))) return; for (const m of [].concat(o.material)) {
       if (!m || tamed.has(m) || m.transparent || !m.color || m.roughness == null) continue;
       tamed.add(m); const c = m.color, lum = (.2126 * c.r + .7152 * c.g + .0722 * c.b) * lumOf(m.map);
       const dark = lum < .12, metal = (m.metalness || 0) > .5;   // bright metal (chrome, silver) keeps its shine
       if (dark && m.roughnessMap) { m.roughnessMap = null; m.roughness = .55; m.needsUpdate = true; }   // a map can still hold mirror-smooth texels
       else if (!metal || dark) m.roughness = Math.max(m.roughness, dark ? .5 : m.roughnessMap ? m.roughness : .3);
     } });
-    // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
-    if (!skinned(root) && !window.__noMerge) mergeStatic(root);
-    const wanted = [...['Michael', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
-    const missing = wanted.filter(n => !found.includes(n) && !(n.startsWith('SEAT_') && found.includes('STAND_' + n.slice(5))));
-    useOffice({ root, anchors, pois, zones, screens, hits, boards: [], name: name || 'Mô hình của bạn', custom: true, floorY, found: [...seen], missing, trayPos: null });
-    return api.info();
-  };
+  }
+
+  /* ---------- streamed office: every model at its original detail, drawn at the detail a screen pixel can show ----------
+     The office comes as a light room shell plus a set of files per model (stream.json, made by blender/stream_lods.cjs):
+     level 0 is the original mesh with every triangle, levels 1-3 stay within 1.5 / 5 / 12 mm of it. On each new view the
+     coarsest level whose error is under half a device pixel is drawn, so the picture matches the original; only the copies
+     on screen are drawn, all copies of a model in one draw per material (instancing). A finer level loads when you zoom in,
+     and levels no view needs are let go when GPU memory runs short. Shadows and the walking grid use level 3. */
+  const SHADOW_LAYER = 2;
+  sun.shadow.camera.layers.enable(SHADOW_LAYER);   // the sun sees ordinary objects (layer 0) plus the shadow stand-ins
+  // One bad vertex (a NaN position or a zero-length normal) turns its pixels into NaN, and the screen-space passes
+  // (reflections, TRAA) then smear it over the whole office as a black slab. Positions must be finite or the part is
+  // left out; normals that are not finite or not unit length are worked out again from the triangles.
+  function finiteGeometry(geo) {
+    const P = geo.attributes.position; if (!P) return false;
+    for (const v of P.array) if (!Number.isFinite(v)) return (geo.userData.finite = false);
+    const N = geo.attributes.normal; let bad = !N;
+    if (N) for (let i = 0; i < N.count && !bad; i++) { const x = N.getX(i), y = N.getY(i), z = N.getZ(i), l = x * x + y * y + z * z; bad = !(l > .25 && l < 2); }
+    if (bad) { geo.deleteAttribute('normal'); geo.computeVertexNormals(); }
+    return (geo.userData.finite = true);
+  }
+  function makeStreamer(st, fetchFile, root) {
+    const LV = st.levels, group = new T.Group(), models = [], byId = {}, hits = [], queue = [];
+    const GPU_BUDGET = 700e6, LOADS = 3;
+    let dirty = true, stopped = false, running = 0, key = '', gpu = 0;
+    group.name = 'STREAM'; root.add(group);
+    for (const [id, info] of Object.entries(st.models)) { const m = { id, info, inst: [], lv: [], failed: [], want: LV.length - 1, shown: -1, vis: 0 }; models.push(m); byId[id] = m; }
+    const box = new T.Box3();
+    for (const r of st.instances) {
+      const m = byId[r.m]; if (!m || !Array.isArray(r.t) || r.t.length !== 16) continue;
+      const M = new T.Matrix4().fromArray(r.t);
+      box.set(new T.Vector3(...m.info.box[0]), new T.Vector3(...m.info.box[1]));
+      m.inst.push({ M, s: box.getBoundingSphere(new T.Sphere()).applyMatrix4(M) });
+      const d = /^DESK[_\s.-]+(.+)$/i.exec(r.n || ''), id = d && NAMES[d[1].replace(/(?:[._]?\d{3}|_\d+)$/, '').toLowerCase()];
+      if (id) {   // a desk you click to pick its person: an invisible box the size of the desk
+        const sz = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
+        const h = new T.Mesh(new T.BoxGeometry(sz.x, sz.y, sz.z), C.hit); h.matrixAutoUpdate = false;
+        h.matrix.copy(M).multiply(new T.Matrix4().makeTranslation(c.x, c.y, c.z)); h.userData = { agent: id, keep: true, noNav: true }; group.add(h); hits.push(h);
+      }
+    }
+    async function load(m, L) {
+      const e = m.lv[L] = { ready: false, meshes: [], used: performance.now(), gpu: m.info.vram[L] || 0 };
+      try {
+        const g = await parseGlb(await fetchFile(m.info.files[L]));
+        if (stopped || m.lv[L] !== e) { disposeTree(g.scene); return; }
+        prepMaterials(g.scene); tameMaterials(g.scene);
+        g.scene.updateMatrixWorld(true);
+        const parts = []; g.scene.traverse(o => { if (o.isMesh && o.geometry && o.material && !Array.isArray(o.material)) parts.push(o); });
+        const moved = new Set();
+        for (const o of parts) {
+          if (!moved.has(o.geometry)) {
+            moved.add(o.geometry);
+            if (!o.matrixWorld.equals(new T.Matrix4())) o.geometry.applyMatrix4(o.matrixWorld);   // the meshopt dequantize transform, folded in
+            if (!finiteGeometry(o.geometry)) { console.warn('stream: skipped a part with broken vertices in', m.info.files[L]); continue; }
+          } else if (!o.geometry.userData.finite) continue;
+          const n = m.inst.length, im = new T.InstancedMesh(o.geometry, o.material, n);
+          im.frustumCulled = false; im.castShadow = false; im.receiveShadow = true; im.count = 0; im.visible = false;
+          im.userData = { keep: true, noNav: true, stream: m.id, level: L }; group.add(im); e.meshes.push(im);
+          if (L === LV.length - 1) {   // the coarsest level also casts every copy's shadow and gives the walking grid its obstacles
+            const sh = new T.InstancedMesh(o.geometry, o.material, n); sh.frustumCulled = false;
+            sh.castShadow = !(o.material.transparent && o.material.opacity < .9); sh.receiveShadow = false; sh.layers.set(SHADOW_LAYER);
+            m.inst.forEach((it, i) => sh.setMatrixAt(i, it.M)); sh.instanceMatrix.needsUpdate = true; sh.userData = { keep: true, shadowOf: m.id };
+            group.add(sh); e.meshes.push(sh);
+          }
+        }
+        e.ready = true; gpu += e.gpu; dirty = true; wake(); settle();
+      } catch (err) { if (m.lv[L] === e) m.lv[L] = null; m.failed[L] = performance.now(); console.warn('stream: could not load', m.info.files[L], err); }
+    }
+    // a model drawn for the first time can give one bad frame, and the anti-aliasing would keep blending it in as a dark smear:
+    // drop that history a few frames after each load
+    const settle = () => { if (engine && !stopped) { engine.resetHistory(3); wake(1500); } };
+    function drop(m, L) {
+      const e = m.lv[L]; if (!e) return; m.lv[L] = null; if (e.ready) gpu -= e.gpu;
+      for (const im of e.meshes) { group.remove(im); im.dispose(); }
+      const seen = new Set(); for (const im of e.meshes) { if (!seen.has(im.geometry)) { seen.add(im.geometry); im.geometry.dispose(); }
+        const mt = im.material; if (seen.has(mt)) continue; seen.add(mt); for (const k in mt) { const v = mt[k]; if (v && v.isTexture) v.dispose(); } mt.dispose(); }
+    }
+    function pump() {
+      while (running < LOADS && queue.length) {
+        queue.sort((a, b) => b.p - a.p); const q = queue.shift(), m = q.m;
+        if (m.lv[q.L] || (q.L !== m.want && q.L !== LV.length - 1) || stopped) continue;   // no longer wanted, or already there
+        running++; load(m, q.L).finally(() => { running--; pump(); });
+      }
+    }
+    const request = (m, L, p) => { if (!m.lv[L] && !(performance.now() - (m.failed[L] || -1e9) < 30000) && !queue.some(q => q.m === m && q.L === L)) { queue.push({ m, L, p }); pump(); } };   // a failed file is tried again after 30 s
+    const fr = new T.Frustum(), pv = new T.Matrix4();
+    function update(now) {
+      if (stopped) return false;
+      const ps = G.unit / Math.max(.01, camera.zoom) / dpr;           // metres of floor per device pixel (orthographic: the same everywhere)
+      const k = camera.projectionMatrix.elements.join() + camera.matrixWorld.elements.join() + dpr + (engine ? engine.level : 0);
+      if (k === key && !dirty) return false;
+      key = k; dirty = false;
+      const err = ps * (engine && engine.level < 1 ? 1 : .5);          // allowed error: half a pixel (a whole one on Low)
+      let want = LV.length - 1; while (want > 0 && LV[want] > err) want--;
+      fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const m of models) {
+        const vis = m.inst.filter(i => fr.intersectsSphere(i.s)); m.want = want; m.vis = vis.length;
+        if (vis.length && !m.lv[want]) request(m, want, vis.length * (m.info.tris[want] || 1));
+        let show = m.lv[want] && m.lv[want].ready ? want : -1;           // until it arrives: the nearest level already here, finer first
+        for (let d = 1; show < 0 && d < LV.length; d++) for (const L of [want - d, want + d]) if (show < 0 && m.lv[L] && m.lv[L].ready) show = L;
+        for (let L = 0; L < LV.length; L++) {
+          const e = m.lv[L]; if (!e || !e.ready) continue;
+          const n = L === show ? vis.length : 0; if (n) e.used = now;
+          for (const im of e.meshes) { if (im.userData.shadowOf) continue; for (let i = 0; i < n; i++) im.setMatrixAt(i, vis[i].M); im.count = n; im.visible = n > 0; if (n) im.instanceMatrix.needsUpdate = true; }
+        }
+        m.shown = show;
+      }
+      if (gpu > GPU_BUDGET) {   // over budget: let go of the levels no model is drawing or waiting for, least recently drawn first
+        const spare = []; for (const m of models) m.lv.forEach((e, L) => { if (e && e.ready && L !== LV.length - 1 && L !== m.shown && L !== m.want) spare.push([e.used, m, L]); });
+        spare.sort((a, b) => a[0] - b[0]); for (const [, m, L] of spare) { if (gpu <= GPU_BUDGET) break; drop(m, L); }
+      }
+      return true;
+    }
+    // first the coarsest level of every model (small files), so the office stands complete before anything finer streams in
+    const coarse = LV.length - 1, note = $('#stage-note'); let got = 0;
+    const ready = (async () => {
+      const todo = models.slice();
+      const worker = async () => { for (let m; (m = todo.shift());) { await load(m, coarse); got++; if (note) { note.hidden = false; note.textContent = `Đang dựng nội thất… ${got}/${models.length}`; } } };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      if (note) note.hidden = true;
+    })();
+    return {
+      ready, hits, update,
+      stop() { stopped = true; queue.length = 0; },
+      stats() {
+        const lv = LV.map(() => 0); let drawn = 0, full = 0;
+        for (const m of models) { if (m.shown >= 0) { lv[m.shown]++; drawn += m.vis * (m.info.tris[m.shown] || 0); } if (m.lv[0] && m.lv[0].ready) full++; }
+        return { models: models.length, copies: st.instances.length, levels: lv, drawnTris: drawn, fullLoaded: full, gpuMB: Math.round(gpu / 1e6), loading: running + queue.length };
+      },
+    };
+  }
   api.loadCharacter = async (buf, name, who) => {
     let gltf; try { gltf = await parseGlb(buf); } catch (e) { throw new Error('Không đọc được file nhân vật: ' + String(e && e.message || e).slice(0, 140)); }
     if (!gltf.scene) throw new Error('File nhân vật không có cảnh 3D nào.');
@@ -1752,7 +1915,7 @@ function makeStage() {
   };
   api.resetCharacters = () => { for (const id in chars) { const c = chars[id]; if (c.model) { c.root.remove(c.model); disposeTree(c.model); c.model = null; } c.mixer = null; c.actions = null; c.current = null; c.proc.visible = true; } wake(); };
   api.info = () => ({ name: G.name, custom: G.custom, tris: G.tris, meshes: G.meshes, found: G.found.slice(), missing: G.missing.slice(), chars: Object.values(chars).filter(c => c.model).map(c => c.id), shadows: renderer.shadowMap.enabled,
-    gfx: { mode: gfx.mode, tier: engine ? engine.level : engine === false ? -1 : null, res: Math.round(dpr / DPR_CAP * 100), fps: Math.round(gfx.fps) } });
+    gfx: { mode: gfx.mode, tier: engine ? engine.level : engine === false ? -1 : null, res: Math.round(dpr / DPR_CAP * 100), fps: Math.round(gfx.fps) }, stream: G.stream ? G.stream.stats() : null });
   api.setGfx = mode => { gfx.mode = mode; gfx.blocked = {}; try { localStorage.setItem('dmc-gfx', mode); } catch (e) {} if (engine) gfxStart(); wake(2500); };
   api.setShadows = on => { renderer.shadowMap.enabled = on; gfxCalm(); scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; if (m.isShadowMaterial) o.visible = on; }); }); wake(); };   // a shadow catcher has nothing to show (and does not compile) without shadows
   api.setAmbient = on => { G.ambient = on; if (!on) STAFF.forEach(id => { if (chars[id].spot === 'poi') goHome(id); }); };
@@ -2561,13 +2724,15 @@ function openScene() {
   const who = h('select', { id: 'char-who', style: 'height:40px;border:1px solid var(--line-2);border-radius:10px;padding:0 8px;background:#fff' }, h('option', { value: '*', text: 'Cả team' }), ...[...TEAM, YOU].map(t => h('option', { value: t.id, text: t.id === 'You' ? 'Bạn' : t.id })));
   officeIn.addEventListener('change', () => { if (officeIn.files[0]) takeFile(officeIn.files[0], 'office').then(() => { if (!wrap.hidden) openScene(); }); });
   charIn.addEventListener('change', () => { if (charIn.files[0]) takeFile(charIn.files[0], who.value).then(() => { if (!wrap.hidden) openScene(); }); });
-  const TIER = { 5: 'Điện ảnh', 4: 'Cao', 3: 'Khá', 2: 'Vừa', 1: 'Nhẹ', 0: 'Tối thiểu', '-1': 'Cơ bản (máy chưa chạy được hiệu ứng)' }, g = ok && info.gfx;
-  const gsel = h('select', { id: 'gfx' }, [['auto', 'Tự động (giữ mượt)'], ['cinematic', 'Điện ảnh'], ['high', 'Cao'], ['medium', 'Vừa'], ['low', 'Nhẹ']].map(([v, t]) => h('option', { value: v, text: t, selected: g && (g.mode === v || (g.mode === 'fixed' && v === 'high')) })));
+  const TIER = { 2: 'High', 1: 'Medium', 0: 'Low', '-1': 'Cơ bản (máy chưa chạy được hiệu ứng)' }, g = ok && info.gfx;
+  const LVL = { high: 2, medium: 1, low: 0 };   // before one is picked (Auto), the menu shows the level running now
+  const gsel = h('select', { id: 'gfx' }, [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']].map(([v, t]) => h('option', { value: v, text: t, selected: g && (g.mode === v || ((g.mode === 'auto' || g.mode === 'fixed') && LVL[v] === Math.max(0, g.tier))) })));
   gsel.addEventListener('change', () => { Stage.setGfx(gsel.value); setTimeout(() => { if (!wrap.hidden) openScene(); }, 2500); });
   openSheet('Cảnh 3D',
     g ? h('div', { class: 'row2' }, h('label', { class: 'pick', for: 'gfx' }, 'Đồ hoạ', gsel),
       h('small', { text: g.tier == null ? 'Đang khởi động…' : `Đang chạy: ${TIER[g.tier]}, ${g.res}% độ phân giải, khoảng ${g.fps} khung hình/giây` })) : null,
     h('p', { text: ok ? `Đang dùng: ${info.name}${info.custom ? '' : ' (bản dựng tạm, sẽ thay bằng file 3D của bạn)'}. ${info.meshes} khối, khoảng ${info.tris.toLocaleString('vi-VN')} tam giác.` : (Stage.reason || 'Máy này chưa hiển thị được 3D.') }),
+    ok && info.stream ? h('p', { text: `Nội thất tải theo mức chi tiết: ${info.stream.models} model, ${info.stream.copies} món, mỗi model giữ nguyên lưới gốc. Mức đang vẽ luôn lệch bản gốc dưới nửa điểm ảnh; phóng to thì bản gốc đầy đủ tự tải về (${info.stream.fullLoaded} model đã có). Đang vẽ khoảng ${info.stream.drawnTris.toLocaleString('vi-VN')} tam giác, ${info.stream.gpuMB} MB bộ nhớ đồ hoạ${info.stream.loading ? ', còn ' + info.stream.loading + ' file đang tải' : ''}.` }) : null,
     ok && info.custom ? h('div', { class: 'stack' }, h('h3', { text: 'Điểm neo tìm thấy' }), info.found.length ? h('div', { class: 'tags' }, info.found.map(n => h('span', { text: n }))) : h('p', { text: 'Không có. Nhân vật được xếp tạm giữa phòng.' }), info.missing.length ? h('h3', { text: 'Còn thiếu' }) : null, info.missing.length ? h('div', { class: 'tags miss' }, info.missing.map(n => h('span', { text: n }))) : null) : null,
     ok ? h('div', { class: 'dz' },
       h('b', { text: 'Thả file .glb vào bất kỳ đâu trong app, hoặc chọn file' }),
@@ -2706,7 +2871,7 @@ async function connectStore() {
 async function fetchBuf(url, label) {
   const r = await fetch(url); if (!r.ok) throw new Error('không tải được ' + url);
   const total = +r.headers.get('content-length') || 0, note = $('#stage-note');
-  if (!r.body || !r.body.getReader) return r.arrayBuffer();
+  if (!label || !r.body || !r.body.getReader) return r.arrayBuffer();   // no label: a quiet background load
   const reader = r.body.getReader(), parts = []; let got = 0;
   note.hidden = false;
   for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; note.textContent = `Đang tải ${label}… ${(got / 1048576).toFixed(1)} MB${total ? ' / ' + (total / 1048576).toFixed(1) + ' MB' : ''}`; }
@@ -2720,13 +2885,30 @@ async function loadManifestScene() {
   let man = null;
   try { const r = await fetch('scene/scene.json', { cache: 'no-cache' }); if (r.ok) man = await r.json(); } catch (_) {}
   const model = man && safeFile(man.model) ? man.model : null;
-  if (model) {
+  const BLOB = /^\/_blob\/[0-9a-f]{16,64}$/, streamFile = man && typeof man.stream === 'string' && /^[\w.-]+\.json$/.test(man.stream) ? man.stream : null;
+  let opened = false;
+  if (streamFile) {
+    // the streamed office: a room shell, then each model's levels of detail (artifact assets, or scene/stream/ when run locally)
+    try {
+      const st = await (await fetch('scene/' + streamFile, { cache: 'no-cache' })).json();
+      if (!st || !Array.isArray(st.levels) || !st.models || typeof st.models !== 'object' || !Array.isArray(st.instances)) throw new Error('stream.json không đúng dạng');
+      const urls = st.urls && typeof st.urls === 'object' ? st.urls : {}, okName = f => typeof f === 'string' && /^[\w.-]+\.glb$/i.test(f);
+      const fetchFile = async (f, label) => {
+        if (!okName(f)) throw new Error('tên file lạ: ' + String(f).slice(0, 40));
+        if (typeof urls[f] === 'string' && BLOB.test(urls[f])) { try { return await fetchBuf(urls[f], label); } catch (_) {} }
+        return fetchBuf('scene/stream/' + f, label);
+      };
+      await Stage.loadOffice(await fetchFile(st.shell, 'văn phòng 3D'), 'Văn phòng DMC', { st, fetchFile: f => fetchFile(f) });
+      opened = true;
+    } catch (e) { console.warn('stream office:', e); }
+  }
+  if (!opened && model) {
     // a big office can live as an artifact asset (/_blob/<id>); the copy in scene/ is the fallback for local runs
     const blob = man && typeof man.asset === 'string' && /^\/_blob\/[0-9a-f]{16,64}$/.test(man.asset) ? man.asset : null;
     const fetchOffice = async () => { if (blob) { try { return await fetchBuf(blob, 'văn phòng 3D'); } catch (_) {} } return fetchBuf('scene/' + model, 'văn phòng 3D'); };
     try { await Stage.loadOffice(await fetchOffice(), model); }
     catch (e) { Stage.useDefault(); toast('Chưa mở được file 3D của văn phòng: ' + String(e && e.message || e).slice(0, 120) + '. Đang dùng văn phòng mặc định.', 6000); }
-  } else Stage.useDefault();
+  } else if (!opened) Stage.useDefault();
   const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {};
   for (const [who, file] of Object.entries(ch)) {
     if (!(who === '*' || (WHO[who] && who !== '*')) || !safeFile(file)) continue;

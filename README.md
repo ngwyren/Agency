@@ -43,7 +43,7 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Michael mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
 
 - `index.html`: toàn bộ app.
-- `vendor/three-r187-webgpu.min.js`: three.js r187 bản WebGPU (giấy phép MIT), gói sẵn TSL, GLTFLoader, MapControls và các hiệu ứng GTAO, SSR, SSGI, TRAA, SMAA, Bloom, Sharpen. SSGI được vá để chạy với camera isometric (trực giao); bản gốc của three.js chỉ hỗ trợ camera phối cảnh.
+- `vendor/three-r187-webgpu.min.js`: three.js r187 bản WebGPU (giấy phép MIT), gói sẵn TSL, GLTFLoader, MapControls và các hiệu ứng GTAO, SSR, TRAA, SMAA, Bloom (gói vẫn có SSGI và Sharpen nhưng app không dùng).
 - `scene/scene.json`: chọn file 3D cho văn phòng (`model`) và cho nhân vật (`characters`).
 
 **Engine hình ảnh (DMC Render).** App vẽ bằng WebGPU; máy hoặc trình duyệt không có WebGPU thì tự chạy WebGL 2 với cùng các hiệu ứng. Mỗi khung hình:
@@ -51,16 +51,20 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 - GTAO tính bóng góc khuất ở nửa độ phân giải; bóng này chỉ đè lên phần ánh sáng môi trường.
 - Pass chính vẽ cảnh đã chiếu sáng.
 - SSR tạo phản chiếu trên sàn bóng, kính và kim loại.
-- SSGI cho ánh sáng dội thêm một lần giữa các bề mặt trên màn hình (góc tối được lấp, màu ghế loang nhẹ xuống sàn).
-- TRAA khử răng cưa và làm sạch nhiễu, sau đó làm nét nhẹ.
+- TRAA khử răng cưa và làm sạch nhiễu.
 - Bloom nhẹ cho màn hình và mảng đèn.
-- Cuối cùng chỉnh màu AgX.
+- Cuối cùng chỉnh màu (Neutral).
 
-Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
+Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, đã có cả ánh sáng dội, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
 
-Có 6 tầng chất lượng: 5 Cinematic (mọi hiệu ứng trên), 4 Ultra (bỏ SSGI và làm nét), 3 (AO, SSR nửa độ phân giải, bóng 2K, không bloom), 2 (bỏ SSR), 1 (chỉ SMAA), 0 (vẽ thẳng). WebGPU bắt đầu ở tầng 5, WebGL 2 ở tầng 3. Máy chậm thì app tự hạ từng tầng. Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
+Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
+- **High:** mọi hiệu ứng trên, AO và SSR đủ độ phân giải, bóng 4K.
+- **Medium:** AO và SSR nửa độ phân giải, bóng 2K, không bloom.
+- **Low:** chỉ SMAA.
 
-Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người một màu: thân tròn, mắt to viền kim loại, quần yếm, ăng-ten.
+Chưa chọn thì app bắt đầu ở High (WebGPU) hoặc Medium (WebGL 2). Máy chậm thì app hạ độ phân giải trước, rồi mới hạ mức. Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
+
+Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người một màu: thân tròn, mắt to viền kim loại, quần yếm.
 
 Nhân viên AI chỉ làm việc được khi app mở trong Claude; mở `index.html` ở nơi khác thì chỉ xem được cảnh 3D. Công việc và ghi chú huấn luyện được lưu riêng cho từng người dùng.
 
@@ -88,7 +92,17 @@ File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công
 
 ## Văn phòng 3D (Blender 5.3)
 Thư mục `blender/`:
-- `build_office_plan.py`: dựng văn phòng theo mặt bằng mới, bằng nội thất thật (Assets.blend, cây và nội thất BlenderKit trong `blender/assets/`, không đưa lên repo). Script giảm lưới cho chạy thời gian thực, nướng ánh sáng (sàn, tường và bóng góc khuất của đồ nội thất) bằng Cycles, rồi xuất `app/scene/office.glb`. Chạy: `blender -b --factory-startup -P build_office_plan.py -- --glb ../app/scene/office.glb` (thêm `--no-bake` để xuất nhanh, `--render` để render ảnh xem trước).
+- **Văn phòng tải theo luồng (cách app dùng):** mỗi model giữ nguyên lưới gốc như tác giả thấy trong viewport. Mọi modifier được áp (Bevel, Solidify, Mirror, Array, Subdivision, Smooth by Angle), không giảm lưới.
+  1. `blender -b --factory-startup -P build_office_plan.py -- --stream <thư mục> --glb <thư mục>/shell.glb` xuất ba thứ: `models/<id>.glb` (một file cho mỗi model), vỏ phòng `shell.glb` (tường, sàn, kính, ánh sáng nướng sẵn, điểm neo) và `layout.json` (chỗ đặt từng món). Bước nướng ánh sáng với model gốc mất khoảng 45 phút trên 4 nhân CPU và cần khoảng 9 GB RAM, nên chạy một mình. Cycles chỉ đọc texture ở cỡ tối đa 1024 px khi nướng (đổi bằng biến môi trường `DMC_TEX_LIMIT`), file texture gốc vẫn giữ nguyên.
+  2. `node blender/stream_lods.cjs <thư mục> <thư mục ra>` tạo cho mỗi model 4 mức:
+     - mức 0 là bản gốc đủ mọi tam giác;
+     - mức 1, 2, 3 lệch bề mặt gốc tối đa 1,5 / 5 / 12 mm (meshoptimizer, sai số tuyệt đối).
+
+     Texture có đúng độ phân giải mà mức đó hiển thị được, tức một texel không lớn hơn điểm ảnh nhỏ nhất của mức. Lưới được nén meshopt, vị trí 16 bit. Công cụ ghi kèm `stream.json`.
+  3. Chép `stream.json` vào `app/scene/` và các file `.glb` vào `app/scene/stream/` (hoặc tải lên làm asset rồi ghi `urls` trong `stream.json`), sau đó ghi `"stream": "stream.json"` trong `scene.json`.
+
+  Khi chạy, engine của app vẽ mỗi model ở mức thô nhất mà sai số vẫn dưới nửa điểm ảnh, nên hình trên màn hình khớp bản gốc. Engine chỉ vẽ các món đang trong khung nhìn, mọi bản sao của một model chỉ tốn một lệnh vẽ cho mỗi vật liệu. Khi phóng to, mức chi tiết hơn rồi bản gốc tự tải về; thiếu bộ nhớ đồ hoạ thì mức không dùng tới được trả lại. Bóng đổ và lưới đường đi dùng mức 3.
+- `build_office_plan.py`: dựng văn phòng theo mặt bằng mới, bằng nội thất thật (Assets.blend, cây và nội thất BlenderKit trong `blender/assets/`, không đưa lên repo). Không có `--stream` thì script xuất một file văn phòng duy nhất, mỗi model giảm lưới theo ngân sách (bản dự phòng nhẹ). Đồ lặp lại nhiều lần (ghế, iMac, bàn) dùng chung một lưới, nên giữ được lưới chi tiết mà file vẫn nhẹ; app vẽ chúng bằng instancing. Vật liệu tô màu bằng chuỗi node (đổi màu, đường cong, color ramp) hay cắt lá bằng Mix Shader được script tính sẵn thành một ảnh màu + alpha, vì glTF không mang được các node đó. Script nướng ánh sáng (sàn, tường và bóng góc khuất của đồ nội thất) bằng Cycles, rồi xuất `app/scene/office.glb`. Chạy: `blender -b --factory-startup -P build_office_plan.py -- --glb ../app/scene/office.glb` (thêm `--no-bake` để xuất nhanh, `--render` để render ảnh xem trước). Sau đó nén lưới: `npx gltf-transform meshopt office.glb office-mo.glb --level medium` (app tự giải nén).
 - `build_office.py`: dựng văn phòng và render `office-render.png`. Dùng nội thất, cây thật và font trong `blender/assets/`: `Assets.blend`, `plants/*.blend` (cây BlenderKit), `fonts/Inter-SemiBold.otf`. Thư mục này không đưa lên repo vì có bản quyền; thiếu nó thì dựng bằng khối đơn giản. Máy có GPU thì render bằng GPU (thêm `--cpu` để chỉ dùng CPU).
 - `make_delivery.py`: từ `office.blend` tạo `DMC-Office.blend` gọn nhẹ (texture tối đa 2048 px), mở ra là ở góc camera.
 - `open_rendered.py`: script nhúng trong file giao. Mở file, bấm **Allow Execution** là vào thẳng chế độ Rendered (Cycles); bấm **Continue Safely** thì nhấn Z → Rendered.

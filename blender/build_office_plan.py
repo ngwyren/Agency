@@ -15,6 +15,9 @@ KIT = os.environ.get('DMC_KIT', os.path.join(HERE, 'assets', 'kit'))
 GLB = ARGS[ARGS.index('--glb') + 1] if '--glb' in ARGS else os.path.join(HERE, 'office.glb')
 rnd = random.Random(7)
 BUDGET = float(os.environ.get('DMC_BUDGET', 1.))   # share of each model's own face budget kept for the real-time app (1 = render quality)
+# --stream DIR: every model at its original detail in its own file (DIR/models/<id>.glb), the room shell in --glb, and
+# DIR/layout.json saying where each copy stands. tools/stream_lods.mjs then makes the levels of detail the app streams.
+STREAM = ARGS[ARGS.index('--stream') + 1] if '--stream' in ARGS else None
 KEEP_MAPS = True  # keep normal and roughness maps too: the WebGPU engine shades with them
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -53,16 +56,26 @@ def cube(name, size, loc, m, parent=None):
 HOLD = bpy.data.collections.new('LIBRARY'); S.collection.children.link(HOLD)
 def _hide_lib(v=True): bpy.context.view_layer.layer_collection.children['LIBRARY'].exclude = v
 _lib = {}
+LEAVE_OUT = {   # parts of a library model left out (with whatever hangs from them)
+    'Modern White Conference Room Set': r'^(HME|tv75|Rally Bar)',      # its chairs become the office's shared Embody chairs; no TV floating mid-room
+    'Mac Studio computer set': r'^(desk|wire_1|grid|ethernet|hdmi|jack|usb|pwer|tranche|onoff)',   # the backdrop box, a cable hanging into the desk, tiny ports
+}
 def _objs(c): return [o for o in c.all_objects if o.type == 'MESH' and not o.hide_render]
+def _realize(c):
+    """Every modifier applied as the model's author sees it in the viewport: bevels, solidify, mirror, arrays, subdivision,
+    smoothing by angle. The exporter would otherwise drop them (paper-thin boards, half-mirrored parts, faceted shading)."""
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    for o in _objs(c):
+        if not o.modifiers: continue
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+        o.modifiers.clear(); o.data = me
 def _simplify(c, max_faces, tex):
-    max_faces = max(60, int(max_faces * BUDGET * (2.5 if c.name.startswith('plant:') or 'Plant' in c.name else 1)))
+    _realize(c)
+    max_faces = max(60, int(max_faces * BUDGET))
     bpy.context.view_layer.update()
     objs = _objs(c)
-    for o in objs:
-        for md in list(o.modifiers):
-            if md.type in ('SUBSURF', 'MULTIRES'): o.modifiers.remove(md)
     total = sum(len(o.data.polygons) for o in objs)
-    ratio = min(1., max_faces / max(1, total))            # one budget for the whole model, shared by its parts
+    ratio = 1. if STREAM else min(1., max_faces / max(1, total))   # streamed: the original mesh, the app picks the level of detail
     done = set()
     for o in objs:
         n = len(o.data.polygons)
@@ -82,9 +95,194 @@ def _simplify(c, max_faces, tex):
                     s.material.node_tree.nodes.remove(nd); continue
                 base = im and any(l.to_socket.name == 'Base Color' or l.to_node.type in ('MIX', 'MIX_RGB', 'HUE_SAT', 'BRIGHTCONTRAST', 'GAMMA', 'CURVE_RGB') for l in nd.outputs['Color'].links)
                 cap = tex if base else tex // 2              # detail maps read fine at half size
-                if im and im.size[0] and max(im.size) > cap and not im.get('done'):
+                if im and im.size[0] and max(im.size) > cap and not im.get('done') and not STREAM:   # streamed: original pictures
                     f = cap / max(im.size); im.scale(max(1, int(im.size[0] * f)), max(1, int(im.size[1] * f))); im['done'] = 1
-def lib(key, max_faces=1500, tex=1024):
+# ---------- materials glTF can carry: a Principled BSDF fed straight by pictures ----------
+# Many models colour their pictures with node chains (hue shift, curves, colour ramps) or cut leaves out with a Mix Shader
+# and a Transparent BSDF. glTF cannot carry those, so the exporter drops them (white leaves, square leaf cards, grey wood).
+# _flatten works the chain out on the pixels once and wires a single picture (colour + alpha) into the Principled BSDF.
+import numpy as np
+class _Bail(Exception): pass
+def _lin(a): return np.where(a <= .04045, a / 12.92, ((a + .055) / 1.055) ** 2.4)
+def _srgb(a): a = np.clip(a, 0, 1); return np.where(a <= .0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - .055)
+def _up(s):
+    """The socket feeding input s, through reroutes; None if unlinked."""
+    while s.is_linked:
+        l = s.links[0]
+        if not l.is_valid or l.is_muted: return None
+        f = l.from_socket
+        if f.node.type != 'REROUTE': return f
+        s = f.node.inputs[0]
+    return None
+def _plain(s):
+    """True when the exporter can carry what feeds s: nothing, a picture, or one channel of a picture."""
+    f = _up(s)
+    if f is not None and f.node.type in ('SEPARATE_COLOR', 'SEPRGB'): f = _up(f.node.inputs[0])
+    return f is None or (f.node.type == 'TEX_IMAGE' and f.node.image is not None)
+def _sock(n, *names):
+    for s in n.inputs:
+        if s.enabled and (s.name in names or s.identifier in names): return s
+    raise _Bail('no socket ' + names[0] + ' on ' + n.type)
+def _vkey(nd):
+    """Which UV placement a picture uses: None for the mesh's own UVs."""
+    v = _up(nd.inputs['Vector'])
+    return None if v is None or v.node.type in ('TEX_COORD', 'UVMAP') else v.node.name
+def _first_image(s, seen=None):
+    seen = seen if seen is not None else set(); f = _up(s)
+    if f is None or f.node.name in seen: return None
+    seen.add(f.node.name)
+    if f.node.type == 'TEX_IMAGE' and f.node.image is not None and f.node.image.size[0]: return f.node
+    for i in f.node.inputs:
+        n = _first_image(i, seen)
+        if n is not None: return n
+    return None
+class _Flat:
+    def __init__(s, shape, vec): s.shape, s.vec, s.px, s.proc = shape, vec, {}, False
+    def pixels(s, nd):
+        im = nd.image
+        if _vkey(nd) != s.vec: raise _Bail('pictures use different UV mappings')
+        if im.name not in s.px:
+            w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(h, w, 4)
+            if not im.is_float and 'srgb' in im.colorspace_settings.name.lower(): a[..., :3] = _lin(a[..., :3])
+            H, W = s.shape
+            if (h, w) != (H, W): a = a[(np.arange(H) * h // H)[:, None], (np.arange(W) * w // W)[None, :]]
+            s.px[im.name] = a
+        return s.px[im.name]
+    def const(s, sock, ch):
+        v = sock.default_value
+        v = np.array(list(v)[:3] if hasattr(v, '__len__') else [v], np.float32).reshape(1, 1, -1)
+        return s.cast(v, ch)
+    @staticmethod
+    def cast(v, ch):
+        if v.shape[-1] == ch: return v
+        if ch == 1: return (v[..., :3] * np.array([.2126, .7152, .0722], np.float32)).sum(-1, keepdims=True)
+        return np.repeat(v[..., :1], ch, -1)
+    def inp(s, sock, ch):
+        f = _up(sock)
+        return s.const(sock, ch) if f is None else s.cast(s.out(f), ch)
+    def out(s, f):
+        n, t = f.node, f.node.type
+        I = lambda k, ch: s.inp(_sock(n, *((k, 'Factor') if k == 'Fac' else (k,))), ch)
+        if t == 'TEX_IMAGE':
+            p = s.pixels(n); return p[..., 3:4] if f.name == 'Alpha' else p[..., :3]
+        if t == 'RGB': return np.array(list(f.default_value)[:3], np.float32).reshape(1, 1, 3)
+        if t == 'VALUE': return np.array([f.default_value], np.float32).reshape(1, 1, 1)
+        if t == 'HUE_SAT':
+            c = I('Color', 3); fac = I('Fac', 1)
+            r, g, b = c[..., 0], c[..., 1], c[..., 2]; mx = c.max(-1); mn = c.min(-1); d = mx - mn; dz = np.where(d > 0, d, 1)
+            h = np.where(d == 0, 0, np.where(mx == r, ((g - b) / dz) % 6, np.where(mx == g, (b - r) / dz + 2, (r - g) / dz + 4))) / 6
+            sat = np.where(mx > 0, d / np.where(mx > 0, mx, 1), 0)
+            h = (h + I('Hue', 1)[..., 0] + .5) % 1; sat = np.clip(sat * I('Saturation', 1)[..., 0], 0, 1); v = mx * I('Value', 1)[..., 0]
+            i = np.floor(h * 6).astype(np.int32) % 6; fr = h * 6 - np.floor(h * 6)
+            p, q, u = v * (1 - sat), v * (1 - fr * sat), v * (1 - (1 - fr) * sat)
+            rgb = np.stack([np.choose(i, [v, q, p, p, u, v]), np.choose(i, [u, v, v, q, p, p]), np.choose(i, [p, p, u, v, v, q])], -1)
+            return c + (rgb - c) * fac
+        if t == 'CURVE_RGB':
+            c = I('Color', 3); fac = I('Fac', 1); m = n.mapping; m.initialize(); xs = np.linspace(0, 1, 512)
+            lut = [np.array([m.evaluate(m.curves[k], x) for x in xs], np.float32) for k in range(4)]
+            o = np.stack([np.interp(np.interp(c[..., k], xs, lut[3]), xs, lut[k]) for k in range(3)], -1)
+            return c + (o - c) * fac
+        if t == 'VALTORGB':
+            x = np.clip(I('Fac', 1)[..., 0], 0, 1); xs = np.linspace(0, 1, 512)
+            lut = np.array([list(n.color_ramp.evaluate(v)) for v in xs], np.float32)
+            return np.interp(x, xs, lut[:, 3])[..., None] if f.name == 'Alpha' else np.stack([np.interp(x, xs, lut[:, k]) for k in range(3)], -1)
+        if t == 'BRIGHTCONTRAST':
+            ct = I('Contrast', 1); return np.maximum((1 + ct) * I('Color', 3) + I('Bright', 1) - ct * .5, 0)
+        if t == 'GAMMA': c = I('Color', 3); return np.where(c > 0, np.power(np.maximum(c, 1e-8), I('Gamma', 1)), c)
+        if t == 'INVERT': c = I('Color', 3); return c + (1 - 2 * c) * I('Fac', 1)
+        if t in ('MIX', 'MIX_RGB'):
+            if t == 'MIX' and n.data_type not in ('RGBA', 'FLOAT'): raise _Bail('vector mix')
+            ch = 1 if t == 'MIX' and n.data_type == 'FLOAT' else 3
+            if t == 'MIX':
+                pick = lambda nm: next(x for x in n.inputs if x.enabled and x.name == nm and x.type == ('VALUE' if ch == 1 else 'RGBA'))
+                fs, sa, sb = n.inputs[0], pick('A'), pick('B')
+            else: fs, sa, sb = n.inputs[0], n.inputs[1], n.inputs[2]
+            fac = s.inp(fs, 1); a = s.inp(sa, ch); b = s.inp(sb, ch)
+            if getattr(n, 'clamp_factor', True) or t == 'MIX_RGB': fac = np.clip(fac, 0, 1)
+            bt = 'MIX' if ch == 1 else n.blend_type
+            o = {'MULTIPLY': lambda: a * (1 - fac + fac * b), 'ADD': lambda: a + fac * b, 'SUBTRACT': lambda: a - fac * b,
+                 'SCREEN': lambda: 1 - (1 - fac + fac * (1 - b)) * (1 - a), 'DARKEN': lambda: a + (np.minimum(a, b) - a) * fac,
+                 'LIGHTEN': lambda: a + (np.maximum(a, b) - a) * fac,
+                 'OVERLAY': lambda: np.where(a < .5, a * (1 - fac + 2 * fac * b), 1 - (1 - fac + 2 * fac * (1 - b)) * (1 - a))}.get(bt, lambda: a + (b - a) * fac)()
+            return np.clip(o, 0, 1) if getattr(n, 'clamp_result', False) or getattr(n, 'use_clamp', False) else o
+        if t == 'MATH':
+            a = s.inp(n.inputs[0], 1); b = s.inp(n.inputs[1], 1); op = n.operation
+            ops = {'ADD': lambda: a + b, 'SUBTRACT': lambda: a - b, 'MULTIPLY': lambda: a * b, 'DIVIDE': lambda: a / np.where(b == 0, 1, b),
+                   'POWER': lambda: np.power(np.maximum(a, 0), b), 'MINIMUM': lambda: np.minimum(a, b), 'MAXIMUM': lambda: np.maximum(a, b),
+                   'LESS_THAN': lambda: (a < b).astype(np.float32), 'GREATER_THAN': lambda: (a > b).astype(np.float32),
+                   'ROUND': lambda: np.floor(a + .5), 'ABSOLUTE': lambda: np.abs(a)}
+            if op not in ops: raise _Bail('math ' + op)
+            o = ops[op](); return np.clip(o, 0, 1) if n.use_clamp else o
+        if t in ('SEPARATE_COLOR', 'SEPRGB'):
+            c = s.inp(n.inputs[0], 3); return c[..., {'Red': 0, 'R': 0, 'Green': 1, 'G': 1, 'Blue': 2, 'B': 2}.get(f.name, 0)][..., None]
+        s.proc = True                                              # procedural pattern (noise, position...): its middle value
+        return np.full((1, 1, 3 if f.type == 'RGBA' else 1), .5, np.float32)
+def _flatten(m):
+    nt = m.node_tree if m else None
+    if not nt or m.get('flat'): return
+    m['flat'] = 1
+    outs = [n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL']
+    out = next((n for n in outs if n.is_active_output), outs[0] if outs else None)
+    top = _up(out.inputs['Surface']) if out else None
+    if top is None: return
+    pr, cut, todo, seen = None, None, [top.node], set()
+    while todo:
+        n = todo.pop(0)
+        if n.name in seen: continue
+        seen.add(n.name)
+        if n.type == 'BSDF_PRINCIPLED' and pr is None: pr = n
+        if n.type == 'MIX_SHADER' and cut is None:
+            for k, inv in ((1, False), (2, True)):
+                f = _up(n.inputs[k])
+                if f is not None and f.node.type == 'BSDF_TRANSPARENT' and n.inputs[0].is_linked: cut = (n.inputs[0], inv)
+        for i in n.inputs:
+            f = _up(i)
+            if f is not None and f.type == 'SHADER': todo.append(f.node)
+    if pr is None: return
+    if top.node is not pr: nt.links.new(pr.outputs['BSDF'], out.inputs['Surface'])
+    base, alpha = pr.inputs['Base Color'], pr.inputs['Alpha']
+    if cut is not None and alpha.is_linked: cut = None
+    if cut is not None and not cut[1] and _up(cut[0]) is not None and _plain(cut[0]):
+        nt.links.new(_up(cut[0]), alpha); cut = None               # cut-out straight from a picture: the exporter packs it as alpha
+    loose = [k for k in ('Roughness', 'Metallic') if not _plain(pr.inputs[k])]
+    need_pic = not _plain(base) or not _plain(alpha) or cut is not None
+    if not need_pic and not loose: return
+    src = _first_image(base) or (_first_image(cut[0]) if cut else _first_image(alpha))
+    shape = tuple(reversed(src.image.size[:])) if src is not None else (1, 1)
+    vec = _up(src.inputs['Vector']) if src is not None else None
+    F = _Flat(shape, _vkey(src) if src is not None else None)
+    try:
+        col = F.inp(base, 3)
+        a = F.inp(cut[0], 1) if cut else (F.inp(alpha, 1) if alpha.is_linked else None)
+        if cut and cut[1]: a = 1 - a
+        rest = {k: float(F.inp(pr.inputs[k], 1).mean()) for k in loose}
+    except _Bail as e:
+        print('flatten skipped', m.name, e); return
+    for k, v in rest.items():
+        for l in list(pr.inputs[k].links): nt.links.remove(l)
+        pr.inputs[k].default_value = v
+    if not need_pic: return
+    col = np.broadcast_to(col, shape + (3,))
+    if a is not None and float(a.min()) > .995: a = None           # nothing to cut out
+    if col.shape[:2] == (1, 1) or src is None:                     # no picture behind it: one colour
+        for l in list(base.links): nt.links.remove(l)
+        base.default_value = (*[float(v) for v in col.reshape(-1, 3).mean(0)], 1.)
+        return
+    h, w = shape
+    im = bpy.data.images.new('FLAT_' + m.name, w, h, alpha=a is not None)
+    px = np.ones((h, w, 4), np.float32); px[..., :3] = _srgb(col)
+    if a is not None: px[..., 3] = np.clip(np.broadcast_to(a, shape + (1,))[..., 0], 0, 1)
+    im.pixels.foreach_set(px.ravel()); im.pack()
+    tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = im; tn.interpolation = src.interpolation; tn.extension = src.extension
+    if vec is not None: nt.links.new(vec, tn.inputs['Vector'])
+    nt.links.new(tn.outputs['Color'], base)
+    if a is not None:
+        nt.links.new(tn.outputs['Alpha'], alpha)
+        try: m.surface_render_method = 'DITHERED'
+        except Exception: pass
+    print('flattened', m.name, (w, h), 'alpha' if a is not None else '', 'procedural parts' if F.proc else '')
+
+def lib(key, max_faces=20000, tex=1024):
     if key in _lib: return _lib[key]
     if key.startswith('kit:'):
         c = bpy.data.collections.new(key); HOLD.children.link(c)
@@ -108,11 +306,24 @@ def lib(key, max_faces=1500, tex=1024):
         c = dst.collections[0]; HOLD.children.link(c)
         for o in c.all_objects:
             for s in o.material_slots:
-                if s.material and any(k in s.material.name.lower() for k in ('pot', 'concrete', 'clay', 'ceramic')): s.material = POT
+                # the pot itself, as a whole word ('Pothos' is the leaves of the potted plant, not its pot)
+                if s.material and re.search(r'(^|[^a-z])(pot|vase|concrete|clay|ceramic)([^a-z]|$)', s.material.name.lower()): s.material = POT
     else:
-        with bpy.data.libraries.load(LIB, link=False) as (src, dst): dst.collections = [key]
+        name, _, only = key.partition('::')                   # 'Paper piles::Pile_5' keeps only the meshes named Pile_5...
+        with bpy.data.libraries.load(LIB, link=False) as (src, dst): dst.collections = [name]
         c = dst.collections[0]; HOLD.children.link(c)
+        cut = re.compile(LEAVE_OUT.get(name, r'(?!)'))
+        gone = {o for o in c.all_objects if cut.match(o.name)}
+        for o in list(gone): gone |= set(o.children_recursive)
+        if only:
+            keep = set()
+            for o in c.all_objects:
+                if o.name.startswith(only):
+                    while o is not None: keep.add(o); o = o.parent       # with its parents, so it stays where it was
+            gone |= {o for o in c.all_objects if o not in keep}
+        for o in gone: bpy.data.objects.remove(o)
     _simplify(c, max_faces, tex)
+    for m in {s.material for o in _objs(c) for s in o.material_slots if s.material}: _flatten(m)
     bpy.context.view_layer.update()
     pts = [o.matrix_world @ Vector(v) for o in _objs(c) for v in o.bound_box]
     lo = Vector([min(q[i] for q in pts) for i in range(3)]); hi = Vector([max(q[i] for q in pts) for i in range(3)])
@@ -122,9 +333,12 @@ def lib(key, max_faces=1500, tex=1024):
 def put(key, x, z, face='back', h=0., s=1., turn=0., name=None, **kw):
     """Place a model with its bottom centre at plan point (x, z). face: side its front looks at (models face -Y)."""
     c, _ = lib(key, **kw)
-    e = bpy.data.objects.new(name or key, None); e.instance_type = 'COLLECTION'; e.instance_collection = c
+    e = bpy.data.objects.new(name or key, None); e.instance_type = 'COLLECTION'; e.instance_collection = c; e['dmc_key'] = key
     e.location = P(x, z, h); e.rotation_euler[2] = (FACE[face] if isinstance(face, str) else face) + math.pi + turn
     e.scale = (s, s, s); S.collection.objects.link(e); return e
+def face_to(x, z, tx, tz):
+    """The `face` angle that turns a model standing at (x, z) to look at (tx, tz)."""
+    return math.atan2(-(tx - x), -(tz - z))
 def marker(name, x, z, face='back', h=.45):
     e = bpy.data.objects.new(name, None); e.empty_display_type = 'ARROWS'; e.location = P(x, z, h)
     e.rotation_euler[2] = FACE[face] if isinstance(face, str) else face; S.collection.objects.link(e); return e
@@ -196,10 +410,15 @@ def glass_wall(x0, z0, x1, z1, door=None):
 glass_wall(-11, -2.5, -5.5, -2.5, door=(4.5, 5.4))
 glass_wall(-5.5, -8, -5.5, -2.5)
 put('kit:rug3', -8.4, -5.3, 'front', s=1.4, max_faces=10)
-put('Executive office desk', -8.4, -5.6, 'front', max_faces=3000, name='DESK_Daniel')
-put('Executive Chair', -8.4, -6.55, 'front', max_faces=5000)
-marker('SEAT_Daniel', -8.4, -6.55, 'front')
-for x in (-9.25, -7.55): put('Esra Lounge Chair', x, -3.55, 'back', max_faces=5000)
+# L-shaped desk: its 2.8 m top runs across the room towards the visitors, the lower wing goes back on Michael's left
+put('Executive office desk', -8.4, -5.56, 'left', max_faces=3000, name='DESK_Daniel')     # top: x -9.8..-7.0, z -5.41..-4.51, 0.78 m
+put('Executive Chair', -8.3, -6.05, 'front', max_faces=14000)
+marker('SEAT_Daniel', -8.3, -6.05, 'front')
+put('Mac Studio computer set', -8.3, -4.95, 'back', h=.78, max_faces=15000, tex=512)       # display, Mac Studio, keyboard, mouse
+put('Paper piles::Pile_5', -7.45, -4.95, 'back', h=.78, turn=.25, max_faces=2500, tex=512)
+put('IPhone 17 Pro and MacBook M4 Pro Set::iphone', -8.95, -5.2, 'back', h=.78, turn=-.3, max_faces=1500, tex=256)
+put('E700 Wireless Bluetooth Headphones', -9.5, -6.1, 'right', h=.68, max_faces=3000, tex=256)   # on the lower wing
+for x in (-9.25, -7.55): put('Esra Lounge Chair', x, -3.55, 'back', max_faces=12000)
 put('kit:billy', -10.75, -6.6, 'right'); put('kit:billy', -10.75, -5.8, 'right')
 put('plant:monstera', -10.4, -7.45, s=1.0)
 
@@ -208,12 +427,30 @@ glass_wall(-4.5, -8, -4.5, -3.5)
 glass_wall(-4.5, -3.5, 2.5, -3.5, door=(5.8, 6.8))
 glass_wall(2.5, -8, 2.5, -3.5)
 put('kit:rug2', -1.0, -5.75, 'back', turn=math.pi / 2, s=1.5, max_faces=10)
-put('kit:conf', -1.0, -5.75, 'back', max_faces=3000)
+# 12-place table with its own laptop, notepads, cups, mics and phone; its long side runs along the room
+put('Modern White Conference Room Set', -1.0, -5.75, 'right', max_faces=25000, tex=512)
+# ---------- computers: the Apple models face -Y like the rest, so their screen looks the way `put` turns them ----------
+OPP = {'back': 'front', 'front': 'back', 'left': 'right', 'right': 'left'}
+TOWARD = {'front': (0, 1), 'back': (0, -1), 'left': (-1, 0), 'right': (1, 0)}     # plan direction (x, z) each side lies in
+def screen(who, x, z, cy, looks, w, ht):
+    """The SCREEN_ panel the app lights while `who` works: w x ht m, centred at (x, z) and height cy, looking `looks`."""
+    bpy.ops.mesh.primitive_plane_add(size=1); sc = bpy.context.object; sc.name = 'SCREEN_' + who
+    sc.scale = (w, ht, 1); sc.rotation_euler = (math.pi / 2, 0, FACE[looks] + math.pi)
+    sc.location = P(x, z, cy); sc.data.materials.append(mat('screen', '#18233b', .3))
+def imac(x, z, looks, h, who=None):
+    """iMac standing at (x, z) whose screen looks `looks` (towards the person using it); for a named person also the
+    SCREEN_ panel, laid just over the iMac's glass (which sits 6.5 cm behind the model's centre)."""
+    put('Apple iMac 2024', x, z, looks, h=h, max_faces=10000, tex=512)
+    if not who: return
+    dx, dz = TOWARD[looks]; back = -.059
+    screen(who, x + dx * back, z + dz * back, h + .27, looks, .47, .265)
+screen('Daniel', -8.27, -4.90, 1.08, 'back', .59, .33)       # over Michael's Studio Display, whose own glass shows plain white (measured)
 names_n, names_s = ['Niko', 'CJ', 'Tommy'], ['Trevor', 'Jason', 'Franklin']
-for i, x in enumerate((-2.1, -1.0, .1)):
-    put('kit:dchair', x, -6.95, 'front'); marker('MEET_' + names_n[i], x, -6.95, 'front')
-    put('kit:dchair', x, -4.55, 'back'); marker('MEET_' + names_s[i], x, -4.55, 'back')
-put('kit:dchair', 1.15, -5.75, 'left'); marker('MEET_Daniel', 1.15, -5.75, 'left')
+EMBODY = dict(max_faces=15000, tex=512)
+for i, x in enumerate((-2.2375, -1.4125, -.5875, .2375)):  # the set's own chair spots, 1.225 m off the table's middle
+    put('HM Embody Chair White/White', x, -6.975, 'front', **EMBODY); put('HM Embody Chair White/White', x, -4.525, 'back', **EMBODY)
+    if i: marker('MEET_' + names_n[i - 1], x, -6.975, 'front'); marker('MEET_' + names_s[i - 1], x, -4.525, 'back')
+put('HM Embody Chair White/White', .994, -5.75, 'left', **EMBODY); marker('MEET_Daniel', .994, -5.75, 'left')   # head of the table
 put('plant:snake', 2.1, -7.5)
 
 # ---------- staff: two rows of paired desks; the six sit back to back across the middle aisle ----------
@@ -222,60 +459,62 @@ team_a, team_b = ['Tommy', 'CJ', 'Niko'], ['Franklin', 'Jason', 'Trevor']
 def workplace(x, z, face, who=None):
     """Desk centred at (x, z) with its sitter facing `face`; monitor, chair, and anchors for a named person."""
     d = 1 if face == 'back' else -1                          # the sitter sits behind the desk, looking towards `face`
-    put('Electric desk', x, z, face, max_faces=3000, name=('DESK_' + who) if who else 'Desk')
-    put('Apple iMac 2024', x - .15, z - d * .18, face, h=.735, max_faces=2500, tex=512)
+    top = .725                                               # the Electric desk's top (measured)
+    put('Electric desk', x, z, face, max_faces=4000, name=('DESK_' + who) if who else 'Desk')
+    imac(x - .15, z - d * .18, OPP[face], top, who)           # the screen looks back at the sitter
     sx, sz = x - .1, z + d * .78
-    put('HM Embody Chair White/White', sx, sz, face, turn=rnd.uniform(-.25, .25), max_faces=3500, tex=512)
+    put('HM Embody Chair White/White', sx, sz, face, turn=rnd.uniform(-.25, .25), **EMBODY)
     if who:
         marker('SEAT_' + who, sx, sz, face)
-        # glowing panel over the iMac screen (the app lights it while the person works)
-        bpy.ops.mesh.primitive_plane_add(size=1); sc = bpy.context.object; sc.name = 'SCREEN_' + who
-        sc.scale = (.5, .28, 1); sc.rotation_euler = (math.pi / 2, 0, FACE[face] + math.pi)
-        sc.location = P(x - .15, z - d * .18 + d * .03, .735 + .26); sc.data.materials.append(mat('screen', '#18233b', .3))
-        if rnd.random() < .7: put('Apple MacBook Pro 14 M4 silver', x + .45, z + d * .02, face, h=.735, max_faces=1500, tex=512)
+        if rnd.random() < .7: put('Apple MacBook Pro 14 M4 silver', x + .45, z + d * .02, OPP[face], h=top, max_faces=6000, tex=512)
+        r = rnd.random()                                     # a little of the person's own things at the free left end
+        if r < .45: put('E700 Wireless Bluetooth Headphones', x - .72, z - d * .22, OPP[face], h=top, turn=rnd.uniform(-.4, .4), max_faces=3000, tex=256)
+        elif r < .85: put('Paper piles::Pile_5', x - .66, z - d * .15, face, h=top, turn=rnd.uniform(-.3, .3), max_faces=2500, tex=512)
+        if rnd.random() < .5: put('IPhone 17 Pro and MacBook M4 Pro Set::iphone', x + .15, z + d * .22, face, h=top, turn=rnd.uniform(-.5, .5), max_faces=1500, tex=256)
+    elif rnd.random() < .35: put('Paper piles::Pile_3', x + .4, z - d * .15, face, h=top, turn=rnd.uniform(-.3, .3), max_faces=1500, tex=512)
 for i, x in enumerate(XS):
     workplace(x, ROW_A - .41, 'front')                       # outer side of row A (spare seats)
     workplace(x, ROW_A + .41, 'back', team_a[i])             # inner side: Tommy, CJ, Niko
     workplace(x, ROW_B - .41, 'front', team_b[i])            # inner side: Franklin, Jason, Trevor
     workplace(x, ROW_B + .41, 'back')                        # outer side of row B (spare seats)
 for z in (ROW_A, ROW_B):
-    for x in (-3.3, 3.3): put('plant:' + rnd.choice(['tropical', 'indoor', 'potted']), x, z, s=.9)
+    for x in (-3.3, 3.3): put('plant:' + rnd.choice(['tropical', 'monstera', 'snake']), x, z, s=.9)   # floor plants; the 45 cm ones go on tables
 for z in (ROW_A, ROW_B):                                     # low divider between facing desks
     cube('Divider', (5.4, .03, .35), P(0, z, .9), mat('felt', '#c9cdd3', .95))
 
 # ---------- your approval desk: reception counter facing the team ----------
-put('kit:reception', 0, 6.4, 'back', max_faces=3000)
-put('Office Chair', 0, 7.2, 'back', turn=math.pi, max_faces=3500, tex=512)
+put('kit:reception', 0, 6.4, 'back')
+put('Office Chair', 0, 7.2, 'back', max_faces=12000, tex=512)        # faces the counter, like SEAT_You
 marker('SEAT_You', 0, 7.2, 'back')
 marker('STAND_Report', .2, 5.35, 'front', h=0)
-put('Apple iMac 2024', -.4, 6.55, 'back', h=1.0 if False else .75, max_faces=2500, tex=512)
-bpy.ops.mesh.primitive_plane_add(size=1); sc = bpy.context.object; sc.name = 'SCREEN_You'
-sc.scale = (.5, .28, 1); sc.rotation_euler = (math.pi / 2, 0, FACE['back'] + math.pi); sc.location = P(-.4, 6.55 - .03, .75 + .26); sc.data.materials.append(mat('screen', '#18233b', .3))
+imac(-.4, 6.55, 'front', .75, 'You')                          # you sit on the front side, facing the team
 
 # ---------- pantry (back right) ----------
-put('kit:kitchen', 8.3, -7.55, 'front', max_faces=3000)
-put('kit:fridge', 10.35, -7.5, 'front')
+# corner kitchen (IKEA Voxtorp: tall fridge, oven and hob, upper cabinets, sink on the short leg along the right wall)
+put('IKEA Voxtorp kitchen set', 11 - 1.526 - .02, -8 + .82 + .02, 'front', max_faces=30000)   # 3.05 x 1.64 m
 put('kit:dtable', 8.4, -4.6)
-for dx, dz, f in ((0, -.75, 'front'), (0, .75, 'back'), (-.75, 0, 'right'), (.75, 0, 'left')):
-    put('kit:dchair2', 8.4 + dx, -4.6 + dz, f, max_faces=3000)
-put('plant:indoor', 6.0, -7.5)
+for dx, dz, f in ((0, -.85, 'front'), (0, .85, 'back'), (-.85, 0, 'right'), (.85, 0, 'left')):   # seat edge just clear of the 1.15 m top
+    put('kit:dchair2', 8.4 + dx, -4.6 + dz, f)
+put('plant:indoor', 8.4, -4.6, h=.75)                          # on the round table
+put('plant:snake', 6.0, -7.5)
 
 # ---------- waiting / lounge (front right) ----------
 put('kit:rug', 8.6, 4.2, 'back', turn=math.pi / 2, s=1.2, max_faces=10)
-put('kit:sofa2', 10.0, 4.2, 'left', max_faces=6000)
+put('kit:sofa2', 10.0, 4.2, 'left', max_faces=20000)
 put('kit:coffee', 8.7, 4.2)
-for z in (3.2, 5.2): put('Upholstered Accent Chair', 7.4, z, 'right', max_faces=4000)
+for z in (3.2, 5.2): put('Upholstered Accent Chair', 7.4, z, face_to(7.4, z, 8.7, 4.2), max_faces=11000)
 put('plant:tropical', 10.4, 6.9)
 put('plant:monstera', 10.5, 1.6)
 
 # ---------- library corner (front left) ----------
 for z in (1.0, 2.0, 3.0): put('kit:shelf', -10.75, z, 'right')
 put('kit:dtable2', -8.6, 5.0)
-for dx, f in ((-.95, 'right'), (.95, 'left')): put('Cavett Wood Frame Chair', -8.6 + dx, 5.0, f, max_faces=4000)
-put('plant:snake', -10.4, 7.2); put('plant:potted', -5.0, 7.3)
+for dx, f in ((-.95, 'right'), (.95, 'left')): put('Cavett Wood Frame Chair', -8.6 + dx, 5.0, f, max_faces=12000)
+put('plant:potted', -8.6, 5.0, h=.73)                          # on the library table (its top measures 0.730)
+put('plant:snake', -10.4, 7.2); put('plant:tropical', -5.0, 7.3)
 
 # ---------- spots the app uses ----------
-for k, x, z, f in (('coffee', 8.3, -6.6, 'back'), ('coffee', 9.3, -6.6, 'back'), ('lounge', 8.7, 3.3, 'front'), ('table', 8.4, -3.7, 'back'), ('shelf', -9.9, 2.0, 'left')):
+for k, x, z, f in (('coffee', 9.2, -6.6, 'back'), ('coffee', 9.95, -6.65, 'back'), ('lounge', 8.7, 3.3, 'front'), ('table', 8.4, -3.7, 'back'), ('shelf', -9.9, 2.0, 'left')):
     marker('POI_' + k, x, z, f, h=0)
 for k, x, z in (('Director', -8.3, -3.0), ('Meeting', -1.0, -3.9), ('Staff', 0, 1.2), ('Approval', 0, 5.0), ('Pantry', 8.4, -3.2), ('Lounge', 8.6, 6.0)):
     marker('ZONE_' + k, x, z, h=.3)
@@ -284,6 +523,9 @@ for k, x, z in (('Director', -8.3, -3.0), ('Meeting', -1.0, -3.9), ('Staff', 0, 
 def look(target=None, scale=27):
     _hide_lib(True)
     S.render.engine = 'CYCLES'; S.cycles.samples = 64; S.cycles.device = 'CPU'; S.cycles.use_denoising = True
+    # Cycles reads every picture at a capped size (the files are not touched): with --stream the models keep their original
+    # 8K textures, and loading them all whole for a light bake needs more memory than a 16 GB machine has
+    S.render.use_simplify = True; S.cycles.texture_limit_render = os.environ.get('DMC_TEX_LIMIT', '1024')
     S.render.resolution_x, S.render.resolution_y = 1600, 1100
     w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (.95, .95, .96, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 1.2
@@ -347,8 +589,14 @@ def bake_ao(samples=48):
     vl = bpy.context.view_layer.objects
     objs = [o for o in S.objects if o.name in vl and o.type == 'MESH' and not o.name.startswith(('BAKED_', 'SCREEN_', 'Floor')) and o.data.polygons
             and not o.data.color_attributes and not any(m and (m.blend_method == 'BLEND' or (m.node_tree and m.node_tree.nodes.get('Principled BSDF') and m.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value < .99)) for m in o.data.materials)]
+    # A model used many times (13 iMacs, 12 chairs...) keeps ONE shared mesh, so the file stays small and the meshes can stay
+    # detailed. Its contact shadows are baked where its first copy stands: every copy sits in the same kind of spot.
+    seen = set(); reps = []
     for o in objs:
-        if o.data.users > 1: o.data = o.data.copy()          # each copy sits somewhere else, so it gets its own shadows
+        if o.data.name in seen: continue
+        seen.add(o.data.name); reps.append(o)
+    objs = reps
+    for o in objs:
         o.data.color_attributes.new('AO', 'BYTE_COLOR', 'POINT'); o.data.color_attributes.active_color = o.data.color_attributes['AO']
     bpy.ops.object.select_all(action='DESELECT')
     for o in objs: o.select_set(True)
@@ -381,6 +629,42 @@ for im in list(bpy.data.images):
     if _missing(im): bpy.data.images.remove(im)
 if '--no-bake' not in ARGS:
     look(); _hide_lib(True); bake_ao(int(os.environ.get('DMC_AO_SAMPLES', 48)))
+
+def _slug(key): return re.sub(r'[^a-z0-9]+', '-', key.lower()).strip('-')
+if STREAM:
+    # each model once, at its original detail, standing at the origin the way `put` places it (bottom centre, facing -Y)
+    import json
+    from mathutils import Matrix
+    os.makedirs(os.path.join(STREAM, 'models'), exist_ok=True)
+    Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))       # Blender z-up -> glTF y-up
+    empties = [o for o in S.objects if o.type == 'EMPTY' and o.get('dmc_key')]
+    layout, models = [], {}
+    for e in empties:
+        mg = Y_UP @ e.matrix_world @ Y_UP.inverted()
+        row = {'m': _slug(e['dmc_key']), 't': [round(mg[r][c], 5) for c in range(4) for r in range(4)]}
+        if re.match(r'^(DESK|SEAT|SCREEN)_', e.name): row['n'] = e.name
+        layout.append(row)
+    for key, (c, size) in _lib.items():
+        es = [e for e in empties if e['dmc_key'] == key]
+        if not es: continue
+        e0 = es[0]; keep = e0.matrix_world.copy(); e0.matrix_world = Matrix.Identity(4); bpy.context.view_layer.update()
+        bpy.ops.object.select_all(action='DESELECT')
+        parts = [o for o in e0.children_recursive if o.type in ('MESH', 'EMPTY')]
+        for o in parts + [e0]: o.select_set(True)
+        path = os.path.join(STREAM, 'models', _slug(key) + '.glb')
+        bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_vertex_color='ACTIVE', export_format='GLB', export_yup=True, export_apply=False,
+                                  export_cameras=False, export_lights=False, export_extras=False, export_image_format='AUTO', export_draco_mesh_compression_enable=False)
+        e0.matrix_world = keep
+        tris = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in parts if o.type == 'MESH')
+        models[_slug(key)] = {'key': key, 'size': [round(size.x, 3), round(size.z, 3), round(size.y, 3)], 'tris': tris, 'copies': len(es)}
+        print('model', _slug(key), tris, 'tris x', len(es), round(os.path.getsize(path) / 1e6, 1), 'MB')
+    with open(os.path.join(STREAM, 'layout.json'), 'w') as f: json.dump({'models': models, 'instances': layout}, f)
+    # the shell keeps the room, glass, baked light and the app's markers; the furniture now lives in its own files
+    for e in empties:
+        for o in e.children_recursive: bpy.data.objects.remove(o)
+        bpy.data.objects.remove(e)
+    for m in list(bpy.data.meshes):
+        if not m.users: bpy.data.meshes.remove(m)
 bpy.ops.export_scene.gltf(filepath=GLB, export_vertex_color='ACTIVE', export_format='GLB', export_yup=True, export_apply=False, export_cameras=False, export_lights=False,
                           export_image_format='JPEG', export_jpeg_quality=82, export_draco_mesh_compression_enable=False, use_visible=False)
 print('GLB', GLB, round(os.path.getsize(GLB) / 1e6, 1), 'MB')
