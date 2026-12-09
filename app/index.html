@@ -977,7 +977,7 @@ function makeStage() {
     bBall: new T.SphereGeometry(.03, 12, 10).translate(0, .13, 0), bMouth: new T.TorusGeometry(.05, .012, 8, 20, Math.PI),
   };
   const chars = {}, pins = [];
-  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine });   // test hook only: tests set window.__debug before load
+  if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine, ray: (...a) => rayDist(...a), seatOffset: (...a) => seatOffset(...a), seatCache: () => seatCache });   // test hook only: tests set window.__debug before load
   const SKIN = mat(0xf0cfb5, { roughness: .7 }), PANTS = mat(0x2b3245, { roughness: .8 }), SHOE = mat(0x1b2130, { roughness: .6 }), EYE = mat(0x1b2130, { roughness: .3 });
   const SIT_Y = -.17;
   function makeChar(t, k) {
@@ -1008,7 +1008,7 @@ function makeStage() {
     const mouth = part(CG.bMouth, EYE, head, 0, -.1, .225); mouth.rotation.z = Math.PI;
     part(CG.bStalk, hairM, head, 0, .38, 0); part(CG.bBall, shirt, head, 0, .38, 0);
     const hit = new T.Mesh(CG.hit, C.hit); hit.userData = { agent: t.id }; root.add(hit);
-    const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, seed: k * 1.7, sitY: .17, top: 1.25,
+    const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, seed: k * 1.7, sitY: .17, top: 1.25, bodyR: .24,
       w: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 }, tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
       yaw: 0, tyaw: 0, path: null, pi: 0, speed: 2, onArrive: null, dest: null, spot: 'desk', phase: 0, cheerUntil: 0, talkUntil: 0, mode: 'rest', modeUntil: 0, look: 0, lookT: 0, st: 'idle', mixer: null, actions: null, current: null, model: null };
     const bub = h('div', { class: 'bub' }), s = h('span', { class: 's' });
@@ -1058,7 +1058,7 @@ function makeStage() {
     const k = 1 - Math.exp(-dt * 8);
     let settling = false;
     for (const key in c.w) { const d = c.tw[key] - c.w[key]; if (Math.abs(d) > .004) settling = true; c.w[key] += d * k; }
-    c.yaw = angLerp(c.yaw, c.tyaw, 1 - Math.exp(-dt * 10)); c.root.rotation.y = c.yaw;
+    c.yaw = angLerp(c.yaw, c.tyaw, 1 - Math.exp(-dt * 10)); c.root.rotation.y = c.yaw; c.proc.position.z = (c.seatOff || 0) * c.w.sit;
     if (Math.abs(angLerp(c.yaw, c.tyaw, 1) - c.yaw) > .01) settling = true;
     if (c.mixer) { glbPose(c, dt); return true; }
     c.phase += dt * (moving ? c.speed * 4.6 : 0);
@@ -1068,9 +1068,9 @@ function makeStage() {
       L.thigh.rotation.x = lerp(-sg * s * .6 * walk, -1.52, sit);
       L.knee.rotation.x = lerp(Math.max(0, sg * s) * .75 * walk, 1.52, sit);
       let ax = sg * s * .5 * walk;
-      ax = lerp(ax, -.32, sit * (1 - c.w.type));
+      ax = lerp(ax, c.bodyR ? -1.0 : -.32, sit * (1 - c.w.type));
       ax = lerp(ax, -1.08 + Math.sin(t * 19 + i * 2.1) * .07, typ);
-      ax = lerp(ax, -.75, c.w.read * sit * .6);
+      ax = lerp(ax, c.bodyR ? -1.15 : -.75, c.w.read * sit * .6);
       if (i === 1) { ax = lerp(ax, -2.15, c.w.sip); ax = lerp(ax, -.6 - Math.abs(Math.sin(t * 3.2)) * .4, talk * (1 - typ)); ax = lerp(ax, -2.6 + Math.sin(t * 7) * .25, wave); }
       ax = lerp(ax, -2.95, cheer);
       Ar.sh.rotation.x = ax; Ar.sh.rotation.z = -sg * (.07 + .14 * cheer) + (i === 1 ? .35 * wave : 0);
@@ -1082,9 +1082,30 @@ function makeStage() {
     c.head.rotation.y = c.lookT + (1 - walk) * (1 - typ) * Math.sin(t * .37 + c.seed) * .12;
     return moving || settling;
   }
+  /* seating collision: find the chair's backrest with rays against the real office mesh, and sit far enough forward
+     that the round body clears it (and never so far that it reaches the desk edge). Cached per seat. */
+  const seatCache = new Map(), rc = new T.Raycaster(), rcO = new T.Vector3(), rcD = new T.Vector3();
+  function rayDist(x, y, z, dx, dz, far, near) {
+    rcO.set(x, y, z); rcD.set(dx, 0, dz).normalize(); rc.set(rcO, rcD); rc.near = near || 0; rc.far = far;
+    const hit = rc.intersectObject(world, true).find(h => h.object.isMesh && !(h.object.material && h.object.material.transparent && h.object.material.opacity < .5));
+    return hit ? hit.distance : Infinity;
+  }
+  function seatOffset(c, x, z, yaw) {
+    const key = x.toFixed(2) + ',' + z.toFixed(2);
+    if (seatCache.has(key)) return seatCache.get(key);
+    world.updateMatrixWorld(true);
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), R = c.bodyR || .24, y0 = G.floorY;
+    let back = Infinity, front = Infinity;
+    for (const h of [.8, .95, 1.1]) back = Math.min(back, rayDist(x + fx * .05, y0 + h, z + fz * .05, -fx, -fz, .8) - .05);   // backrest (above the armrests)
+    for (const h of [.66, .8]) front = Math.min(front, rayDist(x, y0 + h, z, fx, fz, 1.2, .15));                                  // desk edge ahead, past the chair's own parts
+    let off = 0;
+    if (back > -.2 && back < .6) off = Math.max(0, R + .03 - back);                              // push the body forward until it clears the backrest
+    off = Math.min(off, Math.max(0, front - R - .03), .3);
+    seatCache.set(key, off); return off;
+  }
   function arrive(c) {
     const done = c.onArrive, d = c.dest; c.path = null; c.onArrive = null;
-    if (d) { c.root.position.x = d.x; c.root.position.z = d.z; if (d.yaw != null) c.tyaw = d.yaw; c.tw.sit = d.sit ? 1 : 0; c.spot = d.spot || 'free'; }
+    if (d) { c.root.position.x = d.x; c.root.position.z = d.z; if (d.yaw != null) c.tyaw = d.yaw; c.tw.sit = d.sit ? 1 : 0; c.spot = d.spot || 'free'; c.seatOff = d.sit ? seatOffset(c, d.x, d.z, d.yaw || 0) : 0; }
     if (done) done(true);
   }
   function goTo(id, dest) {
@@ -1104,7 +1125,7 @@ function makeStage() {
   function placeHome(id) {
     const c = chars[id], a = seatOf(id), prev = c.onArrive;
     c.path = null; c.onArrive = null; c.dest = null;
-    c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = a.sit !== false ? 1 : 0; c.spot = 'desk';
+    c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = a.sit !== false ? 1 : 0; c.spot = 'desk'; c.seatOff = a.sit !== false ? seatOffset(c, a.x, a.z, a.yaw || 0) : 0;
     if (prev) prev(false);
   }
   function meetSpot(id) {
@@ -1511,6 +1532,7 @@ function makeStage() {
     return out;
   }
   function useOffice(built) {
+    seatCache.clear();
     if (G.office) { world.remove(G.office); disposeTree(G.office); }
     Object.values(G.screenTex).forEach(t => t.tex.dispose()); G.screenTex = {};
     if (built.custom) { G.trayPos = built.trayPos || null; G.tvTex = null; G.signTex = null; }
