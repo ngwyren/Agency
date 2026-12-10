@@ -78,13 +78,13 @@ Nút **Quy luật** (biểu tượng thanh trượt) mở bảng chỉnh cách v
 
 Cách nhân vật di chuyển:
 - **Tìm đường:** A* trên lưới 0,2 m dựng từ đồ đạc. Chỗ hẹp vẫn đi được nhưng bị tính chi phí gấp 4.
-- **Né nhau:** mỗi khung hình, ai sắp chạm người khác thì nghiêng sang một bên, đi ngược chiều thì cả hai giữ bên phải. Sau đó những ai còn đứng quá gần bị đẩy tách ra.
+- **Né nhau:** mỗi khung hình, ai sắp chạm người khác thì nghiêng sang một bên, đi ngược chiều thì cả hai giữ bên phải. Sau đó những ai còn đứng quá gần bị đẩy tách ra. Ai kẹt quá 2 giây thì tìm đường lại và được lách qua, nhưng không bao giờ lọt vào người khác.
 - **Đi cả nhóm** (vào họp, về bàn): mỗi người đứng dậy vào lúc không ai đang đi, đứng dậy hay ngồi xuống ở gần mình, nên không ai chen nhau ở cửa.
 - **Ngồi:** độ ngồi sâu được đo bằng tia quét vào lưng ghế và mép bàn.
 
 Kiểm tra engine: `node app/test/engine-test.cjs`. Test cần Playwright và bộ văn phòng tải theo luồng (xem phần Blender bên dưới).
-- **Đồ hoạ:** chạy 3 mức đồ hoạ ở 2 độ phân giải. Kiểm tra vùng đen và lỗi script; đếm các điểm ảnh lỗi (NaN, hoặc sáng quá dải half-float) trong lượt vẽ chính và chỉ ra chúng nằm trên đồ vật nào.
-- **Vật lý:** người chạm nhau, đi xuyên đồ, ghế không có bàn, đồ lơ lửng.
+- **Đồ hoạ:** chạy 3 mức đồ hoạ ở 2 độ phân giải. Kiểm tra vùng đen và lỗi script; đếm các điểm ảnh lỗi (NaN, hoặc sáng quá dải half-float) trong lượt vẽ chính và chỉ ra chúng nằm trên đồ vật nào. Ở Medium và High còn bơm NaN vào lịch sử TRAA và kiểm tra nó tự sạch.
+- **Vật lý:** người chạm nhau (kể cả khi có người từ chỗ nghỉ vào họp muộn), đi xuyên đồ, ghế không có bàn, đồ lơ lửng.
 - **Quy luật:** giá trị giữ trong giới hạn, lưu được và có hiệu ứng.
 
 Ảnh chụp và báo cáo được ghi vào `app/test/out/`. Ghi chú nghiên cứu các engine WebGPU khác: `docs/nghien-cuu-engine-webgpu.md`.

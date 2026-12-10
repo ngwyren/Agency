@@ -35,11 +35,11 @@ const SCENES = pick.length ? ALL.filter(s => pick.includes(s.name)) : ALL;
 const BLACK_MAX = 3;   // % of the picture that may be near black (good frames: under 0.2 %; the smear: 33 %)
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
-function serve() {
+function serve(index = null) {   // index: another page to serve as index.html (experiments with a changed copy of the app)
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
-    const file = path.resolve(APP, rel);
-    if (!file.startsWith(APP + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
+    const file = index && rel === 'index.html' ? index : path.resolve(APP, rel);
+    if ((file !== index && !file.startsWith(APP + path.sep)) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
     fs.createReadStream(file).pipe(res);
   });
@@ -109,11 +109,38 @@ async function badTexels(page) {
   });
 }
 
+/* The smear guard. TRAA keeps a history of past frames; a NaN that stayed there would never fade. This puts a 64 x 64 block
+ * of NaN straight into the history, pans the camera to a person for a few frames, and reads the history back: the block must be
+ * gone (the engine keeps what TRAA stores finite, and r187 washes it out too on the test renderer). Medium and High only. */
+async function smearGuard(page, frames = 6, move = null) {   // move: a person to pan the camera to meanwhile (motion moves the history)
+  return page.evaluate(async ([frames, move]) => {
+    const d = window.__debug, T = d.T, R = d.renderer(), E = d.engine(), H = E && E.history;
+    if (!T || !H) return { skip: true };
+    // a history about to be dropped (a few frames after a model loads) would wipe the block whatever the engine does
+    d.api.wake(60000); await new Promise(ok => { const t = () => (E.resetting ? setTimeout(t, 50) : ok()); t(); });
+    const count = async () => {
+      const px = await R.readRenderTargetPixelsAsync(H, 0, 0, H.width, H.height, 0); let k = 0;
+      if (px instanceof Uint16Array) { for (let i = 0; i < px.length; i += 4) if ((px[i] & 0x7c00) === 0x7c00 || (px[i + 1] & 0x7c00) === 0x7c00 || (px[i + 2] & 0x7c00) === 0x7c00) k++; }
+      else for (let i = 0; i < px.length; i += 4) if (!Number.isFinite(px[i]) || !Number.isFinite(px[i + 1]) || !Number.isFinite(px[i + 2])) k++;
+      return k;
+    };
+    const n = 64, block = new T.DataTexture(new Uint16Array(n * n * 4).fill(0x7e00), n, n, T.RGBAFormat, T.HalfFloatType);   // 0x7e00: a half-float NaN
+    block.needsUpdate = true;
+    R.copyTextureToTexture(block, H.texture, null, new T.Vector2((H.width - n) >> 1, (H.height - n) >> 1));
+    const before = await count(), f0 = d.frames;
+    d.api.wake(60000); if (move) d.api.focus(move);
+    await new Promise(ok => { const t = () => (d.frames >= f0 + frames ? ok() : setTimeout(t, 50)); t(); });
+    const after = await count(); block.dispose();
+    return { w: H.width, h: H.height, before, after, frames: d.frames - f0, moved: !!move };
+  }, [frames, move]);
+}
+
 /* Physics, run inside the page with the people's simulation stepped by hand (window.__debug.sim):
  *  - people: to the meeting and home again the way the app sends them (one after another, the "Quy luật" gap apart), then
  *    two stress runs with everyone leaving at once: desks swapped in pairs (head-on in the aisles), three to the pantry and
- *    back. Fails when two standing people come closer than 0.42 m, when someone mid-walk stands inside furniture, or when
- *    someone is still walking after the time a walk can take.
+ *    back; and the meeting once more with one person coming from the coffee machine. Fails when two standing people come
+ *    closer than 0.42 m, when someone mid-walk stands inside furniture, or when someone is still walking after the time
+ *    a walk can take.
  *  - paths: how far the way out of a chair and the way into one runs through furniture (over 1 m: through a desk).
  *  - seats: every SEAT_ and MEET_ chair has a desk or table ahead of it.
  *  - furniture: no streamed copy sinks into the floor or hangs in the air (wall- and ceiling-mounted things excepted).
@@ -148,6 +175,12 @@ async function physics(page, fails, notes) {
     G.pois.slice(0, 3).forEach((p, i) => d.goTo(ids[i + 1], { x: p.x, z: p.z, yaw: p.yaw, sit: false, spot: 'poi' }));
     legs('pantry'); out.runs.pantry = d.sim(25);
     ids.forEach(id => d.goHome(id)); out.runs.back = d.sim(30);
+    // the meeting again with Tommy at the coffee machine: he joins late, from the far side, and crosses the others' way in
+    // (the case that once had two people walk into each other at the meeting-room door)
+    const cup = G.pois[0]; d.goTo('Tommy', { x: cup.x, z: cup.z, yaw: cup.yaw, sit: false, spot: 'poi' }); d.sim(20);
+    const used2 = [];
+    out.runs.late = together('late', ids.map(id => { const s = d.meetSpot(id, used2); used2.push(s); return [id, { x: s.x, z: s.z, yaw: s.yaw, sit: s.sit !== false, spot: 'meet' }]; }), gap);
+    ids.forEach(id => d.goHome(id)); d.sim(30);
     for (const [k, a] of Object.entries(G.anchors)) {
       if (!/^(SEAT|MEET)_/.test(k)) continue;
       const fx = Math.sin(a.yaw || 0), fz = Math.cos(a.yaw || 0);
@@ -204,24 +237,41 @@ async function runScene(sc, url, mock) {
     const page = await ctx.newPage();
     page.on('pageerror', e => fails.push('script error: ' + String(e.message).slice(0, 200)));
     page.on('console', m => {
+      const text = m.text();
+      if (m.type() === 'warning' && /^stream:/.test(text)) {   // the streamer warns when a file could not be loaded or a part was skipped
+        (/could not load/.test(text) ? fails : notes).push(text.slice(0, 200)); return;
+      }
       if (m.type() !== 'error') return;
       const where = (m.location() && m.location().url) || '';
       if (/Failed to load resource/.test(m.text()) && /\/_blob\//.test(where)) return;   // expected away from the artifact viewer
       fails.push('console error: ' + m.text().slice(0, 200) + (where ? ` [${where.replace(url, '')}]` : ''));
     });
-    await page.addInitScript(`window.__debug = { level: ${sc.level}, beforeRender(scene, T) { this.scene = scene; this.T = T; } };\n` + mock);
+    await page.addInitScript(`window.__debug = { level: ${sc.level}, frames: 0, beforeRender(scene, T) { this.scene = scene; this.T = T; this.frames++; } };\n` + mock);
     await page.goto(url + 'index.html');
     await page.waitForFunction(() => document.getElementById('stage-note').hidden && window.__debug.api && window.__debug.api.info().stream, null, { timeout: 600000 });
     const info = () => page.evaluate(() => window.__debug.api.info());
-    const settle = async () => { for (let i = 0; i < 200; i++) { await page.waitForTimeout(1500); const s = (await info()).stream; if (s && !s.loading) return true; } return false; };
+    // waits for streaming to finish. The CPU renderer is slow, so it keeps waiting while files still arrive (up to 15 minutes in
+    // all); 5 minutes with nothing new means a load is stuck, and the files still in flight are named.
+    const settle = async () => {
+      const t0 = Date.now(); let last = '', since = t0, s = null;
+      while (Date.now() - t0 < 900000) {
+        await page.waitForTimeout(1500); s = (await info()).stream; if (s && !s.loading) return { done: true };
+        const sig = s ? `${s.fullLoaded}|${s.gpuMB}|${s.levels.join(',')}|${s.loading}|${(s.pending || []).join(',')}` : '';
+        if (sig !== last) { last = sig; since = Date.now(); } else if (Date.now() - since > 300000) return { done: false, stuck: true, s };
+      }
+      return { done: false, stuck: false, s };
+    };
     const look = async tag => {
-      const done = await settle();
+      const wait = await settle(), done = wait.done;
       await page.evaluate(() => window.__debug.api.wake(4000)); await page.waitForTimeout(6000);   // let a few frames pass, as a person would
       const i = await info(), s = i.stream, png = await page.screenshot({ timeout: 300000 });
       const file = path.join(OUT, `${sc.name}-${tag}.png`); fs.writeFileSync(file, png); result.shots[tag] = path.relative(process.cwd(), file);
       const black = await blackShare(browser, png);
       result[tag] = { stream: s, gfx: i.gfx, blackPct: +black.toFixed(2) };
-      if (!done || s.loading) fails.push(`${tag}: ${s.loading} model files still loading after 5 minutes`);
+      if (!done || s.loading) {
+        const files = (s.pending || []).join(', ') || 'queued files';
+        fails.push(wait.stuck ? `${tag}: streaming stuck, nothing new for 5 minutes; still loading: ${files}` : `${tag}: ${s.loading} model files still loading after 15 minutes (${files})`);
+      }
       if (s.levels.reduce((a, b) => a + b, 0) !== s.models) fails.push(`${tag}: ${s.models - s.levels.reduce((a, b) => a + b, 0)} of ${s.models} models not drawn`);
       if (!(s.drawnTris > 0)) fails.push(`${tag}: nothing drawn`);
       if (i.gfx.tier !== sc.level) fails.push(`${tag}: graphics level ${i.gfx.tier}, asked for ${sc.level}`);
@@ -232,6 +282,13 @@ async function runScene(sc, url, mock) {
       return s;
     };
     await look('overview');
+    if (sc.level >= 1) {
+      const g = result.smearGuard = await smearGuard(page, 12, 'Jason');
+      if (g.skip) fails.push('smear guard: no TRAA history at this level');
+      else if (!g.before) fails.push('smear guard: the NaN block did not reach the TRAA history');
+      else if (g.after) fails.push(`smear guard: ${g.after} NaN texels still in the TRAA history ${g.frames} frames after ${g.before} were put in (they would grow into a black slab)`);
+      else notes.push(`smear guard: ${g.before} NaN texels put into the TRAA history were gone ${g.frames} frames later`);
+    }
     if (sc.close) {
       await page.evaluate(() => window.__debug.api.focus('CJ')); await page.waitForTimeout(2500);
       await page.evaluate(() => { const c = window.__debug.camera(); window.__debug.api.zoomBy(7 / c.zoom); });
@@ -249,7 +306,9 @@ async function runScene(sc, url, mock) {
   return result;
 }
 
-(async () => {
+module.exports = { serve, preflight, blackShare, badTexels, smearGuard, physics, runScene, SCENES: ALL };
+
+if (require.main === module) (async () => {
   const why = preflight();
   if (why) { console.error('engine-test: ' + why); process.exit(2); }
   fs.mkdirSync(OUT, { recursive: true });
