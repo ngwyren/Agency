@@ -2,7 +2,7 @@
   "version": 1,
   "about": "Cảnh 3D của DMC AI Office. Để thay văn phòng: thêm file .glb vào thư mục scene/ và ghi tên file vào model. Để thay nhân vật: ghi file .glb vào characters (theo tên người, hoặc \"*\" cho cả team). Văn phòng lớn có thể tải lên làm asset của artifact và ghi đường dẫn /_blob/… vào asset (file trong scene/ là bản dự phòng khi chạy máy).",
   "model": "office.glb",
-  "characters": {},
+  "characters": { "*": "staff.glb" },
   "floorY": 0,
   "asset": "/_blob/9bc236df7368d32039a3d17265874ed2",
   "stream": "stream.json"

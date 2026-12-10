@@ -1,0 +1,231 @@
+# Kiến trúc app văn phòng AI (`app/`)
+
+Tài liệu này cho biết code nằm ở đâu, vì sao chia như vậy và các luật giữ cho nó dễ sửa. Muốn sửa một phần, xem mục **Sửa ở đâu** trước.
+
+## Các file
+
+```
+app/
+  index.html            khung giao diện (HTML), nạp CSS, three.js rồi js/main.js
+  css/                  giao diện, chia theo vùng màn hình
+  js/                   code của app: ES modules, mỗi file một việc
+  vendor/               three.js đã build sẵn + bản vá + script build lại
+  scene/                chọn file 3D (scene.json), văn phòng tải theo luồng (stream.json), nhân vật (staff.glb, không có trong repo)
+  test/                 các bài kiểm tra tự động
+  eslint.config.mjs     luật lint
+  .prettierrc.json      luật định dạng code
+```
+
+Artifact trong Claude phục vụ đúng các file trên theo đường dẫn tương đối. Vì vậy không cần bước build: sửa file nào thì đăng lại file đó.
+
+## Bốn tầng
+
+```
+            main.js  (khởi động, nối hai bên)
+           /                         \
+   app: ui/ agents/ data/        stage/  (văn phòng 3D)
+           \                         /
+   base: lib/ team/ state.js stage/stub.js
+```
+
+| Tầng | Thư mục | Được import | Không được import |
+|---|---|---|---|
+| base | `lib/`, `team/`, `state.js`, `stage/stub.js` | chỉ base | stage, app |
+| stage | `stage/` | base, stage | app (`ui/`, `agents/`, `data/`) |
+| app | `ui/`, `agents/`, `data/` | base, app | stage |
+| entry | `main.js` | tất cả | |
+
+- **App nói chuyện với văn phòng 3D chỉ qua `Stage`** (trong `state.js`). Đây là một đối tượng có danh sách hàm cố định, gắn vào ở `stage/api.js` → `installApi()`. App không biết bên trong văn phòng có gì.
+- **Văn phòng 3D chỉ đọc trạng thái của app:** trạng thái từng người `A`, việc đang chạy `S.run`, `working()`. Nó không bao giờ ghi vào đó.
+- **Không có three.js hoặc WebGL 2 thì team vẫn làm việc.** `main.js` chỉ nạp `stage/index.js` (bằng `import()`) khi có thư viện 3D. Nạp lỗi, hoặc máy không vẽ được, thì `Stage` là bản thay thế `stage/stub.js`: có đủ các hàm, không làm gì, và có lý do để hiện cho người dùng.
+
+`test/structure-test.cjs` kiểm tra mọi luật trên mỗi lần chạy.
+
+## Bản đồ module
+
+Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom lại.
+
+**base**
+
+| File | Việc |
+|---|---|
+| `lib/util.js` | Hàm nhỏ thuần: số, easing, chờ, chuỗi, ngày. Không đụng DOM, không đụng trạng thái. |
+| `lib/dom.js` | Tìm và dựng phần tử bằng `h()` (không dùng innerHTML), icon, toast, vùng đọc màn hình. |
+| `team/team.js` | Danh sách team (Michael và 6 nhân viên, bạn) và chữ cho từng trạng thái. |
+| `team/roles.js` | Vai trò từng người (`ROLE`) và luật chung (`RULES`) gửi cho Claude. |
+| `team/knowledge.js` | Nội dung mặc định của kho kiến thức và các việc gợi ý. |
+| `team/mechanics.js` | Quy luật văn phòng (`MECH_DEFS`): đi lại, lúc rảnh, chuyển động, hiệu ứng, kèm giới hạn và mặc định. |
+| `state.js` | Trạng thái sống: `S` (việc, lưu trữ, tab), `A` (từng người), `Stage`. |
+| `stage/stub.js` | Văn phòng thay thế khi không có 3D. |
+
+**app**
+
+| File | Việc |
+|---|---|
+| `agents/prompts.js` | Lời nhắc gửi Claude: kế hoạch của Michael, từng bước, rà soát. |
+| `agents/runner.js` | Chạy một việc: lập kế hoạch → họp → làm từng bước → rà soát → chờ duyệt, sửa lại, duyệt. |
+| `data/store.js` | Lưu riêng cho từng người dùng (`window.claude` db): việc, kiến thức, ghi chú; đọc lại khi mở. |
+| `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team và tab kiến thức. |
+| `ui/dock.js` | Thanh giao việc: chọn người, gợi ý, ô nhập, tiến độ việc đang chạy. |
+| `ui/overview.js` | Cột tổng quan: danh sách team, KPI, kết quả theo người. |
+| `ui/card.js` | Thẻ thông tin người đang chọn. |
+| `ui/sheets.js` | Hộp thoại Cảnh 3D, Trợ giúp; thả file `.glb` vào app. |
+| `ui/chrome.js` | Bố cục quanh văn phòng: vùng trống để camera canh khung. |
+| `ui/markdown.js` | Markdown → DOM an toàn cho báo cáo. |
+
+**stage** (văn phòng 3D)
+
+| File | Việc |
+|---|---|
+| `index.js` | Cửa vào: tạo renderer, gắn API, chạy vòng lặp. |
+| `core.js` | Phần dùng chung: `T` (three.js), canvas, renderer, scene, camera, đèn, controls, `G` (thông tin văn phòng), `api`. |
+| `api.js` | Các hàm công khai (`installApi`) và phần nối phía sau. |
+| `loop.js` | Vòng lặp khung hình: hoạt ảnh, khung bóng, vẽ, nhãn; đổi cỡ, đổi tab. |
+| `pipeline.js` | DMC Render: prepass → GTAO → pass chính → SSR → TRAA → bloom → SMAA → chỉnh màu. |
+| `graphics.js` | Mức đồ hoạ Low/Medium/High, độ phân giải, chế độ Tự động giữ FPS. |
+| `lighting.js` | Mặt trời, đèn phụ, bóng mềm (khung bóng theo màn hình), ánh sáng môi trường. |
+| `materials.js` | Vật liệu dùng chung, hình cơ bản, texture vẽ bằng canvas, sửa vật liệu của model. |
+| `geometry.js` | Instancing, gộp mesh tĩnh, giải phóng, bounds. |
+| `office.js` | Nạp văn phòng (`.glb` hoặc bản tải theo luồng), điểm neo, khu vực, lưới đi lại. |
+| `stream.js` | Tải theo luồng: mỗi model ở mức chi tiết vừa đủ cho số điểm ảnh nó chiếm. |
+| `default-office.js` | Văn phòng dựng từ khối, dùng tạm tới khi model thật tải xong. |
+| `nav.js` | Lưới đi lại 0,2 m, độ cao bề mặt, tìm đường A*. |
+| `seating.js` | Chỗ ngồi: dò tia vào lưng ghế, vật dưới một điểm, chọn chỗ đứng. |
+| `characters.js` | Linh vật: hình dùng chung, dựng từng người, nhãn tên, vòng chọn. |
+| `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật. |
+| `movement.js` | Mỗi người mỗi khung hình: né nhau, giữ khoảng cách, đi, ngồi, gõ phím, ăn mừng. |
+| `errands.js` | Đi đâu đó: về bàn, đi cả nhóm không va nhau, chỗ họp. |
+| `ambient.js` | Lúc rảnh: đi lấy cà phê, ra ghế nghỉ. |
+| `effects.js` | Cột tải việc, màn hình bàn, đường chuyển giao, tài liệu bay, danh sách tween. |
+| `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
+| `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
+| `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. |
+| `input.js` | Chuột, touchpad, phím: chọn người, hover, chụm, vuốt. |
+| `mechanics.js` | Áp dụng, lưu, đặt lại quy luật. |
+| `clock.js` | Đồng hồ của nhân vật (test cho chạy nhanh hơn). |
+| `debug.js` | Móc cho các bài test (`window.__debug`). |
+
+## Khởi động
+
+1. `index.html` nạp CSS, rồi `vendor/three-r188dev-webgpu.min.js` (đặt `window.THREE`), rồi `js/main.js`.
+2. Trình duyệt chạy các module theo thứ tự import: base → app → `main.js`.
+3. `main.js` → `openStage()`: có three.js thì `import('./stage/index.js')` → `makeStage()`:
+   - `createRenderer()`: WebGPU, không được thì WebGL 2;
+   - `initGraphics()`;
+   - `installApi()`;
+   - `installDebugHooks()`;
+   - `wake()`: bắt đầu vòng lặp.
+4. `start()`:
+   - gắn `Stage` vào app, dựng giao diện;
+   - nạp văn phòng theo `scene/scene.json`;
+   - nối Claude (`window.claude.use('sample')`) và kho lưu (`connectStore()`).
+
+## Một việc chạy thế nào
+
+Bạn gõ việc ở `ui/dock.js` → `agents/runner.js`:
+
+| Bước | Trạng thái (`run.status`) | Văn phòng 3D (`Stage`) |
+|---|---|---|
+| Michael lập kế hoạch | `planning` | `fly()`: tờ việc bay từ bàn bạn tới Michael; `say()`: Michael báo đang chia việc |
+| Họp | `meeting` | `gather()` đưa người trong kế hoạch vào phòng họp, `say()` từng câu, `tv()` màn hình phòng họp |
+| Làm từng bước | `working` | `disperse()` về bàn, `screenText()` trên màn hình bàn, `handoff()` khi chuyển kết quả cho người sau |
+| Rà soát | `reviewing` | Michael rà soát, báo cáo hiện dần trên màn hình của Michael |
+| Chờ duyệt | `review` | `deliver()`: Michael mang báo cáo tới bàn bạn |
+
+Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tải lại trang vẫn còn việc. Giao thẳng cho một người thì không họp và không rà soát. Kết quả bay thẳng về bàn bạn.
+
+## Một khung hình
+
+`stage/loop.js` → `tick()`, theo thứ tự:
+1. canh khung camera, tween, phím, controls;
+2. hoạt ảnh từng người, tách người đứng quá gần, bụi, cột tải việc, hiệu ứng, màn hình;
+3. vòng chọn, lúc rảnh;
+4. chọn mức chi tiết (`G.stream.update`);
+5. khung bóng (`fitShadow`);
+6. độ đứng yên cho TRAA (`engine.stillness`);
+7. vẽ (`engine.render()`), đặt nhãn.
+
+App không giới hạn FPS. Chế độ Tự động hạ độ phân giải, rồi hạ mức, khi máy không theo kịp.
+
+## Luật viết code
+
+1. **Mỗi file một việc.** Dòng đầu là chú thích nói file đó dùng để làm gì. File quá dài, hoặc làm hai việc, thì tách ra.
+2. **Import có tên, mỗi file một danh sách export ở cuối file.** Không `export default`, không đổi tên khi import.
+3. **Mỗi biến dùng chung có đúng một chủ.** Module khai báo `let` là nơi duy nhất được gán nó. Module khác gọi hàm của chủ, ví dụ:
+   - `setStage()`;
+   - `select()` cho người đang chọn;
+   - `wanderSoon()` cho giờ đi dạo kế tiếp;
+   - `runClockTo()`;
+   - `ensureEngine()`.
+
+   Biến kiểu object (`S`, `A`, `G`) thì đổi thuộc tính, không gán lại cả biến.
+4. **Code chạy ngay khi nạp module** chỉ được dùng `lib/`, `team/`, `state.js` và khai báo của chính file đó. Phần còn lại đặt trong hàm. Như vậy thứ tự nạp module không làm hỏng gì.
+5. **Không dựng HTML bằng chuỗi.** Không dùng `innerHTML`, `insertAdjacentHTML`, `eval`; dùng `h()` trong `lib/dom.js`. Báo cáo của team đi qua `ui/markdown.js`.
+6. **Thêm hàm cho văn phòng 3D:** viết trong `stage/`, thêm vào `installApi()` ở `stage/api.js`, và thêm một bản không làm gì vào `stage/stub.js`.
+7. **Biến toàn cục mới của trình duyệt** (ví dụ `IntersectionObserver`) phải thêm vào danh sách trong `eslint.config.mjs`.
+8. **Chữ hiện cho người dùng viết tiếng Việt; chú thích trong code viết tiếng Anh.**
+9. **Định dạng bằng Prettier** (`.prettierrc.json`), không chỉnh tay.
+10. **Không sửa trong `vendor/three-r188dev-webgpu.min.js`.** Sửa three.js bằng một bản vá trong `vendor/patches/` rồi build lại.
+
+## Sửa ở đâu
+
+| Muốn | Sửa |
+|---|---|
+| Đổi lời dặn, vai trò một nhân viên | `team/roles.js` |
+| Đổi cách Michael lập kế hoạch, rà soát | `agents/prompts.js` |
+| Đổi quy trình (thêm bước, đổi thứ tự) | `agents/runner.js` |
+| Thêm người vào team | `team/team.js`, `team/roles.js`; điểm neo `SEAT_`/`DESK_`/`MEET_` trong file 3D |
+| Đổi tốc độ đi, độ nhún, pháo giấy… | `team/mechanics.js` (giá trị mặc định, giới hạn) |
+| Đổi màu, chữ, khoảng cách giao diện | biến CSS trong `css/base.css`; từng vùng ở `css/layout.css`, `panel.css`, `controls.css`, `scene.css`, `dialogs.css`, `responsive.css` |
+| Đổi hiệu ứng hình (AO, phản chiếu, khử răng cưa, chỉnh màu) | `stage/pipeline.js` |
+| Đổi bóng, mặt trời | `stage/lighting.js` |
+| Đổi các mức đồ hoạ | `stage/graphics.js` |
+| Đổi hình linh vật | `stage/characters.js` |
+| Đổi nhân vật Minion (động tác, chiều cao, màu yếm) | `blender/minion_clips.py`, `blender/export_minion.py`, rồi xuất lại `scene/staff.glb` (xem mục Nhân vật `.glb`) |
+| Đổi cách chọn hoạt ảnh cho nhân vật `.glb` | `stage/gltf-characters.js` |
+| Đổi cách đi, né, ngồi | `stage/movement.js`, `stage/errands.js`, `stage/nav.js`, `stage/seating.js` |
+| Thêm hiệu ứng trong văn phòng | `stage/effects.js` hoặc `stage/particles.js` |
+
+## Nhân vật `.glb`
+
+`scene.json` ghi `"characters": { "*": "staff.glb" }` thì cả team dùng mô hình đó thay cho linh vật. Thiếu file thì app giữ linh vật, không báo lỗi; file hỏng thì báo.
+
+- **Tên hoạt ảnh.** `stage/gltf-characters.js` đọc tên clip: Idle, Walk, Sit, Typing, Talk, SitTalk, Wave, Cheer, SitCheer. Thiếu clip nào thì dùng clip gần nhất. Người đang ngồi không bao giờ chuyển sang clip đứng, vì như thế sẽ đứng lên giữa ghế.
+- **Thông số trong file.** Phần `extras` của cảnh trong `.glb` có `height` (cao bao nhiêu mét), `walkSpeed` (clip đi bộ đi nhanh bao nhiêu m/s, để chân khớp với tốc độ đi trong app, tối đa nhanh gấp 3) và `sitLift` (ngồi thì đầu cao thêm bao nhiêu, để nhãn tên nâng theo). Thiếu thì app coi là người thật cao 1,62 m.
+- **Màu riêng từng người.** Vật liệu tên có `uniform` (hoặc `shirt`, `cloth`…) được tô màu của người đó. Với Minion đó là áp yếm.
+- **Xuất lại `staff.glb`** từ file `.blend` của Minion (BlenderKit). Mở file với script trong file bị tắt (`--disable-autoexec`):
+
+```bash
+blender -b --factory-startup --disable-autoexec minion.blend --python-exit-code 1 --python blender/export_minion.py -- app/scene/staff.glb
+```
+
+  Script nướng hai clip có sẵn (đi bộ, nhảy) sang xương biến dạng, viết thêm các clip văn phòng trong `blender/minion_clips.py`, gộp lưới thành một, rồi xuất GLB không nén. Xem trước từng tư thế bằng `blender/preview_glb.py`.
+- **Bản quyền.** Minion là nhân vật có bản quyền và mô hình tải từ BlenderKit. `*.glb` nằm trong `.gitignore`: `staff.glb` chỉ đăng trong artifact riêng tư, không đẩy lên repo công khai.
+
+## three.js
+
+- `vendor/three-r188dev-webgpu.min.js` được build từ three.js nhánh dev, commit 92d35b8, gồm đúng những gì app dùng (`vendor/build/entry.js`).
+- Bản vá `vendor/patches/traa-stillness.patch` thêm cho TRAA hai uniform, `stillness` và `stillGamma`. Khi camera đứng yên, điểm ảnh không chuyển động giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ ít nhấp nháy.
+- Build lại (cần Node, tải esbuild qua npx). Script tự áp các bản vá rồi ghi đè file vendor:
+
+```bash
+git clone https://github.com/mrdoob/three.js && git -C three.js checkout 92d35b8
+```
+
+```bash
+sh app/vendor/build/build.sh three.js
+```
+
+## Kiểm tra
+
+| Lệnh | Kiểm tra gì | Thời gian |
+|---|---|---|
+| `node app/test/structure-test.cjs` | Luật tầng, import/export, chú thích đầu file, stub đủ hàm, file CSS đã nối | 1 giây |
+| `cd app && npx eslint@9 js` | Tên chưa khai báo, gán vào import, biến thừa, đọc trước khi khai báo | vài giây |
+| `cd app && npx prettier@3 --check "js/**/*.js" "css/*.css"` | Định dạng | vài giây |
+| `node app/test/ui-test.cjs` | Cả quy trình trên giao diện, dùng Claude giả (`mock-runtime.js`): giao việc, họp, làm, duyệt, sửa, giao thẳng, thẻ, tab, phím, tải lại | 3–6 phút |
+| `node app/test/shadow-test.cjs` | Khung bóng phủ hết màn hình ở mọi góc, khi zoom và kéo; kéo camera thì bóng không trườn | 3–5 phút |
+| `node app/test/engine-test.cjs` | 3 mức đồ hoạ × 2 độ phân giải, NaN, vùng đen, vật lý, quy luật, chỗ nghỉ | 15–25 phút |
+| `node app/test/shading-audit.cjs` | Nhấp nháy, độ hạt khi camera đứng yên | khoảng 40 phút |
+
+Sửa code thì ít nhất chạy `structure-test` và `eslint`. Sửa giao diện hay quy trình thì chạy thêm `ui-test`. Sửa phần 3D thì chạy `engine-test`. Sửa bóng hay khử răng cưa thì chạy `shadow-test` và `shading-audit`. Ba bài test 3D cần Playwright và bộ văn phòng tải theo luồng (xem README).

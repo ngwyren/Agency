@@ -1,0 +1,38 @@
+--- a/examples/jsm/tsl/display/TRAANode.js
++++ b/examples/jsm/tsl/display/TRAANode.js
+@@ -115,6 +115,24 @@
+ 		this.maxVelocityLength = 128;
+ 
+ 		/**
++		 * How still the camera is, in [0, 1], set by the app each frame (DMC patch).
++		 * When the camera and a pixel are both still, the variance clip is widened
++		 * towards `stillGamma` so sub-pixel detail stops shimmering under jitter.
++		 *
++		 * @type {UniformNode<float>}
++		 * @default 0
++		 */
++		this.stillness = uniform( 0 );
++
++		/**
++		 * The variance clip gamma used when `stillness` is 1 and the pixel does not move (DMC patch).
++		 *
++		 * @type {UniformNode<float>}
++		 * @default 1.75
++		 */
++		this.stillGamma = uniform( 1.75 );
++
++		/**
+ 		 * Whether to decrease the weight on the current frame when the velocity is more subpixel.
+ 		 * This reduces blurriness under motion, but can introduce a square pattern artifact.
+ 		 *
+@@ -506,7 +524,9 @@
+ 
+ 			// Perform neighborhood clipping/clamping. We use variance clipping here.
+ 
+-			const varianceGamma = mix( 0.5, 1, motionFactor.oneMinus().pow2() ); // Reasonable gamma range is [0.75, 2]
++			// DMC patch: a pixel that moves less than half a texel while the camera rests keeps more history.
++			const pixelStill = motionFactor.mul( this.maxVelocityLength * 2 ).oneMinus().saturate();
++			const varianceGamma = mix( mix( 0.5, 1, motionFactor.oneMinus().pow2() ), this.stillGamma, this.stillness.mul( pixelStill ) ); // Reasonable gamma range is [0.75, 2]
+ 			const clippedHistoryColor = varianceClipping( positionTexel, currentColor, historyColor, varianceGamma );
+ 
+ 			// flicker reduction based on luminance weighing

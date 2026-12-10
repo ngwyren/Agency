@@ -1,0 +1,142 @@
+/* Optional glTF characters with clips (Idle, Walk, Sit, Typing, Talk, Wave, …) in place of the mascots.
+   A model may say, in its scene's extras, how tall to show it (height, metres), how fast its walk clip walks (walkSpeed,
+   m/s) and how far sitting raises its head (sitLift, metres): blender/export_minion.py writes all three. */
+import { chars } from './characters.js';
+import { T } from './core.js';
+import { disposeTree } from './geometry.js';
+import { wake } from './loop.js';
+import { parseGlb } from './office.js';
+import { clamp } from '../lib/util.js';
+import { STAFF, WHO } from '../team/team.js';
+
+// what each clip is for, by its name; the first match wins, so "SitTalk" is not taken for sitting or for talking
+const CLIPS = [
+  ['sittalk', /sit.?talk|seated.?talk/i],
+  ['sitcheer', /sit.?cheer|seated.?cheer/i],
+  ['type', /typ|keyboard|desk|work/i],
+  ['sit', /sit/i],
+  ['walk', /walk|run|jog/i],
+  ['cheer', /cheer|danc|celebr|happy|victory/i],
+  ['wave', /wave|greet|hello/i],
+  ['talk', /talk|speak|conversation/i],
+  ['idle', /idle|stand|breath/i],
+];
+// a clip the model lacks: its nearest kin, then idle. A seated person never falls back to a standing clip: it would stand
+// them up inside the chair
+const KIN = { cheer: 'wave', sittalk: 'sit', sitcheer: 'sit', type: 'sit' };
+const PERSON = { height: 1.62, walkSpeed: 1.4, sitLift: 0 }; // a model that says nothing is taken for a person
+const num = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d);
+
+// the clip a person's state calls for; someone seated only ever gets a seated clip
+function clipFor(c) {
+  const w = c.w;
+  if (w.walk > 0.5) return 'walk';
+  if (c.tw.sit > 0.5) {
+    if (w.cheer > 0.5) return 'sitcheer';
+    if (w.type > 0.5) return 'type';
+    return w.talk > 0.5 ? 'sittalk' : 'sit';
+  }
+  if (w.cheer > 0.5) return 'cheer';
+  if (w.wave > 0.5) return 'wave';
+  return w.talk > 0.5 ? 'talk' : 'idle';
+}
+function glbPose(c, dt) {
+  const w = c.w,
+    A = c.actions,
+    want = clipFor(c);
+  const act = A[want] || A[KIN[want]] || (c.tw.sit > 0.5 && A.sit) || A.idle || Object.values(A)[0];
+  if (act !== c.current) {
+    act.reset();
+    act.time = ((c.seed * 0.618) % 1) * act.getClip().duration; // the team does not breathe, blink or step in time
+    act.fadeIn(0.25).play();
+    if (c.current) c.current.fadeOut(0.25);
+    c.current = act;
+  }
+  if (A.walk) A.walk.timeScale = clamp(c.speed / c.glb.walkSpeed, 0.6, 3); // the feet keep up with the walk, within reason
+  c.model.position.z = (c.seatOff || 0) * w.sit; // forward on the seat, clear of the backrest
+  c.body.position.y = c.glb.sitLift * w.sit; // the name tag rises (or sinks) with the head
+  c.mixer.update(dt);
+}
+function useCharacterModel(id, gltf) {
+  const c = chars[id],
+    meta = gltf.scene.userData || {};
+  const g = {
+    height: num(meta.height, 0.3, 3, PERSON.height),
+    walkSpeed: num(meta.walkSpeed, 0.05, 5, PERSON.walkSpeed),
+    sitLift: num(meta.sitLift, -1, 1, PERSON.sitLift),
+  };
+  const model = T.SkeletonUtils.clone(gltf.scene);
+  const bb = new T.Box3().setFromObject(model),
+    hgt = Math.max(0.01, bb.max.y - bb.min.y),
+    s = g.height / hgt;
+  model.scale.setScalar(s);
+  model.position.y = -bb.min.y * s;
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = !(o.material && o.material.transparent); // a clear lens casts no shadow
+    o.receiveShadow = true;
+    o.frustumCulled = false;
+    if (Array.isArray(o.material)) return;
+    if (o.material && /shirt|top|body.?col|cloth|uniform/i.test(o.material.name || '')) {
+      const mm = o.material.clone();
+      mm.color = new T.Color(WHO[id].hue);
+      o.material = mm;
+    }
+  });
+  if (c.model) {
+    c.root.remove(c.model);
+    disposeTree(c.model);
+  }
+  if (c.top0 === undefined) c.top0 = c.top;
+  c.model = model;
+  c.root.add(model);
+  c.proc.visible = false;
+  c.glb = g;
+  c.top = g.height + 0.2;
+  c.mixer = new T.AnimationMixer(model);
+  c.actions = {};
+  c.current = null;
+  for (const clip of gltf.animations || []) {
+    const hit = CLIPS.find(([key, re]) => re.test(clip.name) && !c.actions[key]);
+    if (hit) c.actions[hit[0]] = c.mixer.clipAction(clip);
+  }
+  if (!Object.keys(c.actions).length && gltf.animations && gltf.animations[0])
+    c.actions.idle = c.mixer.clipAction(gltf.animations[0]);
+  if (!Object.keys(c.actions).length) {
+    c.mixer = null;
+    c.actions = null;
+  }
+}
+
+async function loadCharacter(buf, name, who) {
+  let gltf;
+  try {
+    gltf = await parseGlb(buf);
+  } catch (e) {
+    throw new Error('Không đọc được file nhân vật: ' + String((e && e.message) || e).slice(0, 140));
+  }
+  if (!gltf.scene) throw new Error('File nhân vật không có cảnh 3D nào.');
+  const ids = who === '*' ? ['Michael', ...STAFF, 'You'] : [who];
+  for (const id of ids) useCharacterModel(id, gltf);
+  wake(2000);
+  return { ids, clips: (gltf.animations || []).map(a => a.name) };
+}
+function resetCharacters() {
+  for (const id in chars) {
+    const c = chars[id];
+    if (c.model) {
+      c.root.remove(c.model);
+      disposeTree(c.model);
+      c.model = null;
+    }
+    if (c.top0 !== undefined) c.top = c.top0;
+    c.mixer = null;
+    c.actions = null;
+    c.current = null;
+    c.glb = null;
+    c.proc.visible = true;
+  }
+  wake();
+}
+
+export { glbPose, loadCharacter, resetCharacters };

@@ -1,0 +1,63 @@
+/* The office's rules, live: apply, save, reset (definitions in team/mechanics.js). */
+import { clamp } from '../lib/util.js';
+import { wanderSoon } from './ambient.js';
+import { chars } from './characters.js';
+import { G, store } from './core.js';
+import { goHome } from './errands.js';
+import { wake } from './loop.js';
+import { MECH0, MECH_DEFS } from '../team/mechanics.js';
+import { STAFF } from '../team/team.js';
+
+// the office's rules (MECH_DEFS in team/mechanics.js): the live values
+const MECH = { ...MECH0 },
+  MECH_KEY = 'dmc-mech';
+function applyMech(o, save) {
+  if (o && typeof o === 'object')
+    for (const [k, , , lo, hi, step] of MECH_DEFS) {
+      const v = o[k] == null || o[k] === '' ? NaN : Number(o[k]);
+      if (!Number.isFinite(v)) continue;
+      MECH[k] = +clamp(lo + Math.round((v - lo) / step) * step, lo, hi).toFixed(4);
+    }
+  G.ambient = !!MECH.wander;
+  if (save && store)
+    try {
+      store.setItem(MECH_KEY, JSON.stringify(MECH));
+    } catch (_) {}
+  return { ...MECH };
+}
+// the Quy luật sheet is gone for now: start from the defaults and drop rules saved by it, which could no longer be changed
+try {
+  if (store) store.removeItem(MECH_KEY);
+} catch (_) {}
+
+// read the rules, change some (the rest stay), or go back to the defaults
+function mechValues() {
+  return { ...MECH };
+}
+function setMech(o, save = true) {
+  const was = MECH.wander,
+    out = applyMech(o, save);
+  if (was && !MECH.wander)
+    STAFF.forEach(id => {
+      const c = chars[id];
+      if (c.spot === 'poi' || (c.dest && c.dest.spot === 'poi')) goHome(id);
+    });
+  for (const id in chars) {
+    const c = chars[id];
+    if (c.path) c.speed = c.hurry ? MECH.hurry : MECH.walk;
+  } // takes effect mid-walk
+  wanderSoon(MECH.every * 1000);
+  wake(1500);
+  return out;
+}
+function setAmbient(on) {
+  return setMech({ wander: on ? 1 : 0 }, false);
+}
+function resetMech() {
+  try {
+    if (store) store.removeItem(MECH_KEY);
+  } catch (_) {}
+  return setMech(MECH0, false);
+}
+
+export { MECH, mechValues, resetMech, setAmbient, setMech };

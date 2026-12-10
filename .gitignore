@@ -9,3 +9,5 @@ blender/DMC-Office.blend
 *.zip
 # engine test screenshots and report
 app/test/out/
+# packages for lint/format, if installed locally
+node_modules/

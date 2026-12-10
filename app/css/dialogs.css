@@ -1,0 +1,215 @@
+/* Sheets (3D scene, help, rules), toast, the drop target. */
+/* dialogs, toast, drop */
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%) translateY(8px);
+  z-index: 60;
+  background: var(--ink);
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+  max-width: min(520px, 90%);
+  text-align: center;
+}
+.toast.on {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+.sheet-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  background: rgba(18, 24, 38, 0.32);
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+.sheet {
+  width: min(660px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: #fff;
+  border-radius: 18px;
+  padding: 18px 20px 20px;
+  box-shadow: 0 12px 32px rgba(18, 28, 56, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sheet > * {
+  flex-shrink: 0;
+}
+.sheet-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.sheet-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.sheet p {
+  margin: 0;
+  color: var(--ink-2);
+}
+.sheet h3 {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.sheet ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-2);
+}
+.sheet .tbl {
+  overflow-x: auto;
+  flex: none;
+}
+.sheet table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+.sheet td,
+.sheet th {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.sheet code {
+  font:
+    13px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  background: #f1f3f9;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+.sheet .row2 {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.tags span {
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 99px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-weight: 600;
+}
+.tags.miss span {
+  background: #eef1f6;
+  color: var(--ink-2);
+}
+.dz {
+  border: 2px dashed var(--line-2);
+  border-radius: 14px;
+  padding: 16px;
+  text-align: center;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+.dz .row2 {
+  justify-content: center;
+}
+.kbd {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 14px;
+  font-size: 14px;
+}
+.kbd b {
+  font-weight: 600;
+}
+.drop {
+  position: absolute;
+  inset: 12px;
+  z-index: 80;
+  border: 3px dashed var(--accent);
+  border-radius: 20px;
+  background: rgba(234, 240, 255, 0.82);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  pointer-events: none;
+}
+/* the rules sheet sits beside the office, which stays live behind it */
+.rule {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 10px;
+  padding: 3px 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.rule output {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.rule input[type='range'] {
+  grid-column: 1/-1;
+  width: 100%;
+  height: 26px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.rule input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.sheet .small {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.sheet .small.bad {
+  color: var(--bad);
+}
+.sheet .small:empty {
+  display: none;
+}
+.pin.agent.pop .tag {
+  animation: tagpop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes tagpop {
+  0% {
+    transform: scale(0.72);
+  }
+  55% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

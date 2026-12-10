@@ -1,0 +1,471 @@
+/* Loading an office: a .glb file or the streamed office, its anchors, zones and walking grid. */
+import { $ } from '../lib/dom.js';
+import { clamp } from '../lib/util.js';
+import { stageInfo } from './api.js';
+import { resetView } from './camera.js';
+import { chars } from './characters.js';
+import { G, T, api, pinsEl, renderer, world } from './core.js';
+import { buildDefault } from './default-office.js';
+import { cols, setColumn } from './effects.js';
+import { placeHome, seatOf } from './errands.js';
+import { boundsOf, disposeTree, mergeStatic, skinned, unquantize } from './geometry.js';
+import { gfxCalm } from './graphics.js';
+import { fitLights, lookFor } from './lighting.js';
+import { wake } from './loop.js';
+import { bakedFloor, mat, prepMaterials, tameMaterials } from './materials.js';
+import { buildNav } from './nav.js';
+import { inbox } from './particles.js';
+import { placeZoneTags } from './pins.js';
+import { engine } from './pipeline.js';
+import { rc, rcD, rcO, real, seatCache } from './seating.js';
+import { makeStreamer } from './stream.js';
+import { A } from '../state.js';
+import { STAFF } from '../team/team.js';
+
+function openSpots(n, cx, cz) {
+  // free floor cells nearest to (cx, cz), at least 1.1 m apart, with room around them
+  const nav = G.nav,
+    out = [],
+    c0 = nav.nearestFree(...nav.cellOf({ x: cx, z: cz }));
+  if (!c0) return out;
+  const key = (i, j) => i * 65536 + j,
+    visited = new Set([key(...c0)]),
+    queue = [c0];
+  for (let q = 0; q < queue.length && out.length < n && q < 200000; q++) {
+    const [i, j] = queue[q],
+      p = nav.centre(i, j);
+    if (
+      [
+        [2, 0],
+        [-2, 0],
+        [0, 2],
+        [0, -2],
+      ].every(([a, b]) => nav.free(i + a, j + b)) &&
+      out.every(o => Math.hypot(o.x - p.x, o.z - p.z) > 1.1)
+    )
+      out.push(p);
+    for (const [a, b] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const k = key(i + a, j + b);
+      if (!visited.has(k) && nav.free(i + a, j + b)) {
+        visited.add(k);
+        queue.push([i + a, j + b]);
+      }
+    }
+  }
+  return out;
+}
+/* a kitchen against an open edge of the floor showed its bare cabinet sides: close that edge with a wall, from the corner
+   to a little past the kitchen, as tall as the office's own walls. Only where no wall stands already. */
+function kitchenWalls(root, stream) {
+  const B = G.bounds,
+    y0 = G.floorY,
+    hgt = clamp(B.max.y - y0, 2.4, 3.2),
+    m = mat(0xf1f2f4, { roughness: 0.92 });
+  root.updateMatrixWorld(true);
+  world.updateMatrixWorld(true);
+  const has = (x, z, dx, dz) => {
+    rcO.set(x, y0 + hgt - 0.25, z);
+    rc.set(rcO, rcD.set(dx, 0, dz));
+    rc.near = 0;
+    rc.far = 1.6;
+    return rc.intersectObject(root, true).some(real);
+  };
+  for (const b of stream.boxes()) {
+    if (!/kitchen/i.test(b.key)) continue;
+    const [x0, , z0] = b.min,
+      [x1, , z1] = b.max,
+      cx = (x0 + x1) / 2,
+      cz = (z0 + z1) / 2;
+    const sides = [
+      [B.max.x - x1, 'x', B.max.x, 1],
+      [x0 - B.min.x, 'x', B.min.x, -1],
+      [B.max.z - z1, 'z', B.max.z, 1],
+      [z0 - B.min.z, 'z', B.min.z, -1],
+    ];
+    for (const [gap, ax, at, sg] of sides) {
+      if (gap > 0.8 || (ax === 'x' ? has(cx, cz, sg, 0) : has(cx, cz, 0, sg))) continue;
+      // along the edge: from the floor's corner nearest the kitchen to 0.6 m past its far end
+      const lo = ax === 'x' ? z0 : x0,
+        hi = ax === 'x' ? z1 : x1,
+        bl = ax === 'x' ? B.min.z : B.min.x,
+        bh = ax === 'x' ? B.max.z : B.max.x;
+      const a = lo - bl < bh - hi ? bl : Math.max(bl, lo - 0.6),
+        e = lo - bl < bh - hi ? Math.min(bh, hi + 0.6) : bh,
+        L = e - a,
+        th = 0.12;
+      const w = new T.Mesh(new T.BoxGeometry(ax === 'x' ? th : L, hgt, ax === 'x' ? L : th).translate(0, hgt / 2, 0), m);
+      const along = (a + e) / 2,
+        across = at - (sg * th) / 2;
+      w.position.set(ax === 'x' ? across : along, y0, ax === 'x' ? along : across);
+      w.castShadow = w.receiveShadow = true;
+      w.name = 'kitchen wall';
+      root.add(w);
+    }
+  }
+}
+function useOffice(built) {
+  gfxCalm(4000); // the new office compiles its materials over the next frames
+  seatCache.clear();
+  if (G.stream && G.stream !== built.stream) G.stream.stop();
+  G.stream = built.stream || null;
+  if (G.office) {
+    world.remove(G.office);
+    disposeTree(G.office);
+  }
+  Object.values(G.screenTex).forEach(t => t.tex.dispose());
+  G.screenTex = {};
+  if (built.custom) {
+    G.trayPos = built.trayPos || null;
+    G.tvTex = null;
+    G.signTex = null;
+  }
+  Object.assign(G, {
+    office: built.root,
+    anchors: built.anchors,
+    pois: built.pois,
+    screens: built.screens,
+    hits: built.hits,
+    boards: built.boards || [],
+    name: built.name,
+    custom: built.custom,
+    floorY: built.floorY || 0,
+    found: built.found || [],
+    missing: built.missing || [],
+  });
+  world.add(built.root);
+  lookFor(!!built.custom);
+  G.bounds.copy(boundsOf(built.root));
+  if (G.bounds.isEmpty()) G.bounds.set(new T.Vector3(-10, 0, -8), new T.Vector3(10, 3, 8));
+  G.bounds.getCenter(G.center);
+  G.center.y = G.floorY;
+  const size = G.bounds.getSize(new T.Vector3());
+  G.radius = Math.max(4, Math.hypot(size.x, size.z) / 2);
+  if (built.stream) kitchenWalls(built.root, built.stream);
+  let tris = 0,
+    meshes = 0;
+  built.root.traverse(o => {
+    if (o.isMesh && !o.userData.noNav && o.geometry && o.geometry.attributes.position) {
+      meshes++;
+      const g = o.geometry;
+      tris += ((g.index ? g.index.count : g.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
+    }
+  });
+  G.tris = Math.round(tris);
+  G.meshes = meshes;
+  fitLights();
+  G.nav = buildNav(built.root, G.bounds, G.floorY);
+  G.zoneCenter = {};
+  for (const z of built.zones) G.zoneCenter[z.key] = { x: z.x, z: z.z };
+  G.fallback = {};
+  const need = ['Michael', ...STAFF, 'You'].filter(id => !G.anchors['SEAT_' + id] && !G.anchors['STAND_' + id]);
+  const spots = openSpots(need.length, G.center.x, G.center.z);
+  need.forEach((id, i) => {
+    const p = spots[i] || { x: G.center.x + i * 0.8, z: G.center.z };
+    G.fallback[id] = { x: p.x, z: p.z, yaw: Math.PI / 4, sit: false };
+  });
+  if (!G.anchors.STAND_Report) {
+    const y = seatOf('You'),
+      cell = G.nav.nearestFree(...G.nav.cellOf({ x: y.x + 1.2, z: y.z }));
+    const p = cell ? G.nav.centre(...cell) : { x: y.x + 1.2, z: y.z };
+    G.anchors.STAND_Report = { x: p.x, z: p.z, yaw: Math.atan2(y.x - p.x, y.z - p.z), sit: false };
+  }
+  placeZoneTags(built.zones);
+  for (const id in chars) {
+    placeHome(id);
+    api.agent(id, A[id]);
+  }
+  for (const id in cols) setColumn(id, null, 'idle');
+  for (const id in chars) if (A[id]) api.agent(id, A[id]);
+  G.fc = null;
+  resetView(false);
+  $('#stage-note').hidden = true;
+  pinsEl.style.visibility = '';
+  api.boards(api.lastBoards || []);
+  api.tv(api.lastTv || null);
+  inbox(api.lastInbox || 0);
+  wake(3000);
+  clearTimeout(useOffice.reset); // drop the anti-aliasing history while the new office finishes compiling (gfxCalm above)
+  const reset = n => {
+    if (engine) engine.resetHistory(3);
+    wake(1500);
+    if (n) useOffice.reset = setTimeout(reset, 1500, n - 1);
+  };
+  useOffice.reset = setTimeout(reset, 600, 3);
+}
+function useDefaultOffice() {
+  useOffice(buildDefault());
+}
+function parseGlb(buf) {
+  const loader = new T.GLTFLoader();
+  loader.register(parser => {
+    const tl = new T.TextureLoader(parser.options.manager);
+    tl.setCrossOrigin(parser.options.crossOrigin);
+    parser.textureLoader = tl;
+    return { name: 'dmc_image_textures' };
+  });
+  if (T.MeshoptDecoder) loader.setMeshoptDecoder(T.MeshoptDecoder); // offices exported with meshopt compression (about half the size)
+  return new Promise((res, rej) => loader.parse(buf, '', res, rej)).then(g => {
+    if (g.scene) unquantize(g.scene);
+    return g;
+  });
+}
+const NAMES = {
+  michael: 'Michael',
+  tommy: 'Tommy',
+  cj: 'CJ',
+  niko: 'Niko',
+  franklin: 'Franklin',
+  jason: 'Jason',
+  trevor: 'Trevor',
+  daniel: 'Michael',
+  mia: 'Tommy',
+  olivia: 'Niko',
+  peter: 'Franklin',
+  lucia: 'Trevor',
+  leo: 'CJ',
+  lucas: 'Jason',
+  ava: 'Trevor',
+  director: 'Michael',
+  you: 'You',
+  ban: 'You',
+  user: 'You',
+  me: 'You',
+};
+const ZONE_LABEL = {
+  meeting: 'Phòng họp',
+  meet: 'Phòng họp',
+  hop: 'Phòng họp',
+  director: 'Khu Giám đốc',
+  daniel: 'Khu Giám đốc',
+  michael: 'Khu Giám đốc',
+  staff: 'Khu nhân viên',
+  team: 'Khu nhân viên',
+  approval: 'Bàn duyệt của bạn',
+  you: 'Bàn duyệt của bạn',
+  pantry: 'Pantry',
+  coffee: 'Pantry',
+  lounge: 'Góc nghỉ',
+};
+const ZONE_KEY = {
+  meeting: 'meet',
+  meet: 'meet',
+  hop: 'meet',
+  approval: 'you',
+  you: 'you',
+  director: 'dir',
+  daniel: 'dir',
+  michael: 'dir',
+  staff: 'staff',
+  team: 'staff',
+};
+async function loadOffice(buf, name, streamed) {
+  // streamed: { st: stream.json, fetchFile } when the furniture comes as separate files
+  let gltf;
+  try {
+    gltf = await parseGlb(buf);
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    throw new Error(
+      /draco|meshopt|ktx|basis/i.test(m)
+        ? 'File dùng nén Draco, Meshopt hoặc KTX2. Hãy xuất lại .glb không nén (trong Blender: bỏ chọn Compression).'
+        : 'Không đọc được file .glb này: ' + m.slice(0, 140),
+    );
+  }
+  const root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+  if (!root) throw new Error('File không có cảnh 3D nào.');
+  const rm = [];
+  root.traverse(o => {
+    if (o.isLight || o.isCamera) rm.push(o);
+  });
+  rm.forEach(o => o.parent && o.parent.remove(o));
+  let bb = new T.Box3().setFromObject(root);
+  const sz = bb.getSize(new T.Vector3());
+  if (Math.max(sz.x, sz.z) > 300) {
+    root.scale.multiplyScalar(0.01);
+    root.updateMatrixWorld(true);
+    bb = new T.Box3().setFromObject(root);
+  }
+  // a huge flat plane (a render backdrop or ground grid) must not decide the framing, the floor or the walking area
+  const boxes = [],
+    area = b => (b.max.x - b.min.x) * (b.max.z - b.min.z),
+    thin = b => b.max.y - b.min.y < 0.12;
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (o.isMesh && o.geometry && o.geometry.attributes.position && !o.isSkinnedMesh) {
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      boxes.push([o, o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)]);
+    }
+  });
+  const rest = new T.Box3();
+  boxes.forEach(([, b]) => {
+    if (!(thin(b) && area(b) > 400)) rest.union(b);
+  });
+  if (!rest.isEmpty())
+    boxes.forEach(([o, b]) => {
+      if (thin(b) && area(b) > 400 && area(b) > 2 * area(rest)) {
+        o.userData.noNav = true;
+        o.userData.backdrop = true;
+      }
+    });
+  const content = rest.isEmpty() ? bb : rest;
+  // the floor: the top of the largest flat slab near the bottom of the model
+  let floorY = content.isEmpty() ? 0 : content.min.y > -2 && content.min.y < 0.3 ? 0 : content.min.y;
+  const slabs = boxes.filter(
+    ([o, b]) =>
+      !o.userData.backdrop && b.max.y - b.min.y < 0.3 && area(b) >= 0.25 * area(content) && b.max.y <= content.min.y + 0.6,
+  );
+  if (slabs.length) floorY = Math.max(...slabs.map(([, b]) => b.max.y));
+  const anchors = {},
+    pois = [],
+    zones = [],
+    screens = {},
+    hits = [],
+    meetSlots = [],
+    seen = new Set(),
+    found = { push: n => seen.add(n), includes: n => seen.has(n) };
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    const full = String((o.userData && o.userData.name) || o.name || '').trim();
+    const m = /^(SEAT|STAND|MEET|POI|ZONE|DESK|SCREEN)[_\s.-]+(.+)$/i.exec(full);
+    if (!m) return;
+    const kind = m[1].toUpperCase(),
+      raw = m[2].replace(/(?:[._]?\d{3}|_\d+)$/, '').trim() || m[2].trim(),
+      id = NAMES[raw.toLowerCase()] || null;
+    const p = o.getWorldPosition(new T.Vector3()),
+      q = o.getWorldQuaternion(new T.Quaternion()),
+      f = new T.Vector3(0, 0, -1).applyQuaternion(q),
+      yaw = Math.atan2(f.x, f.z);
+    const spot = { x: p.x, z: p.z, yaw, sit: kind !== 'STAND' };
+    if ((kind === 'SEAT' || kind === 'STAND') && id) {
+      anchors[kind + '_' + id] = spot;
+      found.push(kind + '_' + id);
+    } else if (kind === 'STAND' && /report/i.test(raw)) {
+      anchors.STAND_Report = Object.assign(spot, { sit: false });
+      found.push('STAND_Report');
+    } else if (kind === 'MEET') {
+      if (id) {
+        anchors['MEET_' + id] = spot;
+        found.push('MEET_' + id);
+      } else meetSlots.push(spot);
+    } else if (kind === 'POI') {
+      pois.push({ key: raw, x: p.x, z: p.z, yaw });
+      found.push('POI_' + raw);
+    } else if (kind === 'ZONE') {
+      const key = raw.toLowerCase();
+      zones.push({
+        key: ZONE_KEY[key] || key,
+        label: ZONE_LABEL[key] || raw.replace(/[_-]+/g, ' '),
+        x: p.x,
+        y: Math.max(p.y, floorY + 0.3),
+        z: p.z,
+        color: ZONE_KEY[key] === 'you' ? '#f2a600' : '#2f5bff',
+      });
+      found.push('ZONE_' + raw);
+    } else if (kind === 'DESK' && id) {
+      o.traverse(n => {
+        if (n.isMesh) {
+          n.userData.agent = id;
+          n.userData.keep = true;
+          hits.push(n);
+        }
+      });
+      found.push('DESK_' + id);
+    } else if (kind === 'SCREEN' && id && !screens[id]) {
+      let mesh = null;
+      o.traverse(n => {
+        if (!mesh && n.isMesh) mesh = n;
+      });
+      if (mesh) {
+        const src = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+        const mm = src && src.emissive ? src.clone() : new T.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.35 });
+        mm.emissive = new T.Color(0x2a3a5c);
+        mm.emissiveIntensity = 0.6;
+        mesh.material = mm;
+        mesh.userData.keep = true;
+        screens[id] = mesh;
+        found.push('SCREEN_' + id);
+      }
+    }
+  });
+  const order = ['Michael', ...STAFF];
+  meetSlots.forEach(s => {
+    const id = order.find(x => !anchors['MEET_' + x]);
+    if (id) {
+      anchors['MEET_' + id] = s;
+      found.push('MEET_' + id);
+    }
+  });
+  prepMaterials(root);
+  root.traverse(o => {
+    if (o.isMesh) {
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      o.castShadow = !ms.some(m => m && m.transparent && m.opacity < 0.9);
+      o.receiveShadow = true;
+    }
+  });
+  // surfaces with light baked in Blender (BAKED_…): show the baked picture as is, and catch only the moving people's shadows on top
+  const baked = [];
+  root.traverse(o => {
+    if (o.isMesh && /^BAKED[_\s.-]/i.test(String((o.userData && o.userData.name) || o.name || (o.parent && o.parent.name) || '')))
+      baked.push(o);
+  });
+  for (const o of baked) {
+    const src = Array.isArray(o.material) ? o.material[0] : o.material;
+    const map = (src && src.map) || null,
+      tint = map ? 0xffffff : (src && src.color) || 0xffffff;
+    o.material =
+      /floor/i.test(o.name) || /floor/i.test((src && src.name) || '')
+        ? // polished floor: the baked light shows as is (emissive), and the surface still reflects (light highlights + SSR)
+          bakedFloor(map, tint)
+        : new T.MeshBasicMaterial({ map, color: tint });
+    if (src) src.dispose();
+    o.castShadow = o.receiveShadow = false;
+    o.userData.keep = true;
+    // the live shadow over the baked floor: a deep cool blue rather than grey, like shade lit by the sky
+    const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ color: 0x1b2a4a, opacity: 0.4 }));
+    catcher.position.y = 0.002;
+    catcher.receiveShadow = true;
+    catcher.visible = renderer.shadowMap.enabled;
+    catcher.userData = { keep: true, noNav: true };
+    o.add(catcher);
+  }
+  tameMaterials(root, new Set(baked));
+  // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
+  if (!skinned(root) && !window.__noMerge) mergeStatic(root);
+  let stream = null;
+  if (streamed) {
+    // the furniture: each model in its own files, at the level of detail the screen can show
+    stream = makeStreamer(streamed.st, streamed.fetchFile, root);
+    await stream.ready;
+    for (const h of stream.hits) {
+      hits.push(h);
+      found.push('DESK_' + h.userData.agent);
+    }
+  }
+  const wanted = [...['Michael', ...STAFF, 'You'].map(id => 'SEAT_' + id), ...order.map(id => 'MEET_' + id)];
+  const missing = wanted.filter(n => !found.includes(n) && !(n.startsWith('SEAT_') && found.includes('STAND_' + n.slice(5))));
+  useOffice({
+    root,
+    anchors,
+    pois,
+    zones,
+    screens,
+    hits,
+    boards: [],
+    name: name || 'Mô hình của bạn',
+    custom: true,
+    floorY,
+    found: [...seen],
+    missing,
+    trayPos: null,
+    stream,
+  });
+  return stageInfo();
+}
+
+export { NAMES, loadOffice, openSpots, parseGlb, useDefaultOffice };

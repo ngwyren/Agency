@@ -7,7 +7,7 @@ Dữ liệu tới ngày 9/12/2026. Nguồn chính:
 
 Môi trường nghiên cứu chặn forum và tài liệu của Babylon, blogs.windows.com và w3.org. Vì vậy phần về Babylon và WGSL dựa trên kết quả tìm kiếm.
 
-## Đã áp dụng vào app văn phòng (`app/index.html`)
+## Đã áp dụng vào app văn phòng (`app/js/stage/`)
 
 | Vấn đề | Đã làm | Kiểm tra |
 |---|---|---|
@@ -22,7 +22,7 @@ Môi trường nghiên cứu chặn forum và tài liệu của Babylon, blogs.w
 Chưa làm, để sau:
 - **Crowd có sẵn (navcat, recast-navigation-js):** chỉ đáng thêm khi số người nhiều hơn khoảng 10. Hiện văn phòng chỉ có 8 người.
 - **Rapier:** chỉ cần khi có vật thể động, ví dụ đẩy ghế hay ném đồ.
-- **three.js r188 chính thức:** app đã chạy bản build từ nhánh dev (188dev, commit 92d35b8, 10/12/2026). Khi r188 phát hành thì build lại từ tag. Bản dev chỉ sửa đầu vào của TRAA, nên app vẫn tự làm sạch đầu vào của bloom.
+- **three.js r188 chính thức:** app đã chạy bản build từ nhánh dev (188dev, commit 92d35b8, 10/12/2026). Khi r188 phát hành thì build lại từ tag bằng `app/vendor/build/build.sh`; script tự áp lại bản vá TRAA. Bản dev chỉ sửa đầu vào của TRAA, nên app vẫn tự làm sạch đầu vào của bloom.
 - **Occlusion culling:** ít lợi với góc nhìn isometric và khoảng 100 bản sao đồ.
 - **Texture KTX2:** dùng `gltfpack -tc` khi cần giảm bộ nhớ.
 
@@ -170,10 +170,33 @@ Mức Low không nhấp nháy, cả trước và sau.
 
 Đã thử nhưng bỏ:
 - **RCAS (`sharpen`) sau TRAA ở High:** độ hạt tăng từ 0,95 lên 1,23, nhấp nháy cũng tăng.
-- **Nới variance clipping của TRAA khi đứng yên:** giảm nhấp nháy ở chi tiết mảnh nhưng dễ để lại vệt sau người và bóng đang di chuyển. Không làm.
+- **Nới variance clipping của TRAA cho mọi điểm ảnh khi đứng yên:** giảm nhấp nháy ở chi tiết mảnh nhưng dễ để lại vệt sau người và bóng đang di chuyển. Không làm theo cách này; xem cách làm hẹp hơn ở mục dưới.
 
 Vẫn còn:
 - **Nhấp nháy nhẹ ở chi tiết dưới 1 điểm ảnh:** bàn phím, nan gỗ quầy lễ tân, chân ghế khi nhìn xa. Đây là giới hạn thường gặp của TAA.
 - **Cảnh báo `uv not found` (vô hại):** do vài model đồ nội thất không có UV và cũng không có texture.
 - **SSGI:** không dùng. Node này tính hướng nhìn theo camera phối cảnh, không hợp với camera orthographic, lại tạo nhiễu.
 
+## Mượt hơn khi camera đứng yên, bóng chắc hơn (10/12/2026, lần 2)
+
+**TRAA biết camera đứng yên** (bản vá `app/vendor/patches/traa-stillness.patch`):
+- Thêm hai uniform: `stillness` (0 khi camera vừa chạy, lên 1 sau khoảng 0,6 giây đứng yên) và `stillGamma` (1,75).
+- Chỉ điểm ảnh không chuyển động mới được nới khung clip màu theo `stillness`. Người đang đi và bóng của họ vẫn dùng khung chặt như cũ.
+- Kết quả, góc bàn làm việc: số điểm ảnh nhấp nháy mạnh giảm 27% ở Medium và 39% ở High. Góc toàn cảnh thay đổi nằm trong sai số đo.
+- Kiểm tra vệt bóng ma: camera đứng yên, một vật đổ bóng nhảy 1,2 m, so ảnh với ảnh hội tụ. Sai lệch trung bình 0,79–1,9 mức sáng (bản gốc) và 0,81–1,65 (bản vá), tức như nhau. Bản vá không để lại vệt.
+
+**Test bóng khi zoom và kéo camera** (`app/test/shadow-test.cjs`):
+- Khung bóng phải phủ hết vùng nhìn ở 40 góc ngẫu nhiên và trong một cử chỉ zoom liên tục. Tệ nhất đo được: 0,88–0,92 (1 là phủ vừa khít).
+- Kéo camera thì bóng không được trườn. Test dùng shadow map thô 512 để một texel lớn khoảng 2 điểm ảnh, tách riêng phần bóng bằng hai ảnh có và không có bóng, bỏ qua viền vật. Một lần đẩy khung bóng nửa texel làm đối chứng: nó phải lệch rõ hơn giới hạn 5 lần, để chắc phép đo đủ nhạy.
+- Bản đầu của phép đo quá thô: đếm điểm ảnh đổi quá 6 mức sáng thì kéo camera ra 0,027%, đối chứng ra 0,036%, không phân biệt được. Lý do: viền bóng mềm 16 mẫu biến một lần trườn nửa texel thành thay đổi chỉ 2–3 mức sáng, nhưng trải trên cả một dải.
+- Bản sửa: đếm điểm ảnh đổi quá 2 mức **và** có ít nhất 2 trong 8 điểm bên cạnh cũng đổi. Trườn thì cả viền bóng dịch nên lệch thành dải. Kéo camera đúng số điểm ảnh chỉ còn vài chấm lẻ, do làm tròn số khi so độ sâu ở chi tiết mảnh như chân ghế, mép bàn.
+- Đo: kéo camera 0,022%, đối chứng nửa texel 1,08% (gấp khoảng 50 lần), trượt khung đúng một texel 0,000%. Giới hạn đặt 0,1%, đối chứng phải trên 0,5%.
+
+**Lỗi thật tìm ra nhờ test: mất bóng khi chọn mức High lúc app đang chạy.**
+- Nguyên nhân: three.js dev vẽ shadow map vào một render target chỉ có depth, lấy kích thước từ depth texture. `RenderTarget.setSize` không đổi kích thước depth texture, nên map 4096 bị vẽ vào một góc của texture 2048 cũ.
+- Đo phần màn hình trong bóng khi đổi mức: trước khi sửa 11,7% → **1,6%** sau khi chuyển sang High; sau khi sửa 11,7% → 11,7%, và giữ nguyên qua các lần đổi High → Medium → Low → High.
+- Cách sửa: `setShadowMapSize()` trong `app/js/stage/lighting.js` đổi cả kích thước depth texture.
+
+**Nhãn tên không còn giật:** khi hai nhãn chồng nhau, nhãn bị đẩy lướt sang chỗ mới trong khoảng 0,2 giây, thay vì nhảy cả chiều cao nhãn (khoảng 10 điểm ảnh) trong một khung hình.
+
+Tất cả số liệu trên đo bằng WebGL 2 chạy trên CPU (swiftshader). GPU thật có thể cho số khác.

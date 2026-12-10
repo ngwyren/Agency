@@ -1,0 +1,183 @@
+/* DMC Render, the frame graph on the GPU: prepass, GTAO, lit pass, SSR, TRAA, glow, SMAA, colour grade. */
+import { clamp } from '../lib/util.js';
+import { T, camera, renderer, scene } from './core.js';
+import { gfx, gfxStart } from './graphics.js';
+import { setShadowMapSize } from './lighting.js';
+
+/* DMC Render: the app's own frame graph on WebGPU (WebGL 2 when WebGPU is missing):
+   prepass:  normals + motion + depth
+   GTAO:     ground-truth ambient occlusion at half resolution, fed into the lighting (ambient light only, like a game engine)
+   main:     the lit scene, plus metalness/roughness for reflections
+   SSR:      screen-space reflections on glossy surfaces (floor, glass, metal)
+   TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
+   Neutral tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for
+   what moves; the baked light already carries the bounce light a screen-space GI pass would add.
+   Levels: 2 High (AO and reflections at full resolution, TRAA, a soft glow, 4K shadows) > 1 Medium (the same at half
+   resolution, no glow) > 0 Low (SMAA only). */
+function makeEngine() {
+  const F = T.TSL,
+    FX = T.FX;
+  const rp = new (T.RenderPipeline || T.PostProcessing)(renderer);
+  const pre = F.pass(scene, camera);
+  pre.transparent = false; // glass stays out of depth/normals, so AO and reflections read the table behind it, not the pane
+  pre.setMRT(F.mrt({ output: F.packNormalToRGB(F.normalView), velocity: F.velocity }));
+  pre.getTexture('output').type = T.UnsignedByteType;
+  const preDepth = pre.getTextureNode('depth'),
+    preVel = pre.getTextureNode('velocity');
+  const preNormal = F.sample(uv => F.unpackRGBToNormal(pre.getTextureNode('output').sample(uv)));
+  const aoPass = FX.ao(preDepth, preNormal, camera);
+  aoPass.resolutionScale = 0.5;
+  aoPass.samples.value = 16;
+  aoPass.radius.value = 0.55;
+  aoPass.thickness && (aoPass.thickness.value = 1);
+  const main = F.pass(scene, camera);
+  main.setMRT(F.mrt({ output: F.output, metalrough: F.vec2(F.metalness, F.roughness) }));
+  main.getTexture('metalrough').type = T.UnsignedByteType;
+  const color = main.getTextureNode('output'),
+    mr = main.getTextureNode('metalrough');
+  // the room is drawn over a see-through canvas. Whichever effect asks for this pass first renders it, and SMAA (Low) first
+  // resets the renderer to an opaque black clear: the room would then sit on black. So this pass always clears to transparent.
+  const mainUpdate = main.updateBefore,
+    keepRGB = new T.Color();
+  main.updateBefore = function (frame) {
+    const r = frame.renderer,
+      a = r.getClearAlpha();
+    r.getClearColor(keepRGB);
+    r.setClearColor(0x000000, 0);
+    try {
+      return mainUpdate.call(this, frame);
+    } finally {
+      r.setClearColor(keepRGB, a);
+    }
+  };
+  const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
+  ssrPass.quality.value = 0.5;
+  ssrPass.maxDistance.value = 6;
+  ssrPass.thickness.value = 0.03;
+  ssrPass.intensity && (ssrPass.intensity.value = 0.9);
+  ssrPass.resolutionScale = 0.5;
+  // AO noise: GTAO rotates its samples by a per-pixel noise pattern. three's default keeps that pattern the same every frame,
+  // so TRAA has nothing to average and the grain stays (and shows plainly while zooming, when TRAA drops history). With
+  // temporal filtering the pattern changes each frame and TRAA smooths it; a light 4-tap blur takes off what is left.
+  aoPass.useTemporalFiltering = true;
+  const aoTex = aoPass.getTextureNode(),
+    px = F.vec2(1.5).div(F.screenSize);
+  const aoTerm = aoTex
+    .sample(F.screenUV.add(px.mul(F.vec2(-1, -1))))
+    .r.add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(1, -1)))).r)
+    .add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(-1, 1)))).r)
+    .add(aoTex.sample(F.screenUV.add(px)).r)
+    .mul(0.25);
+  // contact shadows: the baked floor and walls are unlit, so the live AO is also multiplied over the final image (gently)
+  const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, 0.5)), color.a),
+    ssr = ssrPass.rgb;
+  // the level comes from the graphics settings (gfx above); a slow machine steps down a level only after resolution
+  let level =
+    window.__debug && window.__debug.level != null ? ((gfx.mode = 'fixed'), clamp(window.__debug.level | 0, 0, 2)) : gfxStart();
+  // Texels that are not finite: NaN, or past half-float range (a highlight too bright to store). The High smear was one:
+  // now and then a single texel of the glossy glass partitions (roughness .05) comes out NaN in the lit frame, and glow blurs
+  // it through its mip chain into a black slab with sharp edges (a third of a retina screen; measured: 1 NaN texel became
+  // over 2,500 in one mip). So what glow and TRAA read is made finite first. NaN goes to 0, detected from its bits, since a
+  // shader compiler may assume floats are never NaN and drop a plain x != x test; anything brighter is clamped. r187 does
+  // not do this; three.js PR 35825 adds it to TRAA's input for r188.
+  const finite = (v, hi = 65504) => {
+    const c = F.vec4(v);
+    return F.select(F.floatBitsToUint(c).bitAnd(F.uvec4(0x7fffffff)).greaterThan(F.uvec4(0x7f800000)), F.vec4(0), c.clamp(0, hi));
+  };
+  // Belt and braces: TRAA's resolve, which becomes its next history, is made finite too. In tests r187 already washes a NaN
+  // out of its history within a few frames, but that rests on how a GPU treats NaN in min/max, which differs between GPUs.
+  const keepFinite = node => {
+    const setup = node.setup;
+    node.setup = function (builder) {
+      // r187 resolves through colorNode, the newer TRAA (see the vendor header) through fragmentNode
+      const r = setup.call(this, builder),
+        m = this._resolveMaterial;
+      if (m && m.fragmentNode) m.fragmentNode = finite(m.fragmentNode);
+      else if (m && m.colorNode) m.colorNode = finite(m.colorNode);
+      return r;
+    };
+    return node;
+  };
+  /* colour grade, in linear light before the tone curve (white balance and saturation belong there): a touch warmer and a
+     touch richer, since AgX greys colours out a little, and a hint more contrast. No noise, a few instructions a pixel. */
+  const grade = c => (F.cdl ? F.cdl(F.vec4(c, 1), F.vec3(1.02, 1, 0.975), F.vec3(0), F.vec3(1.04), F.float(1.1)).rgb : c);
+  const glow = () => FX.bloom(finite(color, 16), 0.14, 0.3, 1.05); // 16: a lone glint glows, it does not flood the screen
+  let traa = null,
+    resetIn = 0; // kept so its history can be dropped (see resetHistory)
+  const beauty = finite(F.vec4(shaded.rgb.add(ssr), color.a));
+  const outputs = {
+    // (RCAS sharpening after TRAA was tried here: the shading audit measured more grain and flicker on High, so no)
+    2: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))).add(glow()),
+    1: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))),
+    0: () => ((traa = null), FX.smaa(color)),
+  };
+  function build() {
+    const ultra = level >= 2;
+    aoPass.resolutionScale = ultra ? 1 : 0.5;
+    ssrPass.resolutionScale = ultra ? 1 : 0.5;
+    ssrPass.quality.value = ultra ? 0.8 : 0.5;
+    setShadowMapSize(ultra ? 4096 : 2048);
+    main.contextNode = level >= 1 ? F.builtinAOContext(aoTerm) : null;
+    // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
+    // jittered and never averaged, so the office's outline used to crawl (the shading audit's flicker map lit it up red)
+    const o = outputs[level]();
+    rp.outputNode = F.vec4(grade(o.rgb), traa ? traa.a : color.a);
+    rp.needsUpdate = true;
+  }
+  build();
+  return {
+    get level() {
+      return level;
+    },
+    set level(v) {
+      v = clamp(v | 0, 0, 2);
+      if (v !== level) {
+        level = v;
+        build();
+      }
+    },
+    render() {
+      if (resetIn && --resetIn === 0 && traa) traa.setSize(1, 1);
+      rp.render();
+    },
+    // 0 while the view moves, 1 once it has rested: TRAA then keeps more history on pixels that do not move, so sub-pixel
+    // detail (keyboard keys, slats, chair legs) stops shimmering under the jitter (patched TRAA, see app/vendor/patches/)
+    set stillness(k) {
+      if (traa && traa.stillness) traa.stillness.value = k;
+    },
+    // TRAA blends every frame into the last; a bad frame while new models compile would linger as a dark smear.
+    // A history of the wrong size is reseeded from the current frame on the next render, so shrinking it is a cheap reset.
+    // It waits a few frames, so the reseed does not copy the bad frame itself.
+    resetHistory(frames = 3) {
+      resetIn = Math.max(resetIn, frames + 1);
+    },
+    get mainTarget() {
+      return main.renderTarget;
+    },
+    get traa() {
+      return traa;
+    }, // test hooks: the TRAA node (null on Low),
+    get history() {
+      return traa ? traa._historyRenderTarget : null;
+    }, // what it keeps between frames,
+    get resetting() {
+      return resetIn > 0;
+    }, // and whether it is about to be dropped
+    dispose() {
+      rp.dispose && rp.dispose();
+    },
+  };
+}
+let engine = null; // null: not made yet; false: the effects failed to build (plain rendering)
+function ensureEngine() {
+  if (engine !== null) return;
+  try {
+    engine = makeEngine();
+  } catch (e) {
+    console.warn('DMC Render off:', e);
+    engine = false;
+    gfxStart();
+  } // without effects, Auto still trades resolution and shadows
+}
+
+export { engine, ensureEngine };

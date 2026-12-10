@@ -1,0 +1,199 @@
+/* Sun, fill and sky light; soft shadows from a shadow map fitted to the view; the studio light probe for real furniture. */
+import { clamp } from '../lib/util.js';
+import { G, T, camera, fill, hemi, renderer, scene, sun } from './core.js';
+import { gfxCalm } from './graphics.js';
+import { wake } from './loop.js';
+
+/* Soft shadow edges without grain. three's PCF takes 5 taps turned by a per-pixel noise and leaves the grain for TAA to
+   average: on Low (no TAA) and while the camera moves it shows as speckled shadow edges. These 16 taps sit on a fixed
+   sunflower disk instead, each a hardware 2x2 comparison, close enough together (under a texel apart) to blend into a
+   smooth edge with no noise at all. The disk is SHADOW_SOFT texels wide; fitShadow keeps texels small where you look. */
+const SHADOW_SOFT = 2.2,
+  SHADOW_TAPS = Array.from({ length: 16 }, (_, i) => {
+    const r = Math.sqrt((i + 0.5) / 16),
+      a = i * 2.399963 + 0.4;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  });
+const shadowSpread = T.TSL.uniform(new T.Vector2(SHADOW_SOFT / 2048, SHADOW_SOFT / 2048));
+sun.shadow.filterNode = T.TSL.Fn(({ depthTexture, shadowCoord }) => {
+  let sum = null;
+  for (const [x, y] of SHADOW_TAPS) {
+    const t = T.TSL.texture(depthTexture, shadowCoord.xy.add(T.TSL.vec2(x, y).mul(shadowSpread))).compare(shadowCoord.z);
+    sum = sum ? sum.add(t) : t;
+  }
+  return sum.mul(1 / SHADOW_TAPS.length);
+});
+// studio light probe for real-furniture offices: a bright room with soft light panels, prefiltered once (like a game's reflection probe)
+let envTex = null;
+function studioEnv() {
+  if (envTex) return envTex;
+  const room = new T.Scene(),
+    box = new T.BoxGeometry(1, 1, 1);
+  const shell = new T.Mesh(box, new T.MeshBasicMaterial({ color: 0xc9ccd2, side: T.BackSide }));
+  shell.scale.set(30, 14, 30);
+  shell.position.y = 6;
+  room.add(shell);
+  const panel = (x, y, z, sx, sy, sz, k) => {
+    const m = new T.Mesh(box, new T.MeshBasicMaterial({ color: new T.Color(1, 1, 1).multiplyScalar(k) }));
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    room.add(m);
+  };
+  panel(0, 12.8, 0, 14, 0.2, 14, 2.2);
+  panel(-14.6, 6, 0, 0.2, 6, 18, 3.2);
+  panel(14.6, 6, 0, 0.2, 6, 18, 1.6);
+  panel(0, 6, -14.6, 18, 6, 0.2, 2.6);
+  panel(0, 6, 14.6, 18, 6, 0.2, 1.4);
+  const pm = new T.PMREMGenerator(renderer);
+  envTex = pm.fromScene(room, 0.035).texture;
+  pm.dispose();
+  room.traverse(o => {
+    if (o.material) o.material.dispose();
+  });
+  box.dispose();
+  return envTex;
+}
+function lookFor(custom) {
+  // real furniture: image-based light and filmic AgX colour, like the Blender render
+  scene.environment = custom ? studioEnv() : null;
+  scene.environmentIntensity = custom ? 0.85 : 1;
+  renderer.toneMapping = custom ? T.AgXToneMapping : T.NeutralToneMapping;
+  renderer.toneMappingExposure = custom ? 1.25 : 1;
+  hemi.intensity = custom ? 0.55 : 1.45;
+  sun.intensity = custom ? 2.6 : 2.35;
+  fill.intensity = custom ? 0.25 : 0.55;
+}
+function fitLights() {
+  const c = G.center,
+    r = G.radius;
+  // the sun ~52 degrees up (it was ~68, nearly overhead): shadows fall clear of what casts them, so desks and people stand
+  // on the floor with visible shape instead of hiding their shadow underneath, as in most isometric games
+  const sd = r * 1.6 + 8;
+  sun.position.set(c.x - sd * 0.48, G.floorY + sd * 0.79, c.z + sd * 0.38);
+  sun.target.position.copy(c);
+  const sc = sun.shadow.camera,
+    e = r * 1.12 + 2;
+  sc.left = -e;
+  sc.right = e;
+  sc.top = e;
+  sc.bottom = -e;
+  sc.near = 0.5;
+  sc.far = r * 5 + 40;
+  sc.updateProjectionMatrix();
+  fill.position.set(c.x + r, G.floorY + r, c.z - r * 0.4);
+  fill.target.position.copy(c);
+  shadowFit.full = e;
+  shadowFit.key = '';
+}
+/* The sun's shadow map covers only what is on screen. Zoomed out that is the whole office, as before; zoomed in to a desk
+   the same 2048/4096 texels cover a few metres, so shadows get several times sharper. A caster and the shadow it throws
+   share the same spot in the light's view, so fitting the receivers in view (floor to head height) covers their casters.
+   Like a game's shadow cascade, the size moves in 12% steps and the window slides in whole texels: when the camera pans,
+   each texel keeps sampling the same place, so shadow edges hold still instead of crawling. */
+const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, cam: '', movedAt: 0, refitAt: 0 };
+const fitO = new T.Vector3(),
+  fitD = new T.Vector3(),
+  fitP = new T.Vector3();
+function fitShadow() {
+  if (!G.office || !renderer.shadowMap.enabled) return;
+  const sc = sun.shadow.camera,
+    full = shadowFit.full,
+    n = sun.shadow.mapSize.x;
+  sc.position.copy(sun.position);
+  sc.lookAt(sun.target.position);
+  sc.updateMatrixWorld(true); // as three places it at render
+  shadowFit.inv.copy(sc.matrixWorld).invert();
+  camera.updateMatrixWorld();
+  let x0 = Infinity,
+    x1 = -Infinity,
+    y0 = Infinity,
+    y1 = -Infinity;
+  for (const u of [-1, 1])
+    for (const v of [-1, 1]) {
+      fitO.set(u, v, -1).unproject(camera);
+      fitD.set(u, v, 1).unproject(camera).sub(fitO);
+      for (const hgt of [0, 2.8]) {
+        if (Math.abs(fitD.y) < 1e-6) continue;
+        const t = (G.floorY + hgt - fitO.y) / fitD.y;
+        fitP.copy(fitO).addScaledVector(fitD, t).applyMatrix4(shadowFit.inv);
+        x0 = Math.min(x0, fitP.x);
+        x1 = Math.max(x1, fitP.x);
+        y0 = Math.min(y0, fitP.y);
+        y1 = Math.max(y1, fitP.y);
+      }
+    }
+  if (!(x1 > x0)) return;
+  const step = s => Math.min(2 * full, 6 * Math.pow(1.12, Math.ceil(Math.log(Math.max(6, s) / 6) / Math.log(1.12))));
+  let w = step(x1 - x0 + 1.2),
+    hh = step(y1 - y0 + 1.2);
+  // grow at once (nothing on screen may fall outside), but sharpen only once the view holds still for a moment: one clean
+  // step instead of shadow edges swimming through every zoom step of a gesture
+  const now = performance.now(),
+    cam = camera.matrixWorld.elements.join() + camera.zoom;
+  if (cam !== shadowFit.cam) {
+    shadowFit.cam = cam;
+    shadowFit.movedAt = now;
+  }
+  if (now - shadowFit.movedAt < 180 && shadowFit.w) {
+    if (w < shadowFit.w) w = shadowFit.w;
+    if (hh < shadowFit.h) hh = shadowFit.h;
+  }
+  if (now - shadowFit.movedAt < 400) wake(400); // be around to sharpen when it settles
+  const tw = w / n,
+    th = hh / n;
+  let cx = (x0 + x1) / 2,
+    cy = (y0 + y1) / 2;
+  cx = clamp(cx, -full + w / 2, full - w / 2);
+  cy = clamp(cy, -full + hh / 2, full - hh / 2); // never past the office
+  if (w >= 2 * full) cx = 0;
+  if (hh >= 2 * full) cy = 0;
+  cx = Math.round(cx / tw) * tw;
+  cy = Math.round(cy / th) * th;
+  const key = [cx, cy, w, hh, n].map(x => x.toFixed(5)).join();
+  if (key === shadowFit.key) return;
+  shadowFit.key = key;
+  shadowFit.w = w;
+  shadowFit.h = hh;
+  shadowFit.refitAt = now;
+  sc.left = cx - w / 2;
+  sc.right = cx + w / 2;
+  sc.bottom = cy - hh / 2;
+  sc.top = cy + hh / 2;
+  sc.updateProjectionMatrix();
+  // receivers are pushed out along their normal by ~2 texels, against acne; never under 2 cm, since the casters are the
+  // coarse stand-ins (within 12 mm of the drawn furniture) and a tighter bias would let them shade the real surface
+  sun.shadow.normalBias = Math.max(0.02, 2 * Math.max(tw, th));
+}
+const SHADOW_LAYER = 2;
+sun.shadow.camera.layers.enable(SHADOW_LAYER); // the sun sees ordinary objects (layer 0) plus the shadow stand-ins
+function setShadows(on) {
+  renderer.shadowMap.enabled = on;
+  gfxCalm();
+  scene.traverse(o => {
+    if (o.material)
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+        m.needsUpdate = true;
+        if (m.isShadowMaterial) o.visible = on;
+      });
+  });
+  wake();
+} // a shadow catcher has nothing to show (and does not compile) without shadows
+
+/* The sun's shadow map size (2048, or 4096 on High). This three.js draws the map into a depth-only target that takes its
+   size from its depth texture, and RenderTarget.setSize leaves that texture alone: a new mapSize alone drew a 4096 map into
+   one corner of the old 2048 texture, and High chosen while the app ran lost nearly all its shadows. */
+function setShadowMapSize(n) {
+  sun.shadow.mapSize.set(n, n);
+  shadowSpread.value.setScalar(SHADOW_SOFT / n);
+  shadowFit.key = '';
+  const rt = sun.shadow.map,
+    im = rt && rt.depthTexture && rt.depthTexture.image;
+  if (im && (im.width !== n || im.height !== n)) {
+    im.width = n;
+    im.height = n;
+    rt.setSize(n, n);
+    rt.depthTexture.needsUpdate = true;
+  }
+}
+
+export { SHADOW_LAYER, fitLights, fitShadow, lookFor, setShadowMapSize, setShadows, shadowFit };

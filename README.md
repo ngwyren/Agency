@@ -38,12 +38,23 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 - Dữ liệu chưa xác minh được đánh dấu `[CẦN XÁC MINH]`.
 
 ## App văn phòng AI (`app/`)
-**Hiện app đang ở bản sạch:** chỉ hiện văn phòng 3D và các nhân viên. Các phần khác của giao diện đang ẩn và sẽ được thêm lại dần, gồm thanh trên cùng, khung giao việc, nút góc nhìn, bảng tổng quan, hàng avatar, nhãn tên và thẻ thông tin. Danh sách phần đang ẩn nằm trong CSS, ở dòng `.clean … {display:none}`. Bỏ một mục khỏi danh sách để hiện lại phần đó, hoặc bỏ `class="clean"` ở `#app` để hiện lại tất cả.
+**Hiện app đang ở bản sạch:** chỉ hiện văn phòng 3D và các nhân viên. Các phần khác của giao diện đang ẩn và sẽ được thêm lại dần, gồm thanh trên cùng, khung giao việc, nút góc nhìn, bảng tổng quan, hàng avatar, nhãn tên và thẻ thông tin. Danh sách phần đang ẩn nằm trong `app/css/base.css`, ở dòng `.clean … {display:none}`. Bỏ một mục khỏi danh sách để hiện lại phần đó, hoặc bỏ `class="clean"` ở `#app` để hiện lại tất cả.
 
 Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Michael mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
 
-- `index.html`: toàn bộ app.
-- `vendor/three-r188dev-webgpu.min.js`: three.js bản WebGPU build từ nhánh dev mới nhất (188dev, commit 92d35b8, giấy phép MIT), gói sẵn TSL, GLTFLoader + Meshopt, MapControls và các hiệu ứng GTAO, SSR, TRAA (bản mới có chặn NaN/Inf, variance clipping, kiểm tra disocclusion), SMAA, Bloom, Sharpen. Bỏ SSGI vì app không dùng.
+- `index.html`: khung giao diện. Nó nạp `css/` (giao diện, chia theo vùng màn hình), three.js, rồi `js/main.js`.
+- `js/`: code của app, 46 module, mỗi file một việc. Code chia làm 4 tầng:
+  - `lib/`, `team/`, `state.js`: phần dùng chung;
+  - `stage/`: văn phòng 3D;
+  - `ui/`, `agents/`, `data/`: giao diện, chạy việc, lưu trữ;
+  - `main.js`: khởi động.
+
+  Giao diện chỉ nói chuyện với văn phòng 3D qua một danh sách hàm cố định (`Stage`). Bản đồ module, luật viết code và bảng "muốn sửa gì thì sửa file nào" nằm trong **[`app/ARCHITECTURE.md`](app/ARCHITECTURE.md)**.
+- `vendor/three-r188dev-webgpu.min.js`: three.js bản WebGPU build từ nhánh dev mới nhất (188dev, commit 92d35b8, giấy phép MIT).
+  - Gói sẵn TSL, GLTFLoader + Meshopt, MapControls và các hiệu ứng GTAO, SSR, TRAA, SMAA, Bloom.
+  - TRAA bản mới có chặn NaN/Inf, variance clipping và kiểm tra disocclusion.
+  - Có thêm một bản vá riêng (`vendor/patches/`), xem bên dưới.
+  - Build lại bằng `vendor/build/build.sh`.
 - `scene/scene.json`: chọn file 3D cho văn phòng (`model`) và cho nhân vật (`characters`).
 
 **Engine hình ảnh (DMC Render).** App vẽ bằng WebGPU; máy hoặc trình duyệt không có WebGPU thì tự chạy WebGL 2 với cùng các hiệu ứng. Mỗi khung hình:
@@ -52,6 +63,8 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 - Pass chính vẽ cảnh đã chiếu sáng.
 - SSR tạo phản chiếu trên sàn bóng, kính và kim loại.
 - TRAA khử răng cưa và làm sạch nhiễu. Độ trong suốt quanh văn phòng cũng lấy từ TRAA, nên viền văn phòng không còn nhấp nháy.
+  - Bản vá `vendor/patches/traa-stillness.patch` cho TRAA biết camera đang đứng yên. Sau khi bạn thả chuột khoảng 0,15–0,6 giây, điểm ảnh nào không chuyển động sẽ giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ (bàn phím, nan gỗ, chân ghế) bớt nhấp nháy. Camera vừa nhúc nhích là TRAA trở lại như cũ ngay, nên không bị bóng ma.
+  - Đo ở góc nhìn bàn làm việc, camera đứng yên: số điểm ảnh nhấp nháy mạnh (lệch hơn 12 mức sáng) giảm 27% ở Medium và 39% ở High. Ở góc toàn cảnh, mức thay đổi nằm trong sai số giữa các lần đo.
 - Bloom nhẹ cho màn hình và mảng đèn.
 - Chỉnh màu trong ánh sáng tuyến tính (ấm hơn một chút, màu đậm hơn một chút), rồi đường cong AgX hoặc Neutral.
 
@@ -77,7 +90,7 @@ Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người 
 Nhân viên AI chỉ làm việc được khi app mở trong Claude; mở `index.html` ở nơi khác thì chỉ xem được cảnh 3D. Công việc và ghi chú huấn luyện được lưu riêng cho từng người dùng.
 
 ### Quy luật và vật lý
-Bảng **Quy luật** đã được gỡ khỏi giao diện. Văn phòng chạy theo giá trị mặc định ở `MECH_DEFS` trong `app/index.html`, và các giá trị từng lưu trong trình duyệt bị bỏ qua. Các nhóm quy luật:
+Bảng **Quy luật** đã được gỡ khỏi giao diện. Văn phòng chạy theo giá trị mặc định ở `MECH_DEFS` trong `app/js/team/mechanics.js`, và các giá trị từng lưu trong trình duyệt bị bỏ qua. Các nhóm quy luật:
 - **Đi lại:** tốc độ đi, khoảng cách giữ với người khác, có né nhau hay không.
 - **Lúc rảnh:** có đi dạo không, bao lâu đi một lần, ở lại bao lâu.
 - **Họp:** giãn cách khi lần lượt vào họp.
@@ -92,6 +105,29 @@ Cách nhân vật di chuyển:
 - **Bếp:** cạnh sàn trống cạnh bếp được che bằng một bức tường cao bằng tường văn phòng.
 
 Điều khiển: kéo chuột để di chuyển, lăn chuột để phóng to. Trên touchpad: vuốt hai ngón để di chuyển, chụm hai ngón để phóng to tại con trỏ. App vẽ mọi khung hình trình duyệt cho phép, theo tần số màn hình (60, 120, 144 Hz…), không giới hạn thêm. Chế độ Tự động giảm chất lượng nếu máy không theo kịp. Khi đã hạ một mức, nó không tự nâng lại mức đó trong lần mở này, để không phải biên dịch lại shader liên tục.
+
+Kiểm tra code (chạy trong 1 giây, không cần cài gì):
+
+```bash
+node app/test/structure-test.cjs
+```
+
+Bài này kiểm tra:
+- luật tầng giữa các module;
+- mọi import trỏ đúng tên có thật, không có export thừa;
+- mỗi file có chú thích đầu file;
+- không dựng HTML bằng chuỗi;
+- bản thay thế `stage/stub.js` có đủ hàm của văn phòng 3D.
+
+Lint và định dạng thì dùng `cd app && npx eslint@9 js` và `npx prettier@3 --check "js/**/*.js" "css/*.css"`.
+
+Kiểm tra giao diện: `node app/test/ui-test.cjs` (3–6 phút).
+- Test dùng Claude giả (`mock-runtime.js`) và chạy cả quy trình: giao việc cho team, họp, làm, rà soát, chờ duyệt, yêu cầu Niko sửa có góp ý, duyệt, giao thẳng cho CJ.
+- Sau đó thử thẻ thông tin, các tab, phím tắt, hộp thoại Cảnh 3D, rồi tải lại trang và kiểm tra hai việc vẫn còn.
+
+Kiểm tra bóng: `node app/test/shadow-test.cjs` (3–5 phút).
+- Khung bóng phải phủ hết phần văn phòng trên màn hình ở 40 góc camera ngẫu nhiên, ngay khung hình camera vừa di chuyển và cả khi đã dừng, kể cả lúc đang zoom.
+- Khi kéo camera đúng một số điểm ảnh nguyên, bóng phải dời đúng chừng đó điểm ảnh, không trườn, không rung.
 
 Kiểm tra engine: `node app/test/engine-test.cjs`. Test cần Playwright và bộ văn phòng tải theo luồng (xem phần Blender bên dưới).
 - **Đồ hoạ:** chạy 3 mức đồ hoạ ở 2 độ phân giải. Kiểm tra vùng đen và lỗi script; đếm các điểm ảnh lỗi (NaN, hoặc sáng quá dải half-float) trong lượt vẽ chính và chỉ ra chúng nằm trên đồ vật nào. Ở Medium và High còn bơm NaN vào lịch sử TRAA và kiểm tra nó tự sạch.
@@ -124,7 +160,9 @@ Muốn xem thử ngay thì thả file `.glb` vào app hoặc bấm nút **Cảnh
 
 `<tên>` là Michael, Tommy, CJ, Niko, Franklin, Jason, Trevor, hoặc `You` cho bàn của bạn. Thiếu điểm nào thì app tự xếp chỗ tạm.
 
-Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave. Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team.
+Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave (thêm SitTalk, Cheer, SitCheer nếu có). Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team. `scene.json` trong repo đã ghi `staff.glb`: thiếu file thì app giữ linh vật.
+
+**Minion (`staff.glb`):** xuất từ file Minion của BlenderKit bằng `blender/export_minion.py`. Script nướng clip đi bộ và nhảy của rig, viết thêm clip ngồi, gõ phím, nói chuyện, vẫy tay, mừng (`blender/minion_clips.py`), gộp lưới (21 nghìn tam giác, 1,9 MB). Áp yếm mang màu của từng người. Cách chạy và các thông số trong file (`height`, `walkSpeed`, `sitLift`): xem `app/ARCHITECTURE.md`, mục Nhân vật `.glb`.
 
 File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công khai mà mô hình thường chứa asset có bản quyền.
 
@@ -145,6 +183,7 @@ Thư mục `blender/`:
 - `make_delivery.py`: từ `office.blend` tạo `DMC-Office.blend` gọn nhẹ (texture tối đa 2048 px), mở ra là ở góc camera.
 - `open_rendered.py`: script nhúng trong file giao. Mở file, bấm **Allow Execution** là vào thẳng chế độ Rendered (Cycles); bấm **Continue Safely** thì nhấn Z → Rendered.
 - `daz_import.py`: ghép nhân vật xuất từ DAZ Studio (xem `daz/HUONG-DAN-DAZ.md`).
+- `export_minion.py` + `minion_clips.py`: biến file Minion (BlenderKit) thành `app/scene/staff.glb` cho app. `preview_glb.py`: render vài khung của từng clip trong file `.glb` để xem tư thế (Cycles CPU).
 
 Có module `bpy` (Linux, cloud):
 ```bash

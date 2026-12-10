@@ -37,6 +37,7 @@
     const review = input.includes('Team vừa nộp các phần việc');
     const who = (/^Bạn là (\w+)/.exec(input) || [])[1] || 'Nhân viên';
     const full = review ? REPORT : STEP(who);
+    if (window.__hold && !review) await window.__hold;   // a test may hold the team's steps (not Michael's review) until it lets them go
     const n = 14, speed = window.__speed || 90;
     let text = '';
     for (let i = 1; i <= n; i++) {

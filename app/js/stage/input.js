@@ -1,0 +1,227 @@
+/* Mouse, touchpad and keys: picking people, hover, pinch and two-finger pan, keyboard moves. */
+import { $ } from '../lib/dom.js';
+import { clamp } from '../lib/util.js';
+import { focusOn, resetView, rotateView, zoomBy } from './camera.js';
+import { chars } from './characters.js';
+import { G, T, api, camera, canvas, controls } from './core.js';
+import { tweens } from './effects.js';
+import { wake } from './loop.js';
+
+let selId = null,
+  hoverId = null; // the person picked (info card open) and the one under the pointer
+function select(id) {
+  selId = id;
+  for (const k in chars) chars[k].pin.el.classList.toggle('sel', k === id);
+  if (!id) G.follow = null;
+  wake();
+}
+const ray = new T.Raycaster(),
+  ndc = new T.Vector2();
+function pick(ev) {
+  if (!G.office) return null;
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, (-(ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hits = ray.intersectObjects([...Object.values(chars).map(c => c.hit), ...G.hits], false);
+  return hits.length ? hits[0].object.userData.agent : null;
+}
+/* touchpad: two fingers move the office and a pinch zooms at the cursor, as in a map; a mouse wheel still zooms. A pinch
+   comes as a wheel event with ctrlKey set (Chrome, Edge, Firefox) or as gesture events (Safari). Two-finger scrolling is told
+   from a wheel by its feel: sideways movement, fine or fractional steps, or the -3 ratio Chrome and Safari give a touchpad;
+   once seen, the rest of that swipe counts too. Caught before MapControls (capture on the parent), which would zoom. */
+const padRay = new T.Raycaster(),
+  floorAt = (cx, cy, out) => {
+    const r = canvas.getBoundingClientRect();
+    padRay.setFromCamera(new T.Vector2(((cx - r.left) / r.width) * 2 - 1, (-(cy - r.top) / r.height) * 2 + 1), camera);
+    const d = padRay.ray.direction,
+      o = padRay.ray.origin,
+      t = (controls.target.y - o.y) / (d.y || -1e-6);
+    return out.copy(o).addScaledVector(d, t);
+  };
+const pA = new T.Vector3(),
+  pB = new T.Vector3();
+function zoomAt(cx, cy, z) {
+  z = clamp(z, controls.minZoom, controls.maxZoom);
+  if (Math.abs(z - camera.zoom) < 1e-5) return;
+  floorAt(cx, cy, pA);
+  camera.zoom = z;
+  camera.updateProjectionMatrix();
+  floorAt(cx, cy, pB);
+  pA.sub(pB);
+  pA.y = 0;
+  controls.target.add(pA);
+  camera.position.add(pA); // the point under the cursor stays under it
+}
+function padPan(dx, dy) {
+  camera.getWorldDirection(fwd);
+  fwd.y = 0;
+  fwd.normalize();
+  rgt.set(-fwd.z, 0, fwd.x);
+  const u = G.unit / camera.zoom,
+    v = u / Math.max(0.34, Math.cos(controls.getPolarAngle())); // one screen pixel on the floor
+  const mx = rgt.x * dx * u - fwd.x * dy * v,
+    mz = rgt.z * dx * u - fwd.z * dy * v;
+  controls.target.x += mx;
+  controls.target.z += mz;
+  camera.position.x += mx;
+  camera.position.z += mz;
+}
+let padUntil = 0,
+  gestZ = 1;
+const takeOver = () => {
+  G.follow = null;
+  tweens.length = 0;
+};
+canvas.parentElement.addEventListener(
+  'wheel',
+  e => {
+    if (e.target !== canvas || !G.office) return;
+    const now = performance.now(),
+      px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    if (e.ctrlKey) {
+      // a pinch (or Ctrl + wheel)
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      takeOver();
+      zoomAt(e.clientX, e.clientY, camera.zoom * Math.exp(-clamp(e.deltaY * px, -50, 50) * 0.01));
+      controls.dispatchEvent({ type: 'change' });
+      wake();
+      return;
+    }
+    if (e.deltaMode !== 0) {
+      padUntil = 0;
+      return;
+    } // a mouse wheel in lines or pages: MapControls zooms
+    const like =
+      e.deltaX !== 0 ||
+      (e.wheelDeltaY && e.wheelDeltaY === -3 * e.deltaY) ||
+      (!Number.isInteger(e.deltaY) && Math.abs(e.deltaY) < 50);
+    if (like) padUntil = now + 450;
+    else if (now > padUntil || Math.abs(e.deltaY) >= 100) {
+      padUntil = 0;
+      return;
+    }
+    padUntil = now + 450;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    takeOver();
+    padPan(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, e.shiftKey && !e.deltaX ? 0 : e.deltaY);
+    controls.dispatchEvent({ type: 'change' });
+    wake();
+  },
+  { capture: true, passive: false },
+);
+canvas.addEventListener('gesturestart', e => {
+  e.preventDefault();
+  gestZ = camera.zoom;
+  takeOver();
+}); // Safari's pinch
+canvas.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, gestZ * e.scale);
+  controls.dispatchEvent({ type: 'change' });
+  wake();
+});
+canvas.addEventListener('gestureend', e => e.preventDefault());
+let down = null,
+  hoverQ = false,
+  lastMove = null;
+canvas.addEventListener('pointerdown', e => {
+  down = { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button };
+  wake();
+});
+canvas.addEventListener('pointerup', e => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y),
+    quick = performance.now() - down.t < 600,
+    b = down.b;
+  down = null;
+  if (moved < 6 && quick && b === 0 && api.onPick) api.onPick(pick(e));
+});
+canvas.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse' || down) return;
+  lastMove = e;
+  if (hoverQ) return;
+  hoverQ = true;
+  requestAnimationFrame(() => {
+    hoverQ = false;
+    const id = lastMove ? pick(lastMove) : null;
+    if (id !== hoverId) {
+      hoverId = id;
+      canvas.style.cursor = id ? 'pointer' : '';
+      wake();
+    }
+  });
+});
+canvas.addEventListener('pointerleave', () => {
+  hoverId = null;
+  canvas.style.cursor = '';
+  wake();
+});
+canvas.addEventListener('dblclick', e => {
+  const id = pick(e);
+  if (id) {
+    if (api.onPick) api.onPick(id);
+    focusOn(id);
+  }
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+const keys = new Set();
+const typing = el => el && el.closest && (el.closest('input,textarea,select,[contenteditable]') || el.closest('[role=tablist]'));
+window.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !$('#sheet-wrap').hidden) return;
+  const k = e.key.toLowerCase();
+  if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+    keys.add(k);
+    G.follow = null;
+    wake();
+    e.preventDefault();
+  } else if (k === 'q') rotateView(-1);
+  else if (k === 'e') rotateView(1);
+  else if (k === '+' || k === '=') zoomBy(1.3);
+  else if (k === '-' || k === '_') zoomBy(1 / 1.3);
+  else if (k === 'home' || k === 'r' || k === '0') resetView(true);
+  else if (k === 'f' && selId) focusOn(selId);
+  else if (k === 'h' && api.hud) api.hud();
+  else if (k === 'escape' && api.onPick) {
+    G.follow = null;
+    api.onPick(null);
+  }
+});
+window.addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+const fwd = new T.Vector3(),
+  rgt = new T.Vector3();
+function keyPan(dt) {
+  camera.getWorldDirection(fwd);
+  fwd.y = 0;
+  fwd.normalize();
+  rgt.set(-fwd.z, 0, fwd.x);
+  let mx = 0,
+    mz = 0;
+  const has = (...ks) => ks.some(x => keys.has(x));
+  if (has('w', 'arrowup')) {
+    mx += fwd.x;
+    mz += fwd.z;
+  }
+  if (has('s', 'arrowdown')) {
+    mx -= fwd.x;
+    mz -= fwd.z;
+  }
+  if (has('d', 'arrowright')) {
+    mx += rgt.x;
+    mz += rgt.z;
+  }
+  if (has('a', 'arrowleft')) {
+    mx -= rgt.x;
+    mz -= rgt.z;
+  }
+  const sp = (10 / camera.zoom) * dt;
+  controls.target.x += mx * sp;
+  controls.target.z += mz * sp;
+  camera.position.x += mx * sp;
+  camera.position.z += mz * sp;
+  controls.dispatchEvent({ type: 'change' });
+}
+
+export { hoverId, keyPan, keys, selId, select };

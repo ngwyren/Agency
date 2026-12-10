@@ -1,0 +1,140 @@
+/* The frame loop: animate, fit the shadow, render, place the tags; resize and tab changes. */
+import { clamp } from '../lib/util.js';
+import { ambient } from './ambient.js';
+import { layoutView, stepFraming } from './camera.js';
+import { chars, hoverRing, ring } from './characters.js';
+import { G, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
+import { animateColumns, fx, tweens } from './effects.js';
+import { gfxCalm, gfxWatch } from './graphics.js';
+import { hoverId, keyPan, keys, selId } from './input.js';
+import { fitShadow, shadowFit } from './lighting.js';
+import { animateChar, separate } from './movement.js';
+import { sprinkle } from './particles.js';
+import { placePins } from './pins.js';
+import { engine, ensureEngine } from './pipeline.js';
+import { A, working } from '../state.js';
+
+let raf = 0,
+  last = 0,
+  lastRender = 0,
+  awake = 0,
+  wasBusy = false;
+function wake(ms = 1600) {
+  awake = Math.max(awake, performance.now() + ms);
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick(now) {
+  raf = requestAnimationFrame(tick);
+  const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
+  last = now;
+  if (!G.office) return;
+  stepFraming(dt);
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i],
+      k = clamp((now - tw.t0) / tw.ms, 0, 1);
+    tw.fn(tw.curve(k));
+    if (k >= 1) {
+      tweens.splice(tweens.indexOf(tw), 1);
+      if (tw.done) tw.done();
+    }
+  }
+  if (keys.size) keyPan(dt);
+  controls.update();
+  if (G.follow && chars[G.follow]) {
+    const c = chars[G.follow],
+      k = 1 - Math.exp(-dt * 4),
+      dx = (c.root.position.x - controls.target.x) * k,
+      dz = (c.root.position.z - controls.target.z) * k;
+    if (Math.abs(dx) + Math.abs(dz) > 0.0005) {
+      controls.target.x += dx;
+      controls.target.z += dz;
+      camera.position.x += dx;
+      camera.position.z += dz;
+    }
+  }
+  for (const id in chars) animateChar(chars[id], dt, now);
+  separate(now);
+  sprinkle(dt);
+  animateColumns(dt);
+  for (let i = fx.length - 1; i >= 0; i--) if (fx[i](now) === false) fx.splice(i, 1);
+  for (const id in G.screens) {
+    const a = A[id],
+      m = G.screens[id];
+    if (a && working(a.st) && m.material.emissive && !m.material.map)
+      m.material.emissiveIntensity = 1.05 + Math.sin(now / 90 + id.length) * 0.1;
+  }
+  const sc = selId && chars[selId],
+    hc = hoverId && hoverId !== selId && chars[hoverId];
+  ring.visible = !!sc;
+  hoverRing.visible = !!hc;
+  if (sc) {
+    ring.position.set(sc.root.position.x, G.floorY + 0.02, sc.root.position.z);
+    ring.material.opacity = 0.75 + Math.sin(now / 260) * 0.2;
+  }
+  if (hc) hoverRing.position.set(hc.root.position.x, G.floorY + 0.02, hc.root.position.z);
+  ambient(now);
+  // no frame cap: every frame the browser offers is drawn, as fast as the screen refreshes (60, 120, 144 Hz...) and the
+  // machine keeps up; Auto graphics trades quality for speed when it cannot.
+  const ft = now - lastRender;
+  lastRender = now;
+  if (!gpuReady) {
+    wasBusy = false;
+    return;
+  }
+  if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
+  ensureEngine();
+  if (G.stream) G.stream.update(now); // levels of detail for this view
+  fitShadow();
+  // how long the picture has held still (camera and shadow frame both), eased in over 0.15 to 0.6 s
+  if (engine) {
+    const rest = now - Math.max(shadowFit.movedAt, shadowFit.refitAt);
+    engine.stillness = clamp((rest - 150) / 450, 0, 1);
+  }
+  if (engine && !window.__plain) engine.render();
+  else renderer.render(scene, camera);
+  if (window.__debug && window.__debug.grab && !window.__debug.grabbing) {
+    // test hook: read one finished frame back (headless browsers cannot screenshot a WebGPU canvas)
+    window.__debug.grabbing = true;
+    const d = new T.Vector2();
+    renderer.getDrawingBufferSize(d);
+    try {
+      engine.render();
+      const rt = engine.mainTarget; // the lit frame (with AO), before reflections and TAA
+      renderer.readRenderTargetPixelsAsync(rt, 0, 0, rt.width, rt.height, 0).then(
+        px => {
+          window.__debug.frame = { w: rt.width, h: rt.height, type: px.constructor.name, px: Array.from(px) };
+        },
+        e => {
+          window.__debug.frame = { err: String((e && e.stack) || e) };
+        },
+      );
+    } catch (e) {
+      renderer.setRenderTarget(null);
+      renderer.setOutputRenderTarget && renderer.setOutputRenderTarget(null);
+      window.__debug.frame = { err: String((e && e.stack) || e) };
+    }
+  }
+  placePins();
+  if (api.onFrame) api.onFrame();
+  if (wasBusy) gfxWatch(ft, now); // back-to-back frames say how fast the machine is (the first after a hidden tab does not)
+  wasBusy = true;
+}
+function resize() {
+  const w = canvas.clientWidth,
+    hh = canvas.clientHeight;
+  if (!w || !hh) return;
+  renderer.setSize(w, hh, false);
+  layoutView(true);
+  wake();
+}
+new ResizeObserver(resize).observe(canvas);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    last = 0;
+    wasBusy = false;
+    gfxCalm();
+    wake();
+  }
+});
+
+export { resize, wake };

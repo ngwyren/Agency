@@ -34,7 +34,7 @@ const pick = (process.env.SCENES || '').split(',').filter(Boolean);
 const SCENES = pick.length ? ALL.filter(s => pick.includes(s.name)) : ALL;
 const BLACK_MAX = 3;   // % of the picture that may be near black (good frames: under 0.2 %; the smear: 33 %)
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.cjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.cjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
 function serve(index = null) {   // index: another page to serve as index.html (experiments with a changed copy of the app)
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '') || 'index.html';
