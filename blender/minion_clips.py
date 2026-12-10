@@ -1,7 +1,7 @@
-"""The office's clips for the Minion rig, written straight onto its deform bones (used by export_minion.py).
+"""The office's clips for the Minion rigs, written straight onto its deform bones (used by export_minion.py).
 
 Poses are built in the armature's own space: the character faces -Y, +Z is up and its left hand is on +X.
-Each clip is a list of armature-space poses, one per frame, built from the rig's neutral stance ("Stop") by a few
+Each clip is a list of armature-space poses, one per frame, built from the rig's neutral stance by a few
 operations per bone, applied parent first: aim the bone along a direction, turn it about an axis, move it.
 """
 import math
@@ -81,21 +81,6 @@ def breathe(ops, t, cycles=1, depth=0.025):
     add(ops, b('Head'), 'turn', Y, 0.03 * math.sin(2 * math.pi * cycles * t + 1.1))
 
 
-def blink(ops, t, at=0.37, span=0.045):
-    """One blink at fraction `at` of the clip: the upper lid drops over the eye and lifts again."""
-    k = (t - at) / span
-    c = math.sin(math.pi * k) if 0 <= k <= 1 else 0
-    if c:
-        add(ops, 'upper eyelid', 'turn', X, 0.75 * c)
-        add(ops, 'lower eyelid', 'turn', X, -0.2 * c)
-
-
-def jaw(ops, t, cycles, open_=0.14):
-    """Chatter: the lower jaw opens and closes, unevenly so it reads as speech, not a metronome."""
-    w = 0.5 + 0.5 * math.sin(2 * math.pi * cycles * t) * math.sin(2 * math.pi * 3 * t + 0.6)
-    add(ops, 'lower jaw', 'turn', X, open_ * abs(w))
-
-
 def seated(ops, lift):
     """On a chair: hips raised to the seat, thighs forward along it, shins and feet hanging over its front."""
     add(ops, b('Hips'), 'move', lift)
@@ -105,9 +90,10 @@ def seated(ops, lift):
         add(ops, b(s + 'Foot'), 'aim', side((0.05, -1, -0.45), s))
 
 
-def author(rig, seat, bottom, fps):
+def author(rig, seat, bottom, fps, cheer=False):
     """{clip name: [armature-space pose per frame]}. seat: chair-top height, bottom: the body's lowest point at rest
-    (rig units). Every clip loops: its last pose is its first."""
+    (rig units); cheer: also write a standing Cheer (for a rig with no dance of its own). Every clip loops: its last
+    pose is its first. The face (jaw, lids, eyes) is left out: the app moves it."""
     hips = rig.head_of(b('Hips'))
     lift = Vector((0, 0, seat - bottom + 0.004))
     clips = {}
@@ -121,7 +107,6 @@ def author(rig, seat, bottom, fps):
         sway = 0.04 * math.sin(2 * math.pi * 2 * t)
         for s in (L, R):
             arms(ops, s, (0.32, -0.05 + sway, -1), (0.18, -0.4 + sway, -1))
-        blink(ops, t)
         return ops
 
     def sit(t):
@@ -130,7 +115,6 @@ def author(rig, seat, bottom, fps):
         breathe(ops, t, 2)
         for s in (L, R):
             arms(ops, s, (0.35, -0.25, -1), (0.1, -1, -0.55))          # hands resting on the lap
-        blink(ops, t, at=0.62)
         return ops
 
     def typing(t):
@@ -142,7 +126,6 @@ def author(rig, seat, bottom, fps):
             arms(ops, s, (0.3, -0.9, -0.25), (-0.3, -1, 0.05))          # hands at the desk's height, over its front edge
             tap = math.sin(2 * math.pi * 6 * t + i * math.pi) * math.sin(2 * math.pi * 2 * t + i)
             add(ops, b(s + 'Hand'), 'turn', side(X, s), 0.22 * tap)
-        blink(ops, t, at=0.71, span=0.09)
         return ops
 
     def talk_arms(ops, t):
@@ -151,13 +134,11 @@ def author(rig, seat, bottom, fps):
         arms(ops, R, (0.3, -0.1, -1), (0.15, -0.45, -1))
         add(ops, b('Head'), 'turn', X, 0.05 * math.sin(2 * math.pi * 4 * t))
         add(ops, b('Spine1'), 'turn', Z, 0.05 * g)
-        jaw(ops, t, 8)
 
     def talk(t):
         ops = {}
         breathe(ops, t, 1, 0.015)
         talk_arms(ops, t)
-        blink(ops, t, at=0.55, span=0.09)
         return ops
 
     def sit_talk(t):
@@ -175,7 +156,6 @@ def author(rig, seat, bottom, fps):
             arms(ops, s, (0.5, -0.15, 0.85), (0.3 + 0.3 * k, -0.15, 1))                    # both arms up, waving
         add(ops, b('Spine1'), 'turn', Z, 0.06 * w)
         add(ops, b('Head'), 'turn', X, -0.08)                                              # chin up
-        jaw(ops, t, 6, 0.16)
         return ops
 
     def wave(t):
@@ -186,7 +166,18 @@ def author(rig, seat, bottom, fps):
         arms(ops, R, (0.6, -0.25, 0.75), (0.25 + 0.45 * w, -0.2, 1))
         add(ops, b('Spine1'), 'turn', Y, -0.06)
         add(ops, b('Head'), 'turn', Y, 0.05 * w)
-        jaw(ops, t, 4, 0.09)
+        return ops
+
+    def cheer_up(t):
+        ops = {}
+        w = math.sin(2 * math.pi * 3 * t)
+        hop = abs(math.sin(2 * math.pi * 3 * t))
+        add(ops, b('Hips'), 'move', Vector((0, 0, 0.03 * hop)))                            # a little hop
+        for i, s in enumerate((L, R)):
+            k = w if i == 0 else -w
+            arms(ops, s, (0.5, -0.15, 0.85), (0.3 + 0.3 * k, -0.15, 1))                    # both arms up, waving
+        add(ops, b('Spine1'), 'turn', Z, 0.06 * w)
+        add(ops, b('Head'), 'turn', X, -0.08)                                              # chin up
         return ops
 
     clip('Idle', 4, idle)
@@ -196,4 +187,6 @@ def author(rig, seat, bottom, fps):
     clip('SitTalk', 2, sit_talk)
     clip('SitCheer', 2, sit_cheer)
     clip('Wave', 2, wave)
+    if cheer:
+        clip('Cheer', 2, cheer_up)
     return clips

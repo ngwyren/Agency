@@ -86,7 +86,11 @@ function say(id, text, kind, ms) {
   c.pin.bub.dataset.kind = kind || 'say';
   c.pin.bub.textContent = text;
   c.pin.bub.classList.add('on');
-  if ((kind || 'say') === 'say') c.talkUntil = clock() + (ms || 2600);
+  if ((kind || 'say') === 'say') {
+    c.talkUntil = clock() + (ms || 2600);
+    c.sayText = String(text); // the face mouths these letters (face.js)
+    c.sayAt = clock();
+  }
   if (ms)
     c.pin.timer = setTimeout(() => {
       c.pin.bub.classList.remove('on');

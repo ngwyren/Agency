@@ -175,7 +175,7 @@ function makeChar(t, k) {
     seed: k * 1.7,
     sitY: 0.17,
     top: 1.25,
-    bodyR: 0.24,
+    bodyR: 0.24, // how wide the body is (a glTF model's own is measured: gltf-characters.js), for keeping people apart
     w: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
     tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
     yaw: 0,
@@ -189,6 +189,9 @@ function makeChar(t, k) {
     phase: 0,
     cheerUntil: 0,
     talkUntil: 0,
+    sayText: '', // the last thing said, and when: the face mouths it (face.js)
+    sayAt: 0,
+    face: null, // a glTF character's face rig (face.js)
     mode: 'rest',
     modeUntil: 0,
     look: 0,

@@ -138,9 +138,9 @@ async function smearGuard(page, frames = 6, move = null) {   // move: a person t
 /* Physics, run inside the page with the people's simulation stepped by hand (window.__debug.sim):
  *  - people: to the meeting and home again the way the app sends them (one after another, the "Quy luật" gap apart), then
  *    two stress runs with everyone leaving at once: desks swapped in pairs (head-on in the aisles), three to the pantry and
- *    back; and the meeting once more with one person coming from the coffee machine. Fails when two standing people come
- *    closer than 0.42 m, when someone mid-walk stands inside furniture, or when someone is still walking after the time
- *    a walk can take.
+ *    back; and the meeting once more with one person coming from the coffee machine. Fails when two standing people press
+ *    into each other (closer than 86% of their two bodies' widths: each model's own, see gltf-characters.js), when
+ *    someone mid-walk stands inside furniture, or when someone is still walking after the time a walk can take.
  *  - paths: how far the way out of a chair and the way into one runs through furniture (over 1 m: through a desk).
  *  - break spots: every POI and every spare chair or sofa seat is walked to; there the person sits, or stands on open floor.
  *  - seats: every SEAT_ and MEET_ chair has a desk or table ahead of it.

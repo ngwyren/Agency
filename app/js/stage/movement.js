@@ -129,8 +129,7 @@ function stepAlong(c, dt, now) {
   return true;
 }
 function separate(now) {
-  const list = Object.values(chars),
-    minD = 0.5;
+  const list = Object.values(chars);
   for (
     let pass = 0;
     pass < 2;
@@ -143,8 +142,10 @@ function separate(now) {
         const ma = !!a.path && a.w.sit < 0.25,
           mb = !!b.path && b.w.sit < 0.25;
         if (!ma && !mb) continue;
-        // someone squeezing past after being stuck (see stepAlong) may brush closer, never inside the other
-        const lim = now < a.ghostUntil || now < b.ghostUntil ? 0.44 : minD;
+        // two bodies touch at the sum of their widths; a little air beyond that. Someone squeezing past after being stuck
+        // (see stepAlong) may brush closer, never inside the other
+        const touch = a.bodyR + b.bodyR,
+          lim = now < a.ghostUntil || now < b.ghostUntil ? touch * 0.9 : touch * 1.04;
         const A = a.root.position,
           B = b.root.position;
         let dx = B.x - A.x,
@@ -242,7 +243,7 @@ function animateChar(c, dt, now) {
   }
   c.stepN = stepN;
   if (c.mixer) {
-    glbPose(c, dt);
+    glbPose(c, dt, now);
     return true;
   }
   const s = Math.sin(c.phase),

@@ -58,7 +58,8 @@ function installDebugHooks() {
       plan(moves, gap).map(r => ({ id: r.id, dest: r.dest, t0: +r.t0.toFixed(2), walk: +(r.up + r.L / r.speed).toFixed(2) })),
     effects: () => ({ puffs: puffs.length, confetti: conf.length, landed: conf.filter(p => p.landed).length }),
     // runs the people forward by sec seconds without drawing, and counts what a viewer would see go wrong: two people standing
-    // inside each other (closer than 0.42 m), and someone mid-walk inside furniture
+    // inside each other (closer than 86% of their two body widths, measured from each model), and someone mid-walk
+    // inside furniture
     sim(sec, dt = 1 / 30) {
       const ids = Object.keys(chars),
         r = { frames: 0, overlaps: 0, minPair: Infinity, pair: '', offGrid: 0, offAt: [], walking: 0, ghosts: 0 };
@@ -88,7 +89,7 @@ function installDebugHooks() {
               r.minPair = d;
               r.pair = a.id + '/' + b.id;
             }
-            if (d < 0.42) r.overlaps++;
+            if (d < (a.bodyR + b.bodyR) * 0.86) r.overlaps++; // bodies pressed into each other
           }
         }
       }

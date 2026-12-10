@@ -92,7 +92,8 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `nav.js` | Lưới đi lại 0,2 m, độ cao bề mặt, tìm đường A*. |
 | `seating.js` | Chỗ ngồi: dò tia vào lưng ghế, vật dưới một điểm, chọn chỗ đứng. |
 | `characters.js` | Linh vật: hình dùng chung, dựng từng người, nhãn tên, vòng chọn. |
-| `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật. |
+| `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật; đo bề ngang thân từ chính model để tính va chạm. |
+| `face.js` | Mặt nhân vật `.glb`: miệng theo chữ đang nói, chớp mắt, ánh nhìn, cảm xúc. |
 | `movement.js` | Mỗi người mỗi khung hình: né nhau, giữ khoảng cách, đi, ngồi, gõ phím, ăn mừng. |
 | `errands.js` | Đi đâu đó: về bàn, đi cả nhóm không va nhau, chỗ họp. |
 | `ambient.js` | Lúc rảnh: đi lấy cà phê, ra ghế nghỉ. |
@@ -188,10 +189,16 @@ App không giới hạn FPS. Chế độ Tự động hạ độ phân giải, r
 
 ## Nhân vật `.glb`
 
-`scene.json` ghi `"characters": { "*": "staff.glb" }` thì cả team dùng mô hình đó thay cho linh vật. Thiếu file thì app giữ linh vật, không báo lỗi; file hỏng thì báo.
+`scene.json` ghi `"characters": { "*": "staff.glb", "CJ": "staff2.glb" }` thì CJ dùng `staff2.glb`, những người còn lại dùng `staff.glb`, thay cho linh vật. Mỗi file chỉ tải và đọc một lần dù nhiều người dùng chung. Thiếu file thì app giữ linh vật, không báo lỗi; file hỏng thì báo.
 
 - **Tên hoạt ảnh.** `stage/gltf-characters.js` đọc tên clip: Idle, Walk, Sit, Typing, Talk, SitTalk, Wave, Cheer, SitCheer. Thiếu clip nào thì dùng clip gần nhất. Người đang ngồi không bao giờ chuyển sang clip đứng, vì như thế sẽ đứng lên giữa ghế.
 - **Thông số trong file.** Phần `extras` của cảnh trong `.glb` có `height` (cao bao nhiêu mét), `walkSpeed` (clip đi bộ đi nhanh bao nhiêu m/s, để chân khớp với tốc độ đi trong app, tối đa nhanh gấp 3) và `sitLift` (ngồi thì đầu cao thêm bao nhiêu, để nhãn tên nâng theo). Thiếu thì app coi là người thật cao 1,62 m.
+- **Mặt.** `extras.face` trong file ghi xương hàm (góc ngậm, góc há), mắt, mí trên và mí dưới (góc nhắm), và shape key của miệng. `stage/face.js` chạy sau clip mỗi khung hình, theo từng lớp như mặt nhân vật trong game:
+  - **Nói:** hàm há theo từng chữ trong bong bóng thoại. Chữ a, o há rộng; e, i há vừa; m, b, p ngậm. Hết nói thì ngậm.
+  - **Chớp mắt:** nhịp theo tâm trạng, đôi khi chớp hai lần.
+  - **Ánh nhìn:** nhìn người đang nói gần đó, màn hình của mình (đọc từng dòng), đường phía trước, đồng nghiệp hoặc bạn. Mắt giật nhẹ như mắt thật, đầu xoay theo một phần.
+  - **Cảm xúc:** vui, tập trung, căng thẳng, mệt (thỉnh thoảng ngáp), ngạc nhiên khi có việc mới.
+- **Bề ngang thân.** App đo bề ngang thân từ đỉnh lưới có trọng số ở hông, cột sống, cổ và đầu. Hai người được coi là va nhau khi đứng gần hơn tổng hai bề ngang, nên Minion béo và Minion cao giữ khoảng cách khác nhau.
 - **Màu riêng từng người.** Vật liệu tên có `uniform` (hoặc `shirt`, `cloth`…) được tô màu của người đó. Với Minion đó là áp yếm.
 - **Xuất lại `staff.glb`** từ file `.blend` của Minion (BlenderKit). Mở file với script trong file bị tắt (`--disable-autoexec`):
 
@@ -199,8 +206,14 @@ App không giới hạn FPS. Chế độ Tự động hạ độ phân giải, r
 blender -b --factory-startup --disable-autoexec minion.blend --python-exit-code 1 --python blender/export_minion.py -- app/scene/staff.glb
 ```
 
+```bash
+blender -b --factory-startup --disable-autoexec minion.blend --python-exit-code 1 --python blender/export_minion.py -- app/scene/staff2.glb --rig "Small minion"
+```
+
+  File `.blend` có hai Minion: `Minion` (cao, một mắt) và `Small minion` (thấp, hai mắt). `--rig` chọn con nào, mặc định là con cao. Thông số riêng của mỗi con (cao bao nhiêu, xương hàm, mắt, mí, shape key, lưới bỏ đi, xương gộp) nằm trong bảng `RIGS` ở đầu script.
+
   Script nướng hai clip có sẵn (đi bộ, nhảy) sang xương biến dạng, viết thêm các clip văn phòng trong `blender/minion_clips.py`, gộp lưới thành một, rồi xuất GLB không nén. Xem trước từng tư thế bằng `blender/preview_glb.py`.
-- **Bản quyền.** Minion là nhân vật có bản quyền và mô hình tải từ BlenderKit. `*.glb` nằm trong `.gitignore`: `staff.glb` chỉ đăng trong artifact riêng tư, không đẩy lên repo công khai.
+- **Bản quyền.** Minion là nhân vật có bản quyền và mô hình tải từ BlenderKit. `*.glb` nằm trong `.gitignore`: `staff.glb` và `staff2.glb` chỉ đăng làm asset của artifact riêng tư, không đẩy lên repo công khai.
 
 ## three.js
 

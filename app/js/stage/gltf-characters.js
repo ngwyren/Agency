@@ -1,8 +1,10 @@
 /* Optional glTF characters with clips (Idle, Walk, Sit, Typing, Talk, Wave, …) in place of the mascots.
    A model may say, in its scene's extras, how tall to show it (height, metres), how fast its walk clip walks (walkSpeed,
-   m/s) and how far sitting raises its head (sitLift, metres): blender/export_minion.py writes all three. */
+   m/s), how far sitting raises its head (sitLift, metres) and how its face moves (face: see face.js):
+   blender/export_minion.py writes all four. How wide a person is, for keeping people apart, is measured off the model. */
 import { chars } from './characters.js';
 import { T } from './core.js';
+import { rigFace, updateFace } from './face.js';
 import { disposeTree } from './geometry.js';
 import { wake } from './loop.js';
 import { parseGlb } from './office.js';
@@ -40,7 +42,7 @@ function clipFor(c) {
   if (w.wave > 0.5) return 'wave';
   return w.talk > 0.5 ? 'talk' : 'idle';
 }
-function glbPose(c, dt) {
+function glbPose(c, dt, now) {
   const w = c.w,
     A = c.actions,
     want = clipFor(c);
@@ -56,6 +58,7 @@ function glbPose(c, dt) {
   c.model.position.z = (c.seatOff || 0) * w.sit; // forward on the seat, clear of the backrest
   c.body.position.y = c.glb.sitLift * w.sit; // the name tag rises (or sinks) with the head
   c.mixer.update(dt);
+  updateFace(c, dt, now);
 }
 function useCharacterModel(id, gltf) {
   const c = chars[id],
@@ -71,6 +74,7 @@ function useCharacterModel(id, gltf) {
     s = g.height / hgt;
   model.scale.setScalar(s);
   model.position.y = -bb.min.y * s;
+  const face = rigFace(model, meta.face);
   model.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = !(o.material && o.material.transparent); // a clear lens casts no shadow
@@ -93,6 +97,9 @@ function useCharacterModel(id, gltf) {
   c.proc.visible = false;
   c.glb = g;
   c.top = g.height + 0.2;
+  c.face = face;
+  if (c.bodyR0 === undefined) c.bodyR0 = c.bodyR;
+  c.bodyR = trunkRadius(model, s) || c.bodyR0;
   c.mixer = new T.AnimationMixer(model);
   c.actions = {};
   c.current = null;
@@ -108,6 +115,36 @@ function useCharacterModel(id, gltf) {
   }
 }
 
+/* How wide the body is: half its width across the shoulders, from the vertices the hips, spine, neck and head carry
+   (arms and legs left out, they swing), in metres at the shown scale. Side to side, not front to back: goggles stick
+   out in front, but a body is as round as its sides. The 97th percentile, so a stray vertex does not widen everyone. */
+function trunkRadius(model, s) {
+  const r = [];
+  model.traverse(o => {
+    if (!o.isSkinnedMesh || !o.skeleton) return;
+    const pos = o.geometry.attributes.position,
+      si = o.geometry.attributes.skinIndex,
+      sw = o.geometry.attributes.skinWeight;
+    if (!pos || !si || !sw) return;
+    const trunk = o.skeleton.bones.map(b => /hips|spine|neck|head(?!top)/i.test(b.name));
+    for (let i = 0; i < pos.count; i += 3) {
+      let best = 0,
+        bi = -1;
+      for (let k = 0; k < 4; k++) {
+        const w = sw.getComponent(i, k);
+        if (w > best) {
+          best = w;
+          bi = si.getComponent(i, k);
+        }
+      }
+      if (bi >= 0 && trunk[bi]) r.push(Math.abs(pos.getX(i)));
+    }
+  });
+  if (r.length < 20) return 0;
+  r.sort((a, b) => a - b);
+  return clamp(r[Math.floor(r.length * 0.97)] * s, 0.16, 0.4);
+}
+
 async function loadCharacter(buf, name, who) {
   let gltf;
   try {
@@ -116,7 +153,7 @@ async function loadCharacter(buf, name, who) {
     throw new Error('Không đọc được file nhân vật: ' + String((e && e.message) || e).slice(0, 140));
   }
   if (!gltf.scene) throw new Error('File nhân vật không có cảnh 3D nào.');
-  const ids = who === '*' ? ['Michael', ...STAFF, 'You'] : [who];
+  const ids = (who === '*' ? ['Michael', ...STAFF, 'You'] : Array.isArray(who) ? who : [who]).filter(id => chars[id]);
   for (const id of ids) useCharacterModel(id, gltf);
   wake(2000);
   return { ids, clips: (gltf.animations || []).map(a => a.name) };
@@ -134,6 +171,8 @@ function resetCharacters() {
     c.actions = null;
     c.current = null;
     c.glb = null;
+    c.face = null;
+    if (c.bodyR0 !== undefined) c.bodyR = c.bodyR0;
     c.proc.visible = true;
   }
   wake();

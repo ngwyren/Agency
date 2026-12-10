@@ -108,10 +108,15 @@ async function loadManifestScene() {
     }
     return fetchBuf('scene/' + file, 'nhân vật');
   };
-  for (const [who, file] of Object.entries(ch)) {
-    if (!(who === '*' || (WHO[who] && who !== '*')) || !safeFile(file)) continue;
+  // who wears which file: a person named on their own, else the "*" file; each file is fetched and read once
+  const wear = new Map();
+  for (const id of Object.keys(WHO)) {
+    const file = safeFile(ch[id]) ? ch[id] : safeFile(ch['*']) ? ch['*'] : null;
+    if (file) wear.set(file, [...(wear.get(file) || []), id]);
+  }
+  for (const [file, ids] of wear) {
     try {
-      await Stage.loadCharacter(await fetchChar(file), file, who);
+      await Stage.loadCharacter(await fetchChar(file), file, ids);
     } catch (e) {
       // a character file left out (a copy without the licensed model) keeps the mascots, quietly
       if (e && e.status === 404) console.info('DMC: no ' + file + ' beside the app; the mascots stay');
