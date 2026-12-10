@@ -142,6 +142,7 @@ async function smearGuard(page, frames = 6, move = null) {   // move: a person t
  *    closer than 0.42 m, when someone mid-walk stands inside furniture, or when someone is still walking after the time
  *    a walk can take.
  *  - paths: how far the way out of a chair and the way into one runs through furniture (over 1 m: through a desk).
+ *  - break spots: every POI and every spare chair or sofa seat is walked to; there the person sits, or stands on open floor.
  *  - seats: every SEAT_ and MEET_ chair has a desk or table ahead of it.
  *  - furniture: no streamed copy sinks into the floor or hangs in the air (wall- and ceiling-mounted things excepted).
  *  - rules: values are kept within their limits and saved; dust, confetti and the name-tag pop happen. */
@@ -181,6 +182,15 @@ async function physics(page, fails, notes) {
     const used2 = [];
     out.runs.late = together('late', ids.map(id => { const s = d.meetSpot(id, used2); used2.push(s); return [id, { x: s.x, z: s.z, yaw: s.yaw, sit: s.sit !== false, spot: 'meet' }]; }), gap);
     ids.forEach(id => d.goHome(id)); d.sim(30);
+    // every break spot and every spare chair or sofa seat: walk there; at the end the person sits, or stands on open floor
+    out.spots = [];
+    const breaks = [...G.pois.map(p => ({ key: p.key, x: p.x, z: p.z, yaw: p.yaw, sit: false })), ...d.spareSeats()];
+    for (const p of breaks) {
+      d.goTo('Tommy', { x: p.x, z: p.z, yaw: p.yaw, sit: !!p.sit, spot: 'poi' }); d.sim(25);
+      const c = d.chars.Tommy, P = c.root.position;
+      out.spots.push({ key: p.key, at: `${p.x.toFixed(2)},${p.z.toFixed(2)}`, arrived: !c.path, sat: c.w.sit > .5, open: G.nav.isOpen(P.x, P.z) });
+    }
+    d.goHome('Tommy'); d.sim(25);
     for (const [k, a] of Object.entries(G.anchors)) {
       if (!/^(SEAT|MEET)_/.test(k)) continue;
       const fx = Math.sin(a.yaw || 0), fz = Math.cos(a.yaw || 0);
@@ -216,6 +226,9 @@ async function physics(page, fails, notes) {
     notes.push(`physics ${tag}: closest ${s.minPair} m (${s.pair}), ${s.ghosts} ghost samples`);
   }
   for (const [tag, p] of Object.entries(r.plans)) notes.push(`physics ${tag}: set off at ${p}`);
+  const badSpots = r.spots.filter(s => !s.arrived || (!s.sat && !s.open));
+  if (badSpots.length) fails.push(`break spots: ${badSpots.map(s => `${s.key} at ${s.at} ${!s.arrived ? 'not reached' : 'standing inside furniture'}`).join('; ')}`);
+  notes.push(`break spots: ${r.spots.length} checked, ${r.spots.filter(s => s.sat).length} of them seats sat on`);
   const deep = r.legs.filter(l => l.out > 1 || l.in > 1);
   if (deep.length) fails.push(`paths through furniture (over 1 m): ${deep.map(l => `${l.tag} ${l.id} out ${l.out} in ${l.in}`).join('; ')}`);
   const blind = r.seats.filter(s => s.front == null);

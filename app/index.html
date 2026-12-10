@@ -39,9 +39,9 @@ button{cursor:pointer}
 .stage-note{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:5;max-width:min(440px,82%);padding:10px 16px;border-radius:12px;background:rgba(255,255,255,.9);color:var(--ink-2);font-weight:500;text-align:center}
 .card{background:var(--card);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border:1px solid var(--edge);border-radius:16px;box-shadow:var(--shadow)}
 .hud-off .top .tabs,.hud-off #left,.hud-off #strip,.hud-off .viewctl{display:none!important}
-/* Clean base: only the 3D office is shown for now, and the Quy luật button in the corner. Each selector below is one part of
-   the interface; take a selector out of this list to bring that part back (remove class="clean" on #app for all of them). */
-.clean .top .brand,.clean .top .tabs,.clean .top .tools>:not(#b-rules),.clean #left,.clean #strip,.clean .viewctl,.clean .dock-wrap,.clean #pins,.clean #card,.clean #panel{display:none!important}
+/* Clean base: only the 3D office is shown for now. Each selector below is one part of the interface; take a selector out of
+   this list to bring that part back (remove class="clean" on #app for all of them). */
+.clean .top .brand,.clean .top .tabs,.clean .top .tools,.clean #left,.clean #strip,.clean .viewctl,.clean .dock-wrap,.clean #pins,.clean #card,.clean #panel{display:none!important}
 .clean .tools{margin-left:auto}
 
 /* top bar */
@@ -277,23 +277,15 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
 .kbd b{font-weight:600}
 .drop{position:absolute;inset:12px;z-index:80;border:3px dashed var(--accent);border-radius:20px;background:rgba(234,240,255,.82);display:grid;place-items:center;font-size:18px;font-weight:600;color:var(--accent-ink);pointer-events:none}
 /* the rules sheet sits beside the office, which stays live behind it */
-.sheet-wrap.side{background:transparent;place-items:stretch end;pointer-events:none;left:auto;width:min(424px,100%)}   /* covers only its own strip: the office stays in view */
-.sheet-wrap.side .sheet{pointer-events:auto;width:min(400px,100%);gap:10px;background:rgba(255,255,255,.97)}   /* not fully opaque: Chromium then skipped drawing the 3D canvas above a bottom sheet */
-.mech{display:flex;flex-direction:column;gap:2px}
-.mech h3{margin:10px 0 2px}
 .rule{display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px;padding:3px 0;font-size:13px;color:var(--ink-2)}
 .rule output{font-size:13px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .rule input[type=range]{grid-column:1/-1;width:100%;height:26px;margin:0;accent-color:var(--accent)}
 .rule input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--accent)}
-.mech details{margin-top:8px;padding-top:10px;border-top:1px solid var(--line)}
-.mech summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--ink)}
-.mech textarea{width:100%;min-height:220px;margin:8px 0;resize:vertical;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink)}
 .sheet .small{font-size:13px;color:var(--ink-3)}
 .sheet .small.bad{color:var(--bad)}
 .sheet .small:empty{display:none}
 .pin.agent.pop .tag{animation:tagpop .55s cubic-bezier(.2,1.6,.4,1)}
 @keyframes tagpop{0%{transform:scale(.72)}55%{transform:scale(1.16)}100%{transform:scale(1)}}
-@media (max-width:719px){.sheet-wrap.side{place-items:end stretch;left:0;width:auto;top:auto;height:58%}.sheet-wrap.side .sheet{width:100%;max-height:100%}}
 
 @media (max-width:1179px){#left{display:none}.strip{display:flex}}
 @media (max-width:1099px){.brand span{display:none}}
@@ -328,7 +320,7 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
 </head>
 <body>
 <div id="app" class="clean">
-  <canvas id="gl" tabindex="0" aria-label="Văn phòng 3D. Kéo để di chuyển, chuột phải hoặc Shift kéo để xoay, cuộn để phóng to."></canvas>
+  <canvas id="gl" tabindex="0" aria-label="Văn phòng 3D. Kéo để di chuyển, chuột phải hoặc Shift kéo để xoay, cuộn để phóng to. Trên touchpad: vuốt hai ngón để di chuyển, chụm để phóng to."></canvas>
   <div id="pins" aria-hidden="true"></div>
   <div class="stage-note" id="stage-note">Đang dựng văn phòng 3D…</div>
 
@@ -345,7 +337,6 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
     </nav>
     <div class="tools">
       <button class="ib wide" id="b-install" type="button" aria-label="Cài thành app" title="Cài thành app" hidden><span>Cài thành app</span></button>
-      <button class="ib" id="b-rules" type="button" aria-label="Quy luật của văn phòng" title="Quy luật"></button>
       <button class="ib" id="b-scene" type="button" aria-label="Cảnh 3D và file mô hình" title="Cảnh 3D"></button>
       <button class="ib" id="b-help" type="button" aria-label="Cách điều khiển" title="Cách điều khiển"></button>
     </div>
@@ -625,7 +616,9 @@ function makeStage() {
       if (renderer.shadowMap.enabled) { api.setShadows(false); toast('Máy hơi chậm, mình tắt bóng đổ để văn phòng chạy mượt hơn. Bật lại trong Cảnh 3D.', 5000); }
       gfx.slowN = 0; return;
     }
-    if (dir > 0 && now - gfx.climbedAt < 8000) gfx.blocked[gfx.step] = now + 120000;   // the step we just climbed to was too much: leave it for two minutes
+    // the step we just climbed to was too much: never try it again this visit. Each change recompiles shaders (a visible
+    // hitch), so Auto must not keep going back and forth on a machine at the edge
+    if (dir > 0 && now - gfx.climbedAt < 8000) gfx.blocked[gfx.step] = Infinity;
     if (dir < 0) gfx.climbedAt = now;
     gfx.step = to; gfxApply(LADDER[to][0], LADDER[to][1]);
   }
@@ -762,7 +755,7 @@ function makeStage() {
   const G = { office: null, floorY: 0, bounds: new T.Box3(), center: new T.Vector3(), radius: 14, ext: { x: 30, y: 18 }, unit: .03, anchors: {}, fallback: {}, zoneCenter: {}, pois: [], screens: {}, screenTex: {}, hits: [], boards: [], tvTex: null, signTex: null, trayPos: null, nav: null, name: '', custom: false, found: [], missing: [], tris: 0, meshes: 0, follow: null, ambient: true, fc: null, sheets: [] };
   const v3 = new T.Vector3(), v3b = new T.Vector3();
   const seeded = s => () => (s = s * 16807 % 2147483647) / 2147483647;
-  // the office's rules (MECH_DEFS at the top): the live values, kept in this browser
+  // the office's rules (MECH_DEFS at the top): the live values
   const MECH = { ...MECH0 }, MECH_KEY = 'dmc-mech';
   function setMech(o, save) {
     if (o && typeof o === 'object') for (const [k, , , lo, hi, step] of MECH_DEFS) {
@@ -773,7 +766,8 @@ function makeStage() {
     if (save && store) try { store.setItem(MECH_KEY, JSON.stringify(MECH)); } catch (_) {}
     return { ...MECH };
   }
-  try { setMech(JSON.parse(store && store.getItem(MECH_KEY) || 'null')); } catch (_) {}
+  // the Quy luật sheet is gone for now: start from the defaults and drop rules saved by it, which could no longer be changed
+  try { if (store) store.removeItem(MECH_KEY); } catch (_) {}
 
   /* ---------- materials and simple shapes ---------- */
   const shared = new Set();
@@ -1151,12 +1145,15 @@ function makeStage() {
     // DMC "bean" mascots: a round capsule body in the person's team colour, big chrome-rimmed eyes, a work bib
     bThigh: new T.CapsuleGeometry(.07, .03, 4, 10).translate(0, -.05, 0), bShin: new T.CapsuleGeometry(.066, .03, 4, 10).translate(0, -.04, 0),
     bShoe: new T.SphereGeometry(.085, 14, 10).scale(1, .62, 1.35).translate(0, -.11, .03),
-    bBody: new T.CapsuleGeometry(.235, .32, 10, 24), bBelly: new T.CylinderGeometry(.24, .238, .22, 28, 1, false),
+    bBody: new T.CapsuleGeometry(.235, .32, 16, 40), bBelly: new T.CylinderGeometry(.24, .238, .22, 40, 1, false),
     bBib: new T.BoxGeometry(.2, .16, .03), bStrap: new T.BoxGeometry(.035, .26, .02), bPocket: new T.BoxGeometry(.09, .06, .012),
     bArm: new T.CapsuleGeometry(.048, .17, 4, 10).translate(0, -.13, 0), bHand: new T.SphereGeometry(.058, 12, 10).translate(0, -.26, 0),
     bRim: new T.TorusGeometry(.078, .02, 10, 28), bWhite: new T.SphereGeometry(.07, 18, 14).scale(1, 1, .45), bPupil: new T.SphereGeometry(.03, 12, 10),
     bBand: new T.CylinderGeometry(.243, .243, .05, 32, 1, true),
     bMouth: new T.TorusGeometry(.05, .012, 8, 20, Math.PI),
+    // the face's finer touches: a glint in each eye, brows, rosy cheeks
+    bGlint: new T.SphereGeometry(.014, 8, 6), bBrow: new T.CapsuleGeometry(.011, .05, 4, 8).rotateZ(Math.PI / 2),
+    bCheek: new T.SphereGeometry(.034, 14, 10).scale(1, .62, .3),
   };
   const chars = {}, pins = [];
   if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine, renderer: () => renderer, camera: () => camera,ray: (...a) => rayDist(...a), seatOffset: (...a) => seatOffset(...a), seatCache: () => seatCache, sitAt: (id, key) => { const c = chars[id], a = G.anchors[key]; if (!c || !a) return false; c.path = null; c.onArrive = null; c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = 1; c.spot = 'meet'; c.seatOff = seatOffset(c, a.x, a.z, a.yaw || 0); return c.seatOff; } });   // test hook only: tests set window.__debug before load
@@ -1165,7 +1162,7 @@ function makeStage() {
   function makeChar(t, k) {
     const root = new T.Group(), proc = new T.Group(), body = new T.Group();
     root.add(proc); proc.add(body); people.add(root);
-    const shirt = mat(t.hue, { roughness: .78 });
+    const shirt = mat(t.hue, { roughness: .42 });   // a soft-gloss vinyl toy, not cloth
     const part = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
     const hips = new T.Group(); hips.position.y = .3; body.add(hips);          // short stubby legs
     const navy = mat(0x26324f, { roughness: .82 }), dark = mat(0x1d2230, { roughness: .55 });
@@ -1183,13 +1180,20 @@ function makeStage() {
     const head = new T.Group(); head.position.y = .56; hips.add(head);
     part(CG.bBand, dark, head, 0, .02, 0);
     const RIM = mat(0xc9ced8, { roughness: .25, metalness: .85 }), WHITE = mat(0xffffff, { roughness: .35 });
+    const GLINT = mat(0xffffff, { roughness: .2, emissive: 0xffffff, emissiveIntensity: .9 }), CHEEK = mat(0xff8fa3, { roughness: .6 });
+    const eyes = [];
     for (const sx of [-1, 1]) {
       const g = new T.Group(); g.position.set(sx * .085, .02, .222); head.add(g);
-      part(CG.bRim, RIM, g); part(CG.bWhite, WHITE, g); part(CG.bPupil, EYE, g, sx * -.008, 0, .03);
+      part(CG.bRim, RIM, g); const w = part(CG.bWhite, WHITE, g);
+      const pu = part(CG.bPupil, EYE, g, sx * -.008, 0, .03); part(CG.bGlint, GLINT, pu, .012, .013, .022).castShadow = false;
+      const br = part(CG.bBrow, EYE, head, sx * .088, .13, .205); br.rotation.z = sx * -.18;
+      part(CG.bCheek, CHEEK, head, sx * .155, -.075, .19).rotation.y = sx * .55;
+      eyes.push(w, pu);
     }
     const mouth = part(CG.bMouth, EYE, head, 0, -.1, .225); mouth.rotation.z = Math.PI;
+
     const hit = new T.Mesh(CG.hit, C.hit); hit.userData = { agent: t.id }; root.add(hit);
-    const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, seed: k * 1.7, sitY: .17, top: 1.25, bodyR: .24,
+    const c = { id: t.id, root, proc, body, hips, torso, head, legs, arms, hit, eyes, blinkAt: 0, seed: k * 1.7, sitY: .17, top: 1.25, bodyR: .24,
       w: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 }, tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
       yaw: 0, tyaw: 0, path: null, pi: 0, speed: 2, onArrive: null, dest: null, spot: 'desk', phase: 0, cheerUntil: 0, talkUntil: 0, mode: 'rest', modeUntil: 0, look: 0, lookT: 0, st: 'idle', mixer: null, actions: null, current: null, model: null,
       // walking among others (see stepAlong, steer, separate) and the squash-and-stretch spring
@@ -1359,6 +1363,11 @@ function makeStage() {
     c.head.rotation.x = Math.sin(t * 8.5) * .06 * talk + .22 * c.w.read + .4 * c.w.down;
     c.lookT = lerp(c.lookT, atDesk ? c.look : 0, 1 - Math.exp(-dt * 3));
     c.head.rotation.y = c.lookT + (1 - walk) * (1 - typ) * Math.sin(t * .37 + c.seed) * .12;
+    if (c.eyes) {   // a blink every few seconds (0.14 s)
+      if (now > c.blinkAt + 140) c.blinkAt = now + 2200 + ((c.seed * 7919 + now) % 3800);
+      const b = now > c.blinkAt ? 1 - Math.sin((now - c.blinkAt) / 140 * Math.PI) * .9 : 1;
+      for (const e of c.eyes) e.scale.y = b;
+    }
     return moving || settling;
   }
   /* seating collision: find the chair's backrest with rays against the real office mesh, and sit far enough forward
@@ -1398,8 +1407,29 @@ function makeStage() {
     if (d) { c.root.position.x = d.x; c.root.position.z = d.z; if (d.yaw != null) c.tyaw = d.yaw; c.tw.sit = d.sit ? 1 : 0; c.spot = d.spot || 'free'; c.seatOff = d.sit ? seatOffset(c, d.x, d.z, d.yaw || 0) : 0; }
     if (done) done(true);
   }
+  /* a standing spot must be floor. One that lands on a chair, a stool or a sofa (a top 0.3 to 0.62 m up) becomes a seat:
+     sit there, facing away from the backrest. One inside anything else (a table, a cabinet) moves to the nearest free floor.
+     So nobody ever stands inside a chair, and any chair a walk ends at gets sat on. */
+  function seatYaw(x, z, pref) {   // the way to face on a seat: the backrest nearest behind (none found: as asked)
+    const y0 = G.floorY; let best = pref || 0, bestBack = .55;
+    for (let k = 0; k < 16; k++) {
+      const yaw = k / 16 * Math.PI * 2, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      let back = Infinity; for (const hh of [.72, .88]) back = Math.min(back, rayDist(x + fx * .05, y0 + hh, z + fz * .05, -fx, -fz, .8));
+      if (back < bestBack - .02) { bestBack = back; best = yaw; }
+    }
+    return best;
+  }
+  function fitSpot(d) {
+    if (!d || d.sit || !G.nav || !G.office || G.nav.isOpen(d.x, d.z)) return d;
+    world.updateMatrixWorld(true);
+    const h = rayDown(d.x, G.floorY + 1.3, d.z, 1.3), top = h ? 1.3 - h.d : 0;
+    if (top > .3 && top < .62) return { ...d, sit: true, yaw: seatYaw(d.x, d.z, d.yaw) };
+    const cell = G.nav.nearestFree(...G.nav.cellOf(d)); if (!cell) return d;
+    const p = G.nav.centre(...cell); return { ...d, x: p.x, z: p.z, yaw: Math.atan2(d.x - p.x, d.z - p.z) };
+  }
   function goTo(id, dest) {
     const c = chars[id]; if (!c) return Promise.resolve(false);
+    dest = fitSpot(dest);
     if (c.onArrive) { const prev = c.onArrive; c.onArrive = null; prev(false); }
     c.dest = dest; c.spot = 'moving';
     const from = { x: c.root.position.x, z: c.root.position.z };
@@ -1419,8 +1449,8 @@ function makeStage() {
      doorway, and nobody squeezes past someone taking their seat. Speeds and the time to get up are those goTo and animateChar use. */
   const UP = .18, DOWN = .3;          // seconds: out of the chair before the first step; into it after the last
   function plan(moves, gap) {
-    const R = MECH.space, list = moves.filter(([id]) => chars[id]).map(([id, dest]) => {
-      const c = chars[id], from = { x: c.root.position.x, z: c.root.position.z }, path = G.nav ? G.nav.path(from, dest, false) : [from, dest], cum = [0];
+    const R = MECH.space, list = moves.filter(([id]) => chars[id]).map(([id, dest0]) => {
+      const dest = fitSpot(dest0), c = chars[id], from = { x: c.root.position.x, z: c.root.position.z }, path = G.nav ? G.nav.path(from, dest, false) : [from, dest], cum = [0];
       for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
       const L = cum[cum.length - 1], speed = L > 9 ? MECH.hurry : MECH.walk, seated = c.w.sit > .5;
       return { id, dest, path, cum, L, speed, seated, up: c.w.sit > .25 ? UP : 0, t0: 0 };
@@ -1754,6 +1784,49 @@ function makeStage() {
     const hits = ray.intersectObjects([...Object.values(chars).map(c => c.hit), ...G.hits], false);
     return hits.length ? hits[0].object.userData.agent : null;
   }
+  /* touchpad: two fingers move the office and a pinch zooms at the cursor, as in a map; a mouse wheel still zooms. A pinch
+     comes as a wheel event with ctrlKey set (Chrome, Edge, Firefox) or as gesture events (Safari). Two-finger scrolling is told
+     from a wheel by its feel: sideways movement, fine or fractional steps, or the -3 ratio Chrome and Safari give a touchpad;
+     once seen, the rest of that swipe counts too. Caught before MapControls (capture on the parent), which would zoom. */
+  const padRay = new T.Raycaster(), floorAt = (cx, cy, out) => {
+    const r = canvas.getBoundingClientRect();
+    padRay.setFromCamera(new T.Vector2((cx - r.left) / r.width * 2 - 1, -(cy - r.top) / r.height * 2 + 1), camera);
+    const d = padRay.ray.direction, o = padRay.ray.origin, t = (controls.target.y - o.y) / (d.y || -1e-6);
+    return out.copy(o).addScaledVector(d, t);
+  };
+  const pA = new T.Vector3(), pB = new T.Vector3();
+  function zoomAt(cx, cy, z) {
+    z = clamp(z, controls.minZoom, controls.maxZoom); if (Math.abs(z - camera.zoom) < 1e-5) return;
+    floorAt(cx, cy, pA); camera.zoom = z; camera.updateProjectionMatrix(); floorAt(cx, cy, pB);
+    pA.sub(pB); pA.y = 0; controls.target.add(pA); camera.position.add(pA);   // the point under the cursor stays under it
+  }
+  function padPan(dx, dy) {
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); rgt.set(-fwd.z, 0, fwd.x);
+    const u = G.unit / camera.zoom, v = u / Math.max(.34, Math.cos(controls.getPolarAngle()));   // one screen pixel on the floor
+    const mx = rgt.x * dx * u - fwd.x * dy * v, mz = rgt.z * dx * u - fwd.z * dy * v;
+    controls.target.x += mx; controls.target.z += mz; camera.position.x += mx; camera.position.z += mz;
+  }
+  let padUntil = 0, gestZ = 1;
+  const takeOver = () => { G.follow = null; tweens.length = 0; };
+  canvas.parentElement.addEventListener('wheel', e => {
+    if (e.target !== canvas || !G.office) return;
+    const now = performance.now(), px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
+    if (e.ctrlKey) {                                       // a pinch (or Ctrl + wheel)
+      e.preventDefault(); e.stopImmediatePropagation(); takeOver();
+      zoomAt(e.clientX, e.clientY, camera.zoom * Math.exp(-clamp(e.deltaY * px, -50, 50) * .01));
+      controls.dispatchEvent({ type: 'change' }); wake(); return;
+    }
+    if (e.deltaMode !== 0) { padUntil = 0; return; }        // a mouse wheel in lines or pages: MapControls zooms
+    const like = e.deltaX !== 0 || (e.wheelDeltaY && e.wheelDeltaY === -3 * e.deltaY) || (!Number.isInteger(e.deltaY) && Math.abs(e.deltaY) < 50);
+    if (like) padUntil = now + 450; else if (now > padUntil || Math.abs(e.deltaY) >= 100) { padUntil = 0; return; }
+    padUntil = now + 450;
+    e.preventDefault(); e.stopImmediatePropagation(); takeOver();
+    padPan(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, e.shiftKey && !e.deltaX ? 0 : e.deltaY);
+    controls.dispatchEvent({ type: 'change' }); wake();
+  }, { capture: true, passive: false });
+  canvas.addEventListener('gesturestart', e => { e.preventDefault(); gestZ = camera.zoom; takeOver(); });   // Safari's pinch
+  canvas.addEventListener('gesturechange', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, gestZ * e.scale); controls.dispatchEvent({ type: 'change' }); wake(); });
+  canvas.addEventListener('gestureend', e => e.preventDefault());
   let down = null, hoverQ = false, lastMove = null;
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button }; wake(); });
   canvas.addEventListener('pointerup', e => {
@@ -1798,6 +1871,24 @@ function makeStage() {
   let simClock = 0; const clock = () => Math.max(performance.now(), simClock);   // the people's timers; a test simulation runs it ahead
   function wake(ms = 1600) { awake = Math.max(awake, performance.now() + ms); if (!raf) raf = requestAnimationFrame(tick); }
   api.wake = wake;
+  // every chair, stool and sofa that is nobody's desk or meeting seat is somewhere to sit on a break (sofas take two)
+  let seatsFor = null, seatsList = [];
+  function spareSeats() {
+    if (!G.stream || !G.nav) return [];
+    const st = G.stream.stats(); if (seatsFor === G.stream && st && !st.loading) return seatsList;
+    world.updateMatrixWorld(true);
+    const taken = Object.entries(G.anchors).filter(([k]) => /^(SEAT|MEET|STAND)_/.test(k)).map(([, a]) => a), out = [];
+    for (const b of G.stream.boxes()) {
+      if (!/chair|sofa|stool|bench|armchair|couch/i.test(b.key)) continue;
+      const cx = (b.min[0] + b.max[0]) / 2, cz = (b.min[2] + b.max[2]) / 2, wx = b.max[0] - b.min[0], wz = b.max[2] - b.min[2];
+      const spots = Math.max(wx, wz) > 1.6 ? [-.45, .45].map(o => wx > wz ? [cx + o, cz] : [cx, cz + o]) : [[cx, cz]];
+      for (const [x, z] of spots) {
+        if (taken.some(a => Math.hypot(a.x - x, a.z - z) < .45)) continue;
+        out.push({ key: 'seat:' + b.key, x, z, yaw: seatYaw(x, z, Math.atan2(G.center.x - x, G.center.z - z)), sit: true });
+      }
+    }
+    seatsFor = st && !st.loading ? G.stream : null; seatsList = out; return out;
+  }
   function ambient(now) {
     if (!G.ambient || api.busy || REDUCE || now < nextWander || !G.pois.length) return;
     nextWander = now + MECH.every * 1000 * (.6 + Math.random() * .8);
@@ -1805,9 +1896,9 @@ function makeStage() {
     if (!idle.length) return;
     const id = idle[Math.floor(Math.random() * idle.length)];
     const taken = new Set(STAFF.map(x => chars[x].spot !== 'desk' && chars[x].dest ? chars[x].dest.key : null));
-    const options = G.pois.filter(p => !taken.has(p.key + p.x)); if (!options.length) return;
+    const options = [...G.pois, ...spareSeats()].filter(p => !taken.has(p.key + p.x)); if (!options.length) return;
     const poi = options[Math.floor(Math.random() * options.length)];
-    goTo(id, { x: poi.x, z: poi.z, yaw: poi.yaw, sit: false, spot: 'poi', key: poi.key + poi.x }).then(ok => {
+    goTo(id, { x: poi.x, z: poi.z, yaw: poi.yaw, sit: !!poi.sit, spot: 'poi', key: poi.key + poi.x }).then(ok => {
       if (!ok) return;
       setTimeout(() => { const c = chars[id]; if (c.spot === 'poi' && !c.path) goHome(id); }, MECH.linger * 1000 * (.6 + Math.random() * .8));
     });
@@ -1865,10 +1956,10 @@ function makeStage() {
     if (sc) { ring.position.set(sc.root.position.x, G.floorY + .02, sc.root.position.z); ring.material.opacity = .75 + Math.sin(now / 260) * .2; }
     if (hc) hoverRing.position.set(hc.root.position.x, G.floorY + .02, hc.root.position.z);
     ambient(now);
-    const gap = busy ? 0 : api.busy ? 33 : 66;
-    if (now - lastRender < gap) return;
+    // no frame cap: every frame the browser offers is drawn, as fast as the screen refreshes (60, 120, 144 Hz...) and the
+    // machine keeps up; Auto graphics trades quality for speed when it cannot. (busy only says whether anything moved.)
     const ft = now - lastRender; lastRender = now;
-    if (!gpuReady) return;
+    if (!gpuReady) { wasBusy = false; return; }
     if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
     if (engine === null) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = false; gfxStart(); } }   // without effects, Auto still trades resolution and shadows
     if (G.stream) G.stream.update(now);   // levels of detail for this view
@@ -1881,11 +1972,11 @@ function makeStage() {
       } catch (e) { renderer.setRenderTarget(null); renderer.setOutputRenderTarget && renderer.setOutputRenderTarget(null); window.__debug.frame = { err: String(e && e.stack || e) }; }
     }
     placePins(); if (api.onFrame) api.onFrame();
-    if (busy && wasBusy) gfxWatch(ft, now);   // only back-to-back frames say how fast the machine is
-    wasBusy = busy;
+    if (wasBusy) gfxWatch(ft, now);   // back-to-back frames say how fast the machine is (the first after a hidden tab does not)
+    wasBusy = true;
   }
   if (window.__debug) Object.assign(window.__debug, {   // test hooks only (tests set window.__debug before load)
-    mech: () => MECH, goTo, goHome, homeOf, seatOf, meetSpot: (id, used) => meetSpot(id, used), rayDown, boxes: () => G.stream ? G.stream.boxes() : [],
+    mech: () => MECH, goTo, goHome, homeOf, seatOf, spareSeats: () => spareSeats(), fitSpot: d => fitSpot(d), meetSpot: (id, used) => meetSpot(id, used), rayDown, boxes: () => G.stream ? G.stream.boxes() : [],
     plan: (moves, gap) => plan(moves, gap).map(r => ({ id: r.id, dest: r.dest, t0: +r.t0.toFixed(2), walk: +(r.up + r.L / r.speed).toFixed(2) })),
     effects: () => ({ puffs: puffs.length, confetti: conf.length, landed: conf.filter(p => p.landed).length }),
     // runs the people forward by sec seconds without drawing, and counts what a viewer would see go wrong: two people standing
@@ -1956,6 +2047,28 @@ function makeStage() {
     }
     return out;
   }
+  /* a kitchen against an open edge of the floor showed its bare cabinet sides: close that edge with a wall, from the corner
+     to a little past the kitchen, as tall as the office's own walls. Only where no wall stands already. */
+  function kitchenWalls(root, stream) {
+    const B = G.bounds, y0 = G.floorY, hgt = clamp(B.max.y - y0, 2.4, 3.2), m = mat(0xf1f2f4, { roughness: .92 });
+    root.updateMatrixWorld(true); world.updateMatrixWorld(true);
+    const has = (x, z, dx, dz) => { rcO.set(x, y0 + hgt - .25, z); rc.set(rcO, rcD.set(dx, 0, dz)); rc.near = 0; rc.far = 1.6; return rc.intersectObject(root, true).some(real); };
+    for (const b of stream.boxes()) {
+      if (!/kitchen/i.test(b.key)) continue;
+      const [x0, , z0] = b.min, [x1, , z1] = b.max, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      const sides = [[B.max.x - x1, 'x', B.max.x, 1], [x0 - B.min.x, 'x', B.min.x, -1], [B.max.z - z1, 'z', B.max.z, 1], [z0 - B.min.z, 'z', B.min.z, -1]];
+      for (const [gap, ax, at, sg] of sides) {
+        if (gap > .8 || (ax === 'x' ? has(cx, cz, sg, 0) : has(cx, cz, 0, sg))) continue;
+        // along the edge: from the floor's corner nearest the kitchen to 0.6 m past its far end
+        const lo = ax === 'x' ? z0 : x0, hi = ax === 'x' ? z1 : x1, bl = ax === 'x' ? B.min.z : B.min.x, bh = ax === 'x' ? B.max.z : B.max.x;
+        const a = lo - bl < bh - hi ? bl : Math.max(bl, lo - .6), e = lo - bl < bh - hi ? Math.min(bh, hi + .6) : bh, L = e - a, th = .12;
+        const w = new T.Mesh(new T.BoxGeometry(ax === 'x' ? th : L, hgt, ax === 'x' ? L : th).translate(0, hgt / 2, 0), m);
+        const along = (a + e) / 2, across = at - sg * th / 2;
+        w.position.set(ax === 'x' ? across : along, y0, ax === 'x' ? along : across);
+        w.castShadow = w.receiveShadow = true; w.name = 'kitchen wall'; root.add(w);
+      }
+    }
+  }
   function useOffice(built) {
     gfxCalm(4000);   // the new office compiles its materials over the next frames
     seatCache.clear();
@@ -1970,6 +2083,7 @@ function makeStage() {
     if (G.bounds.isEmpty()) G.bounds.set(new T.Vector3(-10, 0, -8), new T.Vector3(10, 3, 8));
     G.bounds.getCenter(G.center); G.center.y = G.floorY;
     const size = G.bounds.getSize(new T.Vector3()); G.radius = Math.max(4, Math.hypot(size.x, size.z) / 2);
+    if (built.stream) kitchenWalls(built.root, built.stream);
     let tris = 0, meshes = 0; built.root.traverse(o => { if (o.isMesh && !o.userData.noNav && o.geometry && o.geometry.attributes.position) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
     G.tris = Math.round(tris); G.meshes = meshes;
     fitLights();
@@ -2196,9 +2310,10 @@ function makeStage() {
         e.ready = true; gpu += e.gpu; dirty = true; wake(); settle();
       } catch (err) { if (m.lv[L] === e) m.lv[L] = null; m.failed[L] = performance.now(); console.warn('stream: could not load', m.info.files[L], err); }
     }
-    // a model drawn for the first time can give one bad frame, and the anti-aliasing would keep blending it in as a dark smear:
-    // drop that history a few frames after each load
-    const settle = () => { if (engine && !stopped) { engine.resetHistory(3); wake(1500); } };
+    // a newly loaded model just gets drawn. (Its first frames used to drop the anti-aliasing history, against a dark smear that
+    // turned out to be glow, fixed with finite(). While zoomed in, models load one after another, and every drop restarted the
+    // anti-aliasing: the picture stayed grainy and blurred.)
+    const settle = () => { if (!stopped) wake(1500); };
     function drop(m, L) {
       const e = m.lv[L]; if (!e) return; m.lv[L] = null; if (e.ready) gpu -= e.gpu;
       for (const im of e.meshes) { group.remove(im); im.dispose(); }
@@ -3089,59 +3204,13 @@ $('#run-stop').addEventListener('click', e => stopByClick(e, S.run));
 const wrap = $('#sheet-wrap'), sheet = $('#sheet'); let lastFocus = null;
 function openSheet(title, ...body) {
   if (wrap.hidden) lastFocus = document.activeElement;
-  wrap.classList.remove('side'); sheet.setAttribute('aria-modal', 'true');
+  sheet.setAttribute('aria-modal', 'true');
   const x = h('button', { class: 'ib flat', type: 'button', 'aria-label': 'Đóng', onclick: closeSheet }, icon('x'));
   put(sheet, h('div', { class: 'sheet-head' }, h('h2', { id: 'sheet-title', text: title }), x), ...body);
   wrap.hidden = false; x.focus();
 }
 function closeSheet() {
-  const side = wrap.classList.contains('side');
-  wrap.hidden = true; wrap.classList.remove('side'); sheet.replaceChildren(); if (lastFocus && lastFocus.focus) lastFocus.focus();
-  if (side) layoutChrome();   // the office takes the whole screen again
-}
-// "Quy luật": every rule in MECH_DEFS as a slider or a switch, applied live while the office stays in view beside the sheet;
-// the same rules as JSON for editing in one go. Saved in this browser.
-function openRules() {
-  const ctl = {}, num = v => (+v).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-  const json = h('textarea', { id: 'mech-json', spellcheck: 'false', 'aria-label': 'Quy luật dạng JSON' });
-  const msg = h('p', { class: 'small', role: 'status' });
-  const sync = () => {
-    const v = Stage.mech();
-    for (const d of MECH_DEFS) { const c = ctl[d[0]]; if (d[7]) { c.el.value = v[d[0]]; c.out.textContent = `${num(v[d[0]])} ${d[7]}`; } else c.el.checked = !!v[d[0]]; }
-    if (document.activeElement !== json) json.value = JSON.stringify(v, null, 2);
-  };
-  const set = o => { Stage.setMech(o); sync(); msg.textContent = ''; msg.classList.remove('bad'); };
-  const groups = [...new Set(MECH_DEFS.map(d => d[1]))].map(g => [h('h3', { text: g }), ...MECH_DEFS.filter(d => d[1] === g).map(d => {
-    const [k, , label, lo, hi, step, , unit] = d, id = 'mech-' + k;
-    if (!unit) {
-      const el = h('input', { type: 'checkbox', id }); ctl[k] = { el };
-      el.addEventListener('change', () => set({ [k]: el.checked ? 1 : 0 }));
-      return h('label', { class: 'rule', for: id }, h('span', { text: label }), el);
-    }
-    const el = h('input', { type: 'range', id, min: lo, max: hi, step }), out = h('output', { for: id }); ctl[k] = { el, out };
-    el.addEventListener('input', () => set({ [k]: +el.value }));
-    return h('label', { class: 'rule', for: id }, h('span', { text: label }), out, el);
-  })]);
-  const apply = () => {
-    let o; try { o = JSON.parse(json.value); } catch (e) { msg.textContent = 'JSON chưa đúng: ' + String(e.message).slice(0, 120); msg.classList.add('bad'); return; }
-    if (!o || typeof o !== 'object' || Array.isArray(o)) { msg.textContent = 'Cần một đối tượng, ví dụ {"walk": 2.4, "dust": 0}.'; msg.classList.add('bad'); return; }
-    const odd = Object.keys(o).filter(k => !(k in MECH0));
-    json.blur(); set(o);
-    msg.textContent = odd.length ? `Đã áp dụng. Bỏ qua khoá không có: ${odd.join(', ')}.` : 'Đã áp dụng. Giá trị ngoài khoảng cho phép được đưa về giới hạn gần nhất.';
-  };
-  openSheet('Quy luật văn phòng',
-    h('p', { text: 'Chỉnh cách mọi người đi lại, nghỉ ngơi, ăn mừng và các hiệu ứng. Thay đổi có tác dụng ngay và được lưu trên trình duyệt này.' }),
-    !Stage.ok ? h('p', { class: 'small', text: 'Máy này chưa hiển thị được văn phòng 3D, nên quy luật chưa có tác dụng.' }) : null,
-    REDUCE ? h('p', { class: 'small', text: 'Máy đang bật chế độ giảm chuyển động: hiệu ứng và co giãn tạm tắt.' }) : null,
-    !$('#pins').getClientRects().length ? h('p', { class: 'small', text: 'Thẻ tên đang ẩn, nên chưa thấy hiệu ứng thẻ tên nảy lên.' }) : null,
-    h('div', { class: 'mech' }, ...groups.flat(),
-      h('details', null, h('summary', { text: 'Sửa dạng JSON' }),
-        h('p', { class: 'small', text: 'Dán hoặc sửa cả bộ quy luật rồi bấm Áp dụng. Khoá nào không ghi thì giữ nguyên.' }), json,
-        h('div', { class: 'row2' }, h('button', { class: 'btn sm', type: 'button', text: 'Áp dụng JSON', onclick: apply })))),
-    msg,
-    h('div', { class: 'row2' }, h('button', { class: 'btn sm', type: 'button', text: 'Về mặc định', onclick: () => { Stage.resetMech(); sync(); msg.classList.remove('bad'); msg.textContent = 'Đã về quy luật mặc định.'; } })));
-  wrap.classList.add('side'); sheet.setAttribute('aria-modal', 'false');
-  sync(); layoutChrome();
+  wrap.hidden = true; sheet.replaceChildren(); if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
 wrap.addEventListener('pointerdown', e => { if (e.target === wrap) closeSheet(); });
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && !wrap.hidden) closeSheet(); });
@@ -3180,7 +3249,7 @@ function openScene() {
     ok ? h('div', { class: 'row2' }, h('button', { class: 'btn sm', type: 'button', text: info.shadows ? 'Tắt bóng đổ (nhẹ máy hơn)' : 'Bật bóng đổ', onclick: () => { Stage.setShadows(!info.shadows); openScene(); } })) : null);
 }
 function openHelp() {
-  const rows = [['Kéo chuột trái', 'Di chuyển văn phòng'], ['Chuột phải hoặc Shift + kéo', 'Xoay góc nhìn'], ['Cuộn chuột, chụm hai ngón', 'Phóng to, thu nhỏ'], ['W A S D hoặc phím mũi tên', 'Di chuyển'], ['Q và E', 'Xoay 45 độ'], ['Bấm vào một người', 'Xem họ đang làm gì, giao việc riêng'], ['Bấm đúp vào một người hoặc F', 'Bay tới và đi theo người đó'], ['Home hoặc R', 'Về góc nhìn ban đầu'], ['H', 'Ẩn hoặc hiện các thẻ'], ['Esc', 'Bỏ chọn']];
+  const rows = [['Kéo chuột trái', 'Di chuyển văn phòng'], ['Chuột phải hoặc Shift + kéo', 'Xoay góc nhìn'], ['Cuộn chuột, hoặc chụm hai ngón', 'Phóng to, thu nhỏ'], ['Vuốt hai ngón trên touchpad', 'Di chuyển văn phòng'], ['W A S D hoặc phím mũi tên', 'Di chuyển'], ['Q và E', 'Xoay 45 độ'], ['Bấm vào một người', 'Xem họ đang làm gì, giao việc riêng'], ['Bấm đúp vào một người hoặc F', 'Bay tới và đi theo người đó'], ['Home hoặc R', 'Về góc nhìn ban đầu'], ['H', 'Ẩn hoặc hiện các thẻ'], ['Esc', 'Bỏ chọn']];
   openSheet('Cách điều khiển', h('div', { class: 'kbd' }, rows.flatMap(([a, b]) => [h('b', { text: a }), h('span', { text: b })])),
     h('p', { text: 'Trên điện thoại: một ngón để kéo, hai ngón để phóng to và xoay.' }));
 }
@@ -3212,16 +3281,12 @@ function freeRect() {
   const topEl = $('.top'), stripEl = $('#strip'), left = $('#left'), panel = $('#panel'), dock = $('#dock');
   const ar = app.getBoundingClientRect(), below = el => el.getBoundingClientRect().bottom - ar.top + 4;
   const shown = el => el.getClientRects().length > 0;   // false when the element or a parent is hidden (clean base, H key)
-  let top = shown(topEl) && !app.classList.contains('clean') ? below(topEl) : 12;   // the clean base keeps one button in the corner
+  let top = shown(topEl) && !app.classList.contains('clean') ? below(topEl) : 12;
   if (hud) for (const el of [$('.tabs'), stripEl]) if (shown(el)) top = Math.max(top, below(el));
   const lw = hud && shown(left) ? left.offsetLeft + left.offsetWidth + 8 : 0;
   const open = panel.classList.contains('open') && shown(panel);
   let rw = open && !phone ? W - panel.offsetLeft + 8 : 0, bottom = shown(dock) ? dock.offsetHeight + 24 : 12;
   if (open && phone) bottom = H - panel.offsetTop + 8;
-  if (!wrap.hidden && wrap.classList.contains('side')) {   // the Quy luật sheet: keep the office in view beside it (above it on a phone)
-    const r = sheet.getBoundingClientRect();
-    if (phone) bottom = Math.max(bottom, ar.bottom - r.top + 8); else rw = Math.max(rw, ar.right - r.left + 8);
-  }
   if (rw > W * .62) rw = 0;
   return { x: lw, y: top, w: Math.max(160, W - lw - rw), h: Math.max(140, H - top - bottom) };
 }
@@ -3368,9 +3433,9 @@ function start(data) {
   }
   const hot = window.claude && window.claude.hot;
   if (hot && typeof hot.snapshot === 'function') { try { hot.snapshot(() => ({ draft: taskBox.value, assignee: $('#assignee').value })); } catch (_) {} }
-  $('#b-rules').append(icon('sliders')); $('#b-scene').append(icon('cube')); $('#b-help').append(icon('help')); $('#b-install').prepend(icon('down'));
+  $('#b-scene').append(icon('cube')); $('#b-help').append(icon('help')); $('#b-install').prepend(icon('down'));
   $('#v-in').append(icon('plus')); $('#v-out').append(icon('minus')); $('#v-rl').append(icon('rotl')); $('#v-rr').append(icon('rotr')); $('#v-home').append(icon('fit'));
-  $('#b-rules').addEventListener('click', openRules); $('#b-scene').addEventListener('click', openScene); $('#b-help').addEventListener('click', openHelp);
+  $('#b-scene').addEventListener('click', openScene); $('#b-help').addEventListener('click', openHelp);
   $('#v-in').addEventListener('click', () => Stage.zoomBy(1.35)); $('#v-out').addEventListener('click', () => Stage.zoomBy(1 / 1.35));
   $('#v-rl').addEventListener('click', () => Stage.rotate(-1)); $('#v-rr').addEventListener('click', () => Stage.rotate(1)); $('#v-home').addEventListener('click', () => Stage.reset());
   new ResizeObserver(() => layoutChrome()).observe(app);

@@ -69,7 +69,7 @@ Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người 
 Nhân viên AI chỉ làm việc được khi app mở trong Claude; mở `index.html` ở nơi khác thì chỉ xem được cảnh 3D. Công việc và ghi chú huấn luyện được lưu riêng cho từng người dùng.
 
 ### Quy luật và vật lý
-Nút **Quy luật** (biểu tượng thanh trượt) mở bảng chỉnh cách văn phòng vận hành. Thay đổi áp dụng ngay và được lưu trong trình duyệt. Có thể dán cả bộ quy luật dạng JSON, hoặc bấm **Về mặc định**. Các nhóm chỉnh được:
+Bảng **Quy luật** đã được gỡ khỏi giao diện. Văn phòng chạy theo giá trị mặc định ở `MECH_DEFS` trong `app/index.html`, và các giá trị từng lưu trong trình duyệt bị bỏ qua. Các nhóm quy luật:
 - **Đi lại:** tốc độ đi, khoảng cách giữ với người khác, có né nhau hay không.
 - **Lúc rảnh:** có đi dạo không, bao lâu đi một lần, ở lại bao lâu.
 - **Họp:** giãn cách khi lần lượt vào họp.
@@ -80,12 +80,16 @@ Cách nhân vật di chuyển:
 - **Tìm đường:** A* trên lưới 0,2 m dựng từ đồ đạc. Chỗ hẹp vẫn đi được nhưng bị tính chi phí gấp 4.
 - **Né nhau:** mỗi khung hình, ai sắp chạm người khác thì nghiêng sang một bên, đi ngược chiều thì cả hai giữ bên phải. Sau đó những ai còn đứng quá gần bị đẩy tách ra. Ai kẹt quá 2 giây thì tìm đường lại và được lách qua, nhưng không bao giờ lọt vào người khác.
 - **Đi cả nhóm** (vào họp, về bàn): mỗi người đứng dậy vào lúc không ai đang đi, đứng dậy hay ngồi xuống ở gần mình, nên không ai chen nhau ở cửa.
-- **Ngồi:** độ ngồi sâu được đo bằng tia quét vào lưng ghế và mép bàn.
+- **Ngồi:** độ ngồi sâu được đo bằng tia quét vào lưng ghế và mép bàn. Chỗ dừng nào rơi vào ghế, ghế đẩu hay sofa thì người đó ngồi xuống, quay lưng về phía tựa ghế. Chỗ rơi vào bàn hay tủ thì dời ra sàn trống gần nhất. Lúc rảnh, mọi người còn ra ngồi ở bất kỳ ghế trống nào không thuộc bàn làm việc hay phòng họp.
+- **Bếp:** cạnh sàn trống cạnh bếp được che bằng một bức tường cao bằng tường văn phòng.
+
+Điều khiển: kéo chuột để di chuyển, lăn chuột để phóng to. Trên touchpad: vuốt hai ngón để di chuyển, chụm hai ngón để phóng to tại con trỏ. App vẽ mọi khung hình trình duyệt cho phép, theo tần số màn hình (60, 120, 144 Hz…), không giới hạn thêm. Chế độ Tự động giảm chất lượng nếu máy không theo kịp. Khi đã hạ một mức, nó không tự nâng lại mức đó trong lần mở này, để không phải biên dịch lại shader liên tục.
 
 Kiểm tra engine: `node app/test/engine-test.cjs`. Test cần Playwright và bộ văn phòng tải theo luồng (xem phần Blender bên dưới).
 - **Đồ hoạ:** chạy 3 mức đồ hoạ ở 2 độ phân giải. Kiểm tra vùng đen và lỗi script; đếm các điểm ảnh lỗi (NaN, hoặc sáng quá dải half-float) trong lượt vẽ chính và chỉ ra chúng nằm trên đồ vật nào. Ở Medium và High còn bơm NaN vào lịch sử TRAA và kiểm tra nó tự sạch.
 - **Vật lý:** người chạm nhau (kể cả khi có người từ chỗ nghỉ vào họp muộn), đi xuyên đồ, ghế không có bàn, đồ lơ lửng.
-- **Quy luật:** giá trị giữ trong giới hạn, lưu được và có hiệu ứng.
+- **Quy luật:** giá trị giữ trong giới hạn và có hiệu ứng.
+- **Chỗ nghỉ:** đi tới từng chỗ nghỉ và từng ghế, sofa trống; tới nơi phải ngồi xuống, hoặc đứng trên sàn trống.
 
 Ảnh chụp và báo cáo được ghi vào `app/test/out/`. Ghi chú nghiên cứu các engine WebGPU khác: `docs/nghien-cuu-engine-webgpu.md`.
 
