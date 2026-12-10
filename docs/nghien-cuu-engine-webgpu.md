@@ -22,7 +22,7 @@ Môi trường nghiên cứu chặn forum và tài liệu của Babylon, blogs.w
 Chưa làm, để sau:
 - **Crowd có sẵn (navcat, recast-navigation-js):** chỉ đáng thêm khi số người nhiều hơn khoảng 10. Hiện văn phòng chỉ có 8 người.
 - **Rapier:** chỉ cần khi có vật thể động, ví dụ đẩy ghế hay ném đồ.
-- **three.js r188:** nâng cấp khi bản này phát hành. Bản này chỉ sửa đầu vào của TRAA, nên app vẫn phải tự làm sạch đầu vào của bloom.
+- **three.js r188 chính thức:** app đã chạy bản build từ nhánh dev (188dev, commit 92d35b8, 10/12/2026). Khi r188 phát hành thì build lại từ tag. Bản dev chỉ sửa đầu vào của TRAA, nên app vẫn tự làm sạch đầu vào của bloom.
 - **Occlusion culling:** ít lợi với góc nhìn isometric và khoảng 100 bản sao đồ.
 - **Texture KTX2:** dùng `gltfpack -tc` khi cần giảm bộ nhớ.
 
@@ -87,7 +87,7 @@ Các engine khác, ưu tiên thấp:
 - **Quy tắc reset history:**
   - Chỉ reset khi đổi kích thước hoặc render scale, đổi preset đồ hoạ, hoặc camera cắt cảnh.
   - Không reset theo streaming.
-- **[Trung bình/thấp] Nâng lên r188 khi phát hành.** Bản này thêm:
+- **[Đã làm] Chạy bản build nhánh dev 188dev (commit 92d35b8).** Test low/medium/high đều qua. Bản này thêm:
   - fix tangent cho instanced/batched mesh (#35653)
   - velocity tách theo từng camera (#35775)
   - lớp `Reprojection` (#35605)

@@ -395,7 +395,7 @@ mark.vx{background:var(--warn-soft);color:var(--warn);font-weight:600;border-rad
   <div class="sheet-wrap" id="sheet-wrap" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"></div></div>
   <div class="drop" id="drop" hidden>Thả file .glb vào đây để đưa vào văn phòng</div>
 </div>
-<script src="vendor/three-r187-webgpu.min.js"></script>
+<script src="vendor/three-r188dev-webgpu.min.js"></script>
 <script>
 {
 'use strict';
@@ -679,7 +679,13 @@ function makeStage() {
     };
     const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
     ssrPass.quality.value = .5; ssrPass.maxDistance.value = 6; ssrPass.thickness.value = .03; ssrPass.intensity && (ssrPass.intensity.value = .9); ssrPass.resolutionScale = .5;
-    const aoTerm = aoPass.getTextureNode().sample(F.screenUV).r;
+    // AO noise: GTAO rotates its samples by a per-pixel noise pattern. three's default keeps that pattern the same every frame,
+    // so TRAA has nothing to average and the grain stays (and shows plainly while zooming, when TRAA drops history). With
+    // temporal filtering the pattern changes each frame and TRAA smooths it; a light 4-tap blur takes off what is left.
+    aoPass.useTemporalFiltering = true;
+    const aoTex = aoPass.getTextureNode(), px = F.vec2(1.5).div(F.screenSize);
+    const aoTerm = aoTex.sample(F.screenUV.add(px.mul(F.vec2(-1, -1)))).r.add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(1, -1)))).r)
+      .add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(-1, 1)))).r).add(aoTex.sample(F.screenUV.add(px)).r).mul(.25);
     // contact shadows: the baked floor and walls are unlit, so the live AO is also multiplied over the final image (gently)
     const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, .5)), color.a), ssr = ssrPass.rgb;
     // the level comes from the graphics settings (gfx above); a slow machine steps down a level only after resolution
@@ -695,7 +701,11 @@ function makeStage() {
     // out of its history within a few frames, but that rests on how a GPU treats NaN in min/max, which differs between GPUs.
     const keepFinite = node => {
       const setup = node.setup;
-      node.setup = function (builder) { const r = setup.call(this, builder), m = this._resolveMaterial; if (m && m.colorNode) m.colorNode = finite(m.colorNode); return r; };
+      node.setup = function (builder) {   // r187 resolves through colorNode, the newer TRAA (see the vendor header) through fragmentNode
+        const r = setup.call(this, builder), m = this._resolveMaterial;
+        if (m && m.fragmentNode) m.fragmentNode = finite(m.fragmentNode); else if (m && m.colorNode) m.colorNode = finite(m.colorNode);
+        return r;
+      };
       return node;
     };
     const glow = () => FX.bloom(finite(color, 16), .14, .3, 1.05);   // 16: a lone glint glows, it does not flood the screen

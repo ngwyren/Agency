@@ -43,7 +43,7 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Michael mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
 
 - `index.html`: toàn bộ app.
-- `vendor/three-r187-webgpu.min.js`: three.js r187 bản WebGPU (giấy phép MIT), gói sẵn TSL, GLTFLoader, MapControls và các hiệu ứng GTAO, SSR, TRAA, SMAA, Bloom (gói vẫn có SSGI và Sharpen nhưng app không dùng).
+- `vendor/three-r188dev-webgpu.min.js`: three.js bản WebGPU build từ nhánh dev mới nhất (188dev, commit 92d35b8, giấy phép MIT), gói sẵn TSL, GLTFLoader + Meshopt, MapControls và các hiệu ứng GTAO, SSR, TRAA (bản mới có chặn NaN/Inf, variance clipping, kiểm tra disocclusion), SMAA, Bloom, Sharpen. Bỏ SSGI vì app không dùng.
 - `scene/scene.json`: chọn file 3D cho văn phòng (`model`) và cho nhân vật (`characters`).
 
 **Engine hình ảnh (DMC Render).** App vẽ bằng WebGPU; máy hoặc trình duyệt không có WebGPU thì tự chạy WebGL 2 với cùng các hiệu ứng. Mỗi khung hình:
