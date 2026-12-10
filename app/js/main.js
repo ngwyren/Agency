@@ -97,11 +97,21 @@ async function loadManifestScene() {
       );
     }
   } else if (!opened) Stage.useDefault();
-  const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {};
+  // a character file can live as an artifact asset too (urls: file -> /_blob/<id>); the copy in scene/ is the fallback
+  const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {},
+    curls = man && man.urls && typeof man.urls === 'object' ? man.urls : {};
+  const fetchChar = async file => {
+    if (typeof curls[file] === 'string' && BLOB.test(curls[file])) {
+      try {
+        return await fetchBuf(curls[file], 'nhân vật');
+      } catch (_) {}
+    }
+    return fetchBuf('scene/' + file, 'nhân vật');
+  };
   for (const [who, file] of Object.entries(ch)) {
     if (!(who === '*' || (WHO[who] && who !== '*')) || !safeFile(file)) continue;
     try {
-      await Stage.loadCharacter(await fetchBuf('scene/' + file, 'nhân vật'), file, who);
+      await Stage.loadCharacter(await fetchChar(file), file, who);
     } catch (e) {
       // a character file left out (a copy without the licensed model) keeps the mascots, quietly
       if (e && e.status === 404) console.info('DMC: no ' + file + ' beside the app; the mascots stay');
