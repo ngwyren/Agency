@@ -51,11 +51,19 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 - GTAO tính bóng góc khuất ở nửa độ phân giải; bóng này chỉ đè lên phần ánh sáng môi trường.
 - Pass chính vẽ cảnh đã chiếu sáng.
 - SSR tạo phản chiếu trên sàn bóng, kính và kim loại.
-- TRAA khử răng cưa và làm sạch nhiễu.
+- TRAA khử răng cưa và làm sạch nhiễu. Độ trong suốt quanh văn phòng cũng lấy từ TRAA, nên viền văn phòng không còn nhấp nháy.
 - Bloom nhẹ cho màn hình và mảng đèn.
-- Cuối cùng chỉnh màu (Neutral).
+- Chỉnh màu trong ánh sáng tuyến tính (ấm hơn một chút, màu đậm hơn một chút), rồi đường cong AgX hoặc Neutral.
 
 Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, đã có cả ánh sáng dội, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
+
+**Bóng mặt trời:**
+- Mặt trời cao khoảng 52°. Bóng rơi ra khỏi chân đồ vật nên nhìn rõ khối; trên sàn, bóng có màu xanh navy nhạt như bóng dưới trời.
+- Khung bóng chỉ phủ vùng đang thấy trên màn hình. Nhìn toàn cảnh thì phủ cả văn phòng; phóng to vào bàn thì cùng số texel phủ vài mét nên bóng nét hơn nhiều lần.
+- Kích thước khung đổi theo bậc 12% và trượt theo từng texel nguyên, nên viền bóng đứng yên khi kéo camera. Khi đang zoom, khung chỉ nở ra ngay; thu lại để làm nét thì chờ camera dừng.
+- Bộ lọc bóng là 16 mẫu đặt cố định trên đĩa hướng dương, mỗi mẫu là một phép so sánh 2×2 phần cứng. Viền bóng mềm và không có hạt. three.js đã bỏ `PCFSoftShadowMap`; bộ lọc PCF mặc định thì dùng 5 mẫu xoay ngẫu nhiên từng điểm ảnh nên viền bóng bị lấm tấm.
+
+**Nhân vật:** áo có lớp phủ bóng như đồ chơi vinyl và một dải rim light mềm dọc viền để nổi trên sàn trắng. Mỗi người có một vệt bóng mềm dưới chân, hiện ở mọi mức, kể cả khi tắt bóng.
 
 Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
 - **High:** mọi hiệu ứng trên, AO và SSR đủ độ phân giải, bóng 4K.
@@ -91,7 +99,12 @@ Kiểm tra engine: `node app/test/engine-test.cjs`. Test cần Playwright và b�
 - **Quy luật:** giá trị giữ trong giới hạn và có hiệu ứng.
 - **Chỗ nghỉ:** đi tới từng chỗ nghỉ và từng ghế, sofa trống; tới nơi phải ngồi xuống, hoặc đứng trên sàn trống.
 
-Ảnh chụp và báo cáo được ghi vào `app/test/out/`. Ghi chú nghiên cứu các engine WebGPU khác: `docs/nghien-cuu-engine-webgpu.md`.
+Ảnh chụp và báo cáo được ghi vào `app/test/out/`.
+
+Kiểm định shading: `node app/test/shading-audit.cjs` (khoảng 40 phút trong trình duyệt headless).
+- Ở mỗi mức đồ hoạ và mỗi góc nhìn (toàn cảnh, bàn làm việc, bếp cận cảnh), test ẩn nhân vật, giữ camera đứng yên rồi chụp 4 ảnh cách nhau 1,5 giây. Khi không có gì chuyển động, mọi khác biệt giữa các ảnh đều do renderer: khử răng cưa không ổn định, nhiễu chạy, bóng rung.
+- Báo cáo tỷ lệ điểm ảnh nhấp nháy, độ hạt và vùng đen, kèm bản đồ nhấp nháy (đỏ: lệch hơn 12 mức sáng, vàng: hơn 4).
+- Test fail khi có lỗi script, cảnh báo shader/NaN, vùng đen quá 3%, hoặc quá 1% điểm ảnh nhấp nháy mạnh. Mức thường gặp là 0,1–0,15%, chủ yếu ở cạnh mảnh khi nhìn toàn cảnh. Ghi chú nghiên cứu các engine WebGPU khác: `docs/nghien-cuu-engine-webgpu.md`.
 
 ### Thay văn phòng 3D
 1. Trong Blender: File › Export › glTF 2.0, chọn glTF Binary (`.glb`), +Y Up, không nén (Draco, Meshopt, KTX2). Đơn vị mét, sàn ở cao độ 0.

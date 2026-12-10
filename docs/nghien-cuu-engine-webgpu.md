@@ -142,3 +142,38 @@ Các engine khác, ưu tiên thấp:
    - r183: `PostProcessing` → `RenderPipeline`
    - r179: `TRAAPassNode` → `TRAANode`
    - r181: `setResolution` → `setResolutionScale`
+
+## Kiểm định shading (10/12/2026)
+
+Đo bằng `app/test/shading-audit.cjs`, trên WebGL 2 headless. Số liệu là % điểm ảnh lệch hơn 12 mức sáng giữa các ảnh khi camera đứng yên.
+
+| Mức / góc nhìn | Trước | Sau |
+|---|---|---|
+| Medium, toàn cảnh | 0,49 | 0,12 |
+| Medium, bếp | 0,21 | 0,11 |
+| High, toàn cảnh | 0,24 | 0,085 |
+| High, bàn làm việc | 0,10 | 0,11 |
+| High, bếp | 0,10 | 0,08 |
+
+Mức Low không nhấp nháy, cả trước và sau.
+
+Đã tìm ra và sửa:
+- **Viền bóng lấm tấm hạt.**
+  - Nguyên nhân: three.js dev đã bỏ `PCFSoftShadowMap` và tự chuyển sang PCF 5 mẫu, xoay theo nhiễu IGN cố định trên màn hình. Với bán kính 6 texel, viền bóng thành lớp hạt cố định. Mức Low không có TRAA nên thấy rõ, còn khi camera chạy thì hạt trượt trên bóng.
+  - Cách sửa: `shadow.filterNode` 16 mẫu cố định, cách nhau dưới 1 texel, đặt `shadowMap.type = PCFShadowMap` (để giữ sampler so sánh có lọc tuyến tính).
+- **Viền văn phòng nhấp nháy.**
+  - Nguyên nhân: alpha của canvas lấy từ pass chính đã bị rung jitter mà không được TRAA lấy trung bình.
+  - Cách sửa: lấy alpha từ đầu ra của TRAA.
+- **Bóng ít tác dụng.**
+  - Nguyên nhân: mặt trời gần đỉnh đầu (68°) nên bóng nằm khuất dưới đồ. Khung bóng lại phủ cả văn phòng nên mỗi texel khoảng 1,7 cm.
+  - Cách sửa: hạ mặt trời xuống khoảng 52°, và khung bóng bám theo vùng nhìn, có bước kích thước và snap texel.
+
+Đã thử nhưng bỏ:
+- **RCAS (`sharpen`) sau TRAA ở High:** độ hạt tăng từ 0,95 lên 1,23, nhấp nháy cũng tăng.
+- **Nới variance clipping của TRAA khi đứng yên:** giảm nhấp nháy ở chi tiết mảnh nhưng dễ để lại vệt sau người và bóng đang di chuyển. Không làm.
+
+Vẫn còn:
+- **Nhấp nháy nhẹ ở chi tiết dưới 1 điểm ảnh:** bàn phím, nan gỗ quầy lễ tân, chân ghế khi nhìn xa. Đây là giới hạn thường gặp của TAA.
+- **Cảnh báo `uv not found` (vô hại):** do vài model đồ nội thất không có UV và cũng không có texture.
+- **SSGI:** không dùng. Node này tính hướng nhìn theo camera phối cảnh, không hợp với camera orthographic, lại tạo nhiễu.
+

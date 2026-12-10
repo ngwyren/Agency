@@ -623,7 +623,7 @@ function makeStage() {
     gfx.step = to; gfxApply(LADDER[to][0], LADDER[to][1]);
   }
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.type = T.PCFShadowMap;   // PCFSoft is gone from three's WebGPU renderer (it fell back to PCF with a warning)
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1;
   renderer.setClearColor(0x000000, 0);
@@ -633,6 +633,17 @@ function makeStage() {
   const hemi = new T.HemisphereLight(0xffffff, 0xd4dae6, 1.45);
   const sun = new T.DirectionalLight(0xffffff, 2.35);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+  /* Soft shadow edges without grain. three's PCF takes 5 taps turned by a per-pixel noise and leaves the grain for TAA to
+     average: on Low (no TAA) and while the camera moves it shows as speckled shadow edges. These 16 taps sit on a fixed
+     sunflower disk instead, each a hardware 2x2 comparison, close enough together (under a texel apart) to blend into a
+     smooth edge with no noise at all. The disk is SHADOW_SOFT texels wide; fitShadow keeps texels small where you look. */
+  const SHADOW_SOFT = 2.2, SHADOW_TAPS = Array.from({ length: 16 }, (_, i) => { const r = Math.sqrt((i + .5) / 16), a = i * 2.399963 + .4; return [Math.cos(a) * r, Math.sin(a) * r]; });
+  const shadowSpread = T.TSL.uniform(new T.Vector2(SHADOW_SOFT / 2048, SHADOW_SOFT / 2048));
+  sun.shadow.filterNode = T.TSL.Fn(({ depthTexture, shadowCoord }) => {
+    let sum = null;
+    for (const [x, y] of SHADOW_TAPS) { const t = T.TSL.texture(depthTexture, shadowCoord.xy.add(T.TSL.vec2(x, y).mul(shadowSpread))).compare(shadowCoord.z); sum = sum ? sum.add(t) : t; }
+    return sum.mul(1 / SHADOW_TAPS.length);
+  });
   const fill = new T.DirectionalLight(0xe4ebff, 0.55);
   const world = new T.Group(), people = new T.Group(), fxg = new T.Group();
 
@@ -708,10 +719,14 @@ function makeStage() {
       };
       return node;
     };
+    /* colour grade, in linear light before the tone curve (white balance and saturation belong there): a touch warmer and a
+       touch richer, since AgX greys colours out a little, and a hint more contrast. No noise, a few instructions a pixel. */
+    const grade = c => F.cdl ? F.cdl(F.vec4(c, 1), F.vec3(1.02, 1, .975), F.vec3(0), F.vec3(1.04), F.float(1.1)).rgb : c;
     const glow = () => FX.bloom(finite(color, 16), .14, .3, 1.05);   // 16: a lone glint glows, it does not flood the screen
     let traa = null, resetIn = 0;   // kept so its history can be dropped (see resetHistory)
-    const beauty = finite(shaded.add(ssr));
+    const beauty = finite(F.vec4(shaded.rgb.add(ssr), color.a));
     const outputs = {
+      // (RCAS sharpening after TRAA was tried here: the shading audit measured more grain and flicker on High, so no)
       2: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))).add(glow()),
       1: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))),
       0: () => (traa = null, FX.smaa(color)),
@@ -720,8 +735,11 @@ function makeStage() {
       const ultra = level >= 2;
       aoPass.resolutionScale = ultra ? 1 : .5; ssrPass.resolutionScale = ultra ? 1 : .5; ssrPass.quality.value = ultra ? .8 : .5;
       sun.shadow.mapSize.set(ultra ? 4096 : 2048, ultra ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      shadowSpread.value.setScalar(SHADOW_SOFT / sun.shadow.mapSize.x); shadowFit.key = '';
       main.contextNode = level >= 1 ? F.builtinAOContext(aoTerm) : null;
-      const o = outputs[level](); rp.outputNode = F.vec4(o.rgb, color.a); rp.needsUpdate = true;   // keep the canvas see-through around the room
+      // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
+      // jittered and never averaged, so the office's outline used to crawl (the shading audit's flicker map lit it up red)
+      const o = outputs[level](); rp.outputNode = F.vec4(grade(o.rgb), traa ? traa.a : color.a); rp.needsUpdate = true;
     }
     build();
     return {
@@ -755,7 +773,6 @@ function makeStage() {
     scene.environment = custom ? studioEnv() : null; scene.environmentIntensity = custom ? .85 : 1;
     renderer.toneMapping = custom ? T.AgXToneMapping : T.NeutralToneMapping; renderer.toneMappingExposure = custom ? 1.25 : 1;
     hemi.intensity = custom ? .55 : 1.45; sun.intensity = custom ? 2.6 : 2.35; fill.intensity = custom ? .25 : .55;
-    sun.shadow.radius = custom ? 6 : 1;
   }
   scene.add(hemi, sun, sun.target, fill, fill.target, world, people, fxg);
 
@@ -782,6 +799,15 @@ function makeStage() {
   /* ---------- materials and simple shapes ---------- */
   const shared = new Set();
   const mat = (() => { const cache = new Map(); return (hex, o = {}) => { const k = hex + '|' + JSON.stringify(o); let m = cache.get(k); if (!m) { m = new T.MeshStandardMaterial(Object.assign({ color: hex, roughness: .82, metalness: 0 }, o)); cache.set(k, m); shared.add(m); } return m; }; })();
+  /* the mascots' vinyl: a soft rim light along the silhouette so they read against the white floor, and on the shirt a clear
+     coat, the glossy finish of a vinyl toy. Orthographic camera: the view direction is +z in view space for every pixel. */
+  const toy = (() => { const cache = new Map(); return (hex, o = {}) => {
+    const k = hex + '|' + JSON.stringify(o); let m = cache.get(k); if (m) return m;
+    const F = T.TSL; m = new (o.clearcoat ? T.MeshPhysicalNodeMaterial : T.MeshStandardNodeMaterial)(Object.assign({ color: hex, roughness: .82, metalness: 0 }, o));
+    const edge = F.smoothstep(.45, .95, F.float(1).sub(F.normalView.z.clamp(0, 1))).mul(F.normalWorld.y.mul(.5).add(.5));
+    m.emissiveNode = F.mix(F.materialColor.rgb, F.vec3(1), .55).mul(edge.mul(.34));   // well under the glow threshold
+    cache.set(k, m); shared.add(m); return m;
+  }; })();
   const C = {
     plate: mat(0xf2f4f8, { roughness: .95 }), wall: mat(0xf8f9fb, { roughness: .9 }), white: mat(0xfbfcfd, { roughness: .55 }), light: mat(0xdde2ea, { roughness: .7 }),
     mid: mat(0xb3bccb, { roughness: .55 }), dark: mat(0x252c3d, { roughness: .45 }), chair: mat(0xc6d2ea, { roughness: .85 }), chairDark: mat(0x353d52, { roughness: .7 }),
@@ -1169,13 +1195,23 @@ function makeStage() {
   if (window.__debug) Object.assign(window.__debug, { chars, G: () => G, api, engine: () => engine, renderer: () => renderer, camera: () => camera,ray: (...a) => rayDist(...a), seatOffset: (...a) => seatOffset(...a), seatCache: () => seatCache, sitAt: (id, key) => { const c = chars[id], a = G.anchors[key]; if (!c || !a) return false; c.path = null; c.onArrive = null; c.root.position.set(a.x, G.floorY, a.z); c.yaw = c.tyaw = a.yaw || 0; c.w.sit = c.tw.sit = 1; c.spot = 'meet'; c.seatOff = seatOffset(c, a.x, a.z, a.yaw || 0); return c.seatOff; } });   // test hook only: tests set window.__debug before load
   const SKIN = mat(0xf0cfb5, { roughness: .7 }), PANTS = mat(0x2b3245, { roughness: .8 }), SHOE = mat(0x1b2130, { roughness: .6 }), EYE = mat(0x1b2130, { roughness: .3 });
   const SIT_Y = -.17;
+  /* a soft contact shadow under each mascot: grounds them at every level, also with shadows off or under a desk's shadow.
+     A plain fade on a floor quad, no sampling, so no noise; it stays out of depth and normals (transparent). */
+  const footBlob = (() => { let g = null, m = null; return () => {
+    if (!m) {
+      const F = T.TSL; g = new T.PlaneGeometry(.78, .78).rotateX(-Math.PI / 2);
+      m = new T.MeshBasicNodeMaterial({ color: 0x1b2a4a, transparent: true, depthWrite: false });
+      m.opacityNode = F.smoothstep(.5, .06, F.uv().sub(.5).length()).mul(.32); shared.add(m);
+    }
+    const o = new T.Mesh(g, m); o.position.y = .014; o.renderOrder = 1; o.userData.noNav = true; return o;
+  }; })();
   function makeChar(t, k) {
     const root = new T.Group(), proc = new T.Group(), body = new T.Group();
-    root.add(proc); proc.add(body); people.add(root);
-    const shirt = mat(t.hue, { roughness: .42 });   // a soft-gloss vinyl toy, not cloth
+    root.add(proc); proc.add(body); people.add(root); root.add(footBlob());
+    const shirt = toy(t.hue, { roughness: .45, clearcoat: .55, clearcoatRoughness: .2 });   // a soft-gloss vinyl toy, not cloth
     const part = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
     const hips = new T.Group(); hips.position.y = .3; body.add(hips);          // short stubby legs
-    const navy = mat(0x26324f, { roughness: .82 }), dark = mat(0x1d2230, { roughness: .55 });
+    const navy = toy(0x26324f, { roughness: .82 }), dark = mat(0x1d2230, { roughness: .55 });
     const legs = [-1, 1].map(sx => {
       const thigh = new T.Group(); thigh.position.set(sx * .1, 0, 0); hips.add(thigh); part(CG.bThigh, navy, thigh);
       const knee = new T.Group(); knee.position.y = -.1; thigh.add(knee); part(CG.bShin, navy, knee); part(CG.bShoe, dark, knee);
@@ -1973,6 +2009,7 @@ function makeStage() {
     if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
     if (engine === null) { try { engine = makeEngine(); } catch (e) { console.warn('DMC Render off:', e); engine = false; gfxStart(); } }   // without effects, Auto still trades resolution and shadows
     if (G.stream) G.stream.update(now);   // levels of detail for this view
+    fitShadow();
     if (engine && !window.__plain) engine.render(); else renderer.render(scene, camera);
     if (window.__debug && window.__debug.grab && !window.__debug.grabbing) {        // test hook: read one finished frame back (headless browsers cannot screenshot a WebGPU canvas)
       window.__debug.grabbing = true; const d = new T.Vector2(); renderer.getDrawingBufferSize(d);
@@ -1986,7 +2023,7 @@ function makeStage() {
     wasBusy = true;
   }
   if (window.__debug) Object.assign(window.__debug, {   // test hooks only (tests set window.__debug before load)
-    mech: () => MECH, goTo, goHome, homeOf, seatOf, spareSeats: () => spareSeats(), fitSpot: d => fitSpot(d), meetSpot: (id, used) => meetSpot(id, used), rayDown, boxes: () => G.stream ? G.stream.boxes() : [],
+    controls: () => controls, mech: () => MECH, goTo, goHome, homeOf, seatOf, spareSeats: () => spareSeats(), fitSpot: d => fitSpot(d), meetSpot: (id, used) => meetSpot(id, used), rayDown, boxes: () => G.stream ? G.stream.boxes() : [],
     plan: (moves, gap) => plan(moves, gap).map(r => ({ id: r.id, dest: r.dest, t0: +r.t0.toFixed(2), walk: +(r.up + r.L / r.speed).toFixed(2) })),
     effects: () => ({ puffs: puffs.length, confetti: conf.length, landed: conf.filter(p => p.landed).length }),
     // runs the people forward by sec seconds without drawing, and counts what a viewer would see go wrong: two people standing
@@ -2042,9 +2079,55 @@ function makeStage() {
   }
   function fitLights() {
     const c = G.center, r = G.radius;
-    sun.position.set(c.x - r * .62, G.floorY + r * 1.5 + 6, c.z + r * .5); sun.target.position.copy(c);
+    // the sun ~52 degrees up (it was ~68, nearly overhead): shadows fall clear of what casts them, so desks and people stand
+    // on the floor with visible shape instead of hiding their shadow underneath, as in most isometric games
+    const sd = r * 1.6 + 8; sun.position.set(c.x - sd * .48, G.floorY + sd * .79, c.z + sd * .38); sun.target.position.copy(c);
     const sc = sun.shadow.camera, e = r * 1.12 + 2; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = .5; sc.far = r * 5 + 40; sc.updateProjectionMatrix();
     fill.position.set(c.x + r, G.floorY + r, c.z - r * .4); fill.target.position.copy(c);
+    shadowFit.full = e; shadowFit.key = '';
+  }
+  /* The sun's shadow map covers only what is on screen. Zoomed out that is the whole office, as before; zoomed in to a desk
+     the same 2048/4096 texels cover a few metres, so shadows get several times sharper. A caster and the shadow it throws
+     share the same spot in the light's view, so fitting the receivers in view (floor to head height) covers their casters.
+     Like a game's shadow cascade, the size moves in 12% steps and the window slides in whole texels: when the camera pans,
+     each texel keeps sampling the same place, so shadow edges hold still instead of crawling. */
+  const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, cam: '', movedAt: 0 };
+  const fitO = new T.Vector3(), fitD = new T.Vector3(), fitP = new T.Vector3();
+  function fitShadow() {
+    if (!G.office || !renderer.shadowMap.enabled) return;
+    const sc = sun.shadow.camera, full = shadowFit.full, n = sun.shadow.mapSize.x;
+    sc.position.copy(sun.position); sc.lookAt(sun.target.position); sc.updateMatrixWorld(true);   // as three places it at render
+    shadowFit.inv.copy(sc.matrixWorld).invert(); camera.updateMatrixWorld();
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const u of [-1, 1]) for (const v of [-1, 1]) {
+      fitO.set(u, v, -1).unproject(camera); fitD.set(u, v, 1).unproject(camera).sub(fitO);
+      for (const hgt of [0, 2.8]) {
+        if (Math.abs(fitD.y) < 1e-6) continue;
+        const t = (G.floorY + hgt - fitO.y) / fitD.y; fitP.copy(fitO).addScaledVector(fitD, t).applyMatrix4(shadowFit.inv);
+        x0 = Math.min(x0, fitP.x); x1 = Math.max(x1, fitP.x); y0 = Math.min(y0, fitP.y); y1 = Math.max(y1, fitP.y);
+      }
+    }
+    if (!(x1 > x0)) return;
+    const step = s => Math.min(2 * full, 6 * Math.pow(1.12, Math.ceil(Math.log(Math.max(6, s) / 6) / Math.log(1.12))));
+    let w = step(x1 - x0 + 1.2), hh = step(y1 - y0 + 1.2);
+    // grow at once (nothing on screen may fall outside), but sharpen only once the view holds still for a moment: one clean
+    // step instead of shadow edges swimming through every zoom step of a gesture
+    const now = performance.now(), cam = camera.matrixWorld.elements.join() + camera.zoom;
+    if (cam !== shadowFit.cam) { shadowFit.cam = cam; shadowFit.movedAt = now; }
+    if (now - shadowFit.movedAt < 180 && shadowFit.w) { if (w < shadowFit.w) w = shadowFit.w; if (hh < shadowFit.h) hh = shadowFit.h; }
+    if (now - shadowFit.movedAt < 400) wake(400);   // be around to sharpen when it settles
+    const tw = w / n, th = hh / n;
+    let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    cx = clamp(cx, -full + w / 2, full - w / 2); cy = clamp(cy, -full + hh / 2, full - hh / 2);   // never past the office
+    if (w >= 2 * full) cx = 0; if (hh >= 2 * full) cy = 0;
+    cx = Math.round(cx / tw) * tw; cy = Math.round(cy / th) * th;
+    const key = [cx, cy, w, hh, n].map(x => x.toFixed(5)).join();
+    if (key === shadowFit.key) return;
+    shadowFit.key = key; shadowFit.w = w; shadowFit.h = hh;
+    sc.left = cx - w / 2; sc.right = cx + w / 2; sc.bottom = cy - hh / 2; sc.top = cy + hh / 2; sc.updateProjectionMatrix();
+    // receivers are pushed out along their normal by ~2 texels, against acne; never under 2 cm, since the casters are the
+    // coarse stand-ins (within 12 mm of the drawn furniture) and a tighter bias would let them shade the real surface
+    sun.shadow.normalBias = Math.max(.02, 2 * Math.max(tw, th));
   }
   function openSpots(n, cx, cz) {          // free floor cells nearest to (cx, cz), at least 1.1 m apart, with room around them
     const nav = G.nav, out = [], c0 = nav.nearestFree(...nav.cellOf({ x: cx, z: cz }));
@@ -2200,7 +2283,8 @@ function makeStage() {
         : new T.MeshBasicMaterial({ map, color: tint });
       if (src) src.dispose();
       o.castShadow = o.receiveShadow = false; o.userData.keep = true;
-      const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ opacity: .34 }));
+      // the live shadow over the baked floor: a deep cool blue rather than grey, like shade lit by the sky
+      const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ color: 0x1b2a4a, opacity: .4 }));
       catcher.position.y = .002; catcher.receiveShadow = true; catcher.visible = renderer.shadowMap.enabled; catcher.userData = { keep: true, noNav: true }; o.add(catcher);
     }
     tameMaterials(root, new Set(baked));
