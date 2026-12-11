@@ -129,6 +129,7 @@ function useOffice(built) {
     anchors: built.anchors,
     pois: built.pois,
     screens: built.screens,
+    keys: built.keys || {}, // where each person's keyboard is (fitScreens)
     hits: built.hits,
     boards: built.boards || [],
     name: built.name,
@@ -263,6 +264,112 @@ const ZONE_KEY = {
   staff: 'staff',
   team: 'staff',
 };
+/* Each person's computer, found from their seat: the monitor that looks at it (stream.json gives every computer model its
+   display box and its keys box, in the model's own space, looking along +z). The live picture is laid exactly on that
+   display, 2 mm in front of the glass and leaning back with it. Returns each person's keys: where a typing Minion's hands
+   go (reach.js). */
+function fitScreens(screens, st, anchors) {
+  const keys = {},
+    glass = {},
+    mons = [];
+  for (const r of st.instances) {
+    const info = st.models[r.m];
+    if (!info || !info.screen || !Array.isArray(r.t) || r.t.length !== 16) continue;
+    const M = new T.Matrix4().fromArray(r.t),
+      [a, b] = info.screen;
+    mons.push({
+      info,
+      M,
+      dc: new T.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2).applyMatrix4(M),
+      n: new T.Vector3(0, 0, 1).transformDirection(M),
+    });
+  }
+  for (const id in screens) {
+    const seat = anchors['SEAT_' + id] || anchors['STAND_' + id];
+    if (!seat) continue;
+    let best = null,
+      bd = 1.6;
+    for (const o of mons) {
+      const dx = seat.x - o.dc.x,
+        dz = seat.z - o.dc.z,
+        d = Math.hypot(dx, dz);
+      if (dx * o.n.x + dz * o.n.z > 0.15 && d < bd) [bd, best] = [d, o]; // nearest of those that look at the seat
+    }
+    if (!best) continue;
+    const { info, M, n } = best,
+      [a, b] = info.screen,
+      m = screens[id];
+    // the display's bottom is at its front (b z), its top leans back (a z); a flat one has both the same
+    const P = [
+      [a[0], a[1], b[2]],
+      [b[0], a[1], b[2]],
+      [b[0], b[1], a[2]],
+      [a[0], b[1], a[2]],
+    ].map(([x, y, z]) => new T.Vector3(x, y, z + 0.002).applyMatrix4(M));
+    const face = new T.Vector3().crossVectors(P[1].clone().sub(P[0]), P[2].clone().sub(P[0])).dot(n) > 0; // wound to face the viewer
+    m.updateWorldMatrix(true, false);
+    const toLocal = m.matrixWorld.clone().invert(),
+      geo = new T.BufferGeometry();
+    geo.setAttribute(
+      'position',
+      new T.Float32BufferAttribute(
+        P.flatMap(p => p.clone().applyMatrix4(toLocal).toArray()),
+        3,
+      ),
+    );
+    geo.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    geo.setIndex(face ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
+    geo.computeVertexNormals();
+    m.geometry = geo; // the file's own geometry may be shared, so it is left alone
+    delete m.userData.panel;
+    // the glass as a rectangle a typist's head must stay in front of (reach.js): a corner, its sides, its normal
+    const ux = P[1].clone().sub(P[0]),
+      uy = P[3].clone().sub(P[0]);
+    glass[id] = {
+      o: P[0],
+      ux: ux.clone().normalize(),
+      uy: uy.clone().normalize(),
+      lx: ux.length(),
+      ly: uy.length(),
+      n: n.clone(),
+    };
+  }
+  /* the keys the person types on: the nearest in front of their seat (the keyboard at the desk's front edge), with the
+     desk's top and front edge (the keyboard lies 1 cm in from it: build_office_plan.py) and the keyboard's own footprint,
+     which a typing Minion's body and hands must stay out of (reach.js) */
+  for (const id in screens) {
+    const seat = anchors['SEAT_' + id];
+    if (!seat) continue;
+    let best = null,
+      bd = 1;
+    for (const r of st.instances) {
+      const info = st.models[r.m];
+      if (!info || !info.keys || !Array.isArray(r.t) || r.t.length !== 16) continue;
+      const M = new T.Matrix4().fromArray(r.t),
+        [ka, kb] = info.keys,
+        front = new T.Vector3((ka[0] + kb[0]) / 2, kb[1], kb[2]).applyMatrix4(M), // the middle of the keys' near edge, on top
+        f = new T.Vector3(0, 0, -1).transformDirection(M).setY(0).normalize(), // the way the sitter looks at them
+        dx = front.x - seat.x,
+        dz = front.z - seat.z,
+        d = Math.hypot(dx, dz);
+      if (dx * f.x + dz * f.z > 0.1 && d < bd) {
+        const [ba, bb] = info.box,
+          near = new T.Vector3((ba[0] + bb[0]) / 2, 0, bb[2]).applyMatrix4(M); // the keyboard's front, on the desk
+        bd = d;
+        best = {
+          front,
+          f,
+          w: kb[0] - ka[0],
+          top: near.y,
+          edge: near.addScaledVector(f, -0.01),
+          set: [bb[0] - ba[0], bb[2] - ba[2]],
+        };
+      }
+    }
+    if (best) keys[id] = { ...best, r: new T.Vector3().crossVectors(best.f, new T.Vector3(0, 1, 0)), glass: glass[id] || null }; // r: the sitter's right
+  }
+  return keys;
+}
 async function loadOffice(buf, name, streamed) {
   // streamed: { st: stream.json, fetchFile } when the furniture comes as separate files
   let gltf;
@@ -437,10 +544,12 @@ async function loadOffice(buf, name, streamed) {
   tameMaterials(root, new Set(baked));
   // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
   if (!skinned(root) && !window.__noMerge) mergeStatic(root);
-  let stream = null;
+  let stream = null,
+    keys = {};
   if (streamed) {
     // the furniture: each model in its own files, at the level of detail the screen can show
     stream = makeStreamer(streamed.st, streamed.fetchFile, root);
+    keys = fitScreens(screens, streamed.st, anchors);
     await stream.ready;
     for (const h of stream.hits) {
       hits.push(h);
@@ -464,6 +573,7 @@ async function loadOffice(buf, name, streamed) {
     missing,
     trayPos: null,
     stream,
+    keys,
   });
   return stageInfo();
 }

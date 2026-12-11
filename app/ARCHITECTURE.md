@@ -187,6 +187,7 @@ App không giới hạn FPS. Chế độ Tự động bắt đầu ở mức Med
 | Đổi hình linh vật | `stage/characters.js` |
 | Đổi nhân vật Minion (động tác, chiều cao, màu yếm) | `blender/minion_clips.py`, `blender/export_minion.py`, rồi xuất lại `scene/staff.glb` (xem mục Nhân vật `.glb`) |
 | Đổi cách chọn hoạt ảnh cho nhân vật `.glb` | `stage/gltf-characters.js` |
+| Đổi cách gõ phím, cúi, chống xuyên bàn | `stage/reach.js` |
 | Đổi cách đi, né, ngồi | `stage/movement.js`, `stage/errands.js`, `stage/nav.js`, `stage/seating.js` |
 | Thêm hiệu ứng trong văn phòng | `stage/effects.js` hoặc `stage/particles.js` |
 | Thêm việc lúc rảnh, đổi điểm, câu nói, ứng dụng trên màn hình | `team/life.js`; cách chạy ở `stage/life.js`, chỗ nghỉ ở `stage/places.js`, màn hình ở `stage/screens.js` |
@@ -229,6 +230,7 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
   - **Chớp mắt:** nhịp theo tâm trạng, đôi khi chớp hai lần.
   - **Ánh nhìn:** nhìn người đang nói gần đó, màn hình của mình (đọc từng dòng), đường phía trước, đồng nghiệp hoặc bạn. Mắt giật nhẹ như mắt thật, đầu xoay theo một phần.
   - **Cảm xúc:** vui, tập trung, căng thẳng, mệt (thỉnh thoảng ngáp), ngạc nhiên khi có việc mới.
+- **Gõ phím, không xuyên đồ.** `stage/reach.js` chạy sau clip mỗi khung hình khi người đang gõ ở bàn mình. Người cúi về phía bàn phím (gập ở ngực), hai tay đặt lên bàn phím bằng IK hai xương, các ngón gõ lần lượt. Mỗi 3 khung hình, vài trăm điểm trên da (bụng, ngực, đầu, tay) được đo với mặt bàn, mép bàn, bàn phím và mặt kính màn hình. Bụng chạm mép bàn thì người lùi trên ghế, ngực hoặc mặt chạm bàn hay màn hình thì cúi ít lại, tay chạm bàn thì nâng tay lên. Vị trí bàn phím, mép bàn, mặt bàn và mặt kính lấy từ `G.keys` (`office.js` → `fitScreens`). Bàn phím và chuột là model riêng, tách khỏi iMac và bộ Mac Studio (`blender/split_keyboards.cjs`), nằm cách mép bàn 1 cm (`blender/place_keyboards.py`).
 - **Bề ngang thân.** App đo bề ngang thân từ đỉnh lưới có trọng số ở hông, cột sống, cổ và đầu. Hai người được coi là va nhau khi đứng gần hơn tổng hai bề ngang, nên Minion béo và Minion cao giữ khoảng cách khác nhau.
 - **Màu riêng từng người.** Vật liệu tên có `uniform` (hoặc `shirt`, `cloth`…) được tô màu của người đó. Với Minion đó là áp yếm.
 - **Xuất lại `staff.glb`** từ file `.blend` của Minion (BlenderKit). Mở file với script trong file bị tắt (`--disable-autoexec`):

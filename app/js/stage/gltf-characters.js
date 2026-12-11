@@ -9,6 +9,7 @@ import { rigFace, updateFace } from './face.js';
 import { disposeTree } from './geometry.js';
 import { wake } from './loop.js';
 import { parseGlb } from './office.js';
+import { reachKeys, releaseKeys } from './reach.js';
 import { clamp } from '../lib/util.js';
 import { STAFF, WHO } from '../team/team.js';
 
@@ -72,9 +73,12 @@ function glbPose(c, dt, now) {
   if (A.walk) A.walk.timeScale = clamp(c.speed / c.glb.walkSpeed, 0.5, 4); // the feet keep up with the walk (paceOf keeps it in reach)
   // down onto a low seat or up onto a high one: the sitting clip is made for one seat height (seat), this seat's is seatTop
   const lower = c.seatTop != null && c.glb.seat ? clamp(c.seatTop - c.glb.seat, -0.3, 0.2) : 0;
-  c.model.position.set(0, c.glb.y0 + lower * w.sit, (c.seatOff || 0) * w.sit); // forward on the seat, clear of the backrest
+  // forward on the seat, clear of the backrest, and further while typing if the arms are short (reach.js)
+  c.model.position.set(0, c.glb.y0 + lower * w.sit, ((c.seatOff || 0) + (c.scoot || 0) * w.type) * w.sit);
   c.body.position.y = (c.glb.sitLift + lower) * w.sit; // the name tag rises (or sinks) with the head
+  releaseKeys(c);
   c.mixer.update(dt);
+  reachKeys(c, now); // typing: lean in, hands on the keys
   updateFace(c, dt, now);
 }
 function useCharacterModel(id, gltf) {
@@ -111,6 +115,7 @@ function useCharacterModel(id, gltf) {
   }
   if (c.top0 === undefined) c.top0 = c.top;
   c.model = model;
+  c.reach = undefined; // the new model's arm bones are found when it first types (reach.js)
   c.root.add(model);
   c.proc.visible = false;
   c.glb = g;

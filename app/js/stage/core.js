@@ -85,6 +85,8 @@ Object.assign(controls, {
   rotateSpeed: 0.55,
   zoomSpeed: 1.1,
 });
+// left drag moves the office, the middle button (pressed, not rolled) and the right one turn it; the wheel zooms (input.js)
+controls.mouseButtons = { LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.ROTATE, RIGHT: T.MOUSE.ROTATE };
 
 const G = {
   office: null,
@@ -99,6 +101,7 @@ const G = {
   zoneCenter: {},
   pois: [],
   screens: {},
+  keys: {}, // each person's keyboard: where a typing Minion puts its hands (office.js fitScreens)
   screenTex: {},
   hits: [],
   boards: [],

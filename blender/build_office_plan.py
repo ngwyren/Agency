@@ -412,9 +412,9 @@ glass_wall(-5.5, -8, -5.5, -2.5)
 put('kit:rug3', -8.4, -5.3, 'front', s=1.4, max_faces=10)
 # L-shaped desk: its 2.8 m top runs across the room towards the visitors, the lower wing goes back on Michael's left
 put('Executive office desk', -8.4, -5.56, 'left', max_faces=3000, name='DESK_Daniel')     # top: x -9.8..-7.0, z -5.41..-4.51, 0.78 m
-put('Executive Chair', -8.3, -6.05, 'front', max_faces=14000)
-marker('SEAT_Daniel', -8.3, -6.05, 'front')
-put('Mac Studio computer set', -8.3, -4.95, 'back', h=.78, max_faces=15000, tex=512)       # display, Mac Studio, keyboard, mouse
+put('Executive Chair', -8.3, -5.78, 'front', max_faces=14000)                              # 0.37 m off the desk's edge, like the team's
+marker('SEAT_Daniel', -8.3, -5.78, 'front')
+put('Mac Studio computer set', -8.3, -4.8, 'back', h=.78, max_faces=15000, tex=512)        # display and Mac Studio at the back (keyboard: below)
 put('Paper piles::Pile_5', -7.45, -4.95, 'back', h=.78, turn=.25, max_faces=2500, tex=512)
 put('IPhone 17 Pro and MacBook M4 Pro Set::iphone', -8.95, -5.2, 'back', h=.78, turn=-.3, max_faces=1500, tex=256)
 put('E700 Wireless Bluetooth Headphones', -9.5, -6.1, 'right', h=.68, max_faces=3000, tex=256)   # on the lower wing
@@ -439,12 +439,13 @@ def screen(who, x, z, cy, looks, w, ht):
     sc.location = P(x, z, cy); sc.data.materials.append(mat('screen', '#18233b', .3))
 def imac(x, z, looks, h, who=None):
     """iMac standing at (x, z) whose screen looks `looks` (towards the person using it); for a named person also the
-    SCREEN_ panel, laid just over the iMac's glass (which sits 6.5 cm behind the model's centre)."""
+    SCREEN_ panel, laid just over the iMac's glass (6.8 cm behind the model's centre, 50.5 x 28.6 cm; the app lays the
+    picture on the glass itself: office.js fitScreens)."""
     put('Apple iMac 2024', x, z, looks, h=h, max_faces=10000, tex=512)
     if not who: return
-    dx, dz = TOWARD[looks]; back = -.059
-    screen(who, x + dx * back, z + dz * back, h + .27, looks, .47, .265)
-screen('Daniel', -8.27, -4.90, 1.08, 'back', .59, .33)       # over Michael's Studio Display, whose own glass shows plain white (measured)
+    dx, dz = TOWARD[looks]; back = -.066
+    screen(who, x + dx * back, z + dz * back, h + .2946, looks, .505, .286)
+screen('Daniel', -8.33, -4.72, 1.08, 'back', .59, .33)       # over Michael's Studio Display, whose own glass shows plain white (measured)
 names_n, names_s = ['Niko', 'CJ', 'Tommy'], ['Trevor', 'Jason', 'Franklin']
 EMBODY = dict(max_faces=15000, tex=512)
 for i, x in enumerate((-2.2375, -1.4125, -.5875, .2375)):  # the set's own chair spots, 1.225 m off the table's middle
@@ -456,13 +457,16 @@ put('plant:snake', 2.1, -7.5)
 # ---------- staff: two rows of paired desks; the six sit back to back across the middle aisle ----------
 ROW_A, ROW_B, XS = -.8, 3.2, (-1.8, 0., 1.8)
 team_a, team_b = ['Tommy', 'CJ', 'Niko'], ['Franklin', 'Jason', 'Trevor']
+SMALL = ('CJ', 'Franklin', 'Trevor')                         # the smaller Minion (staff2.glb)
 def workplace(x, z, face, who=None):
     """Desk centred at (x, z) with its sitter facing `face`; monitor, chair, and anchors for a named person."""
     d = 1 if face == 'back' else -1                          # the sitter sits behind the desk, looking towards `face`
     top = .725                                               # the Electric desk's top (measured)
     put('Electric desk', x, z, face, max_faces=4000, name=('DESK_' + who) if who else 'Desk')
-    imac(x - .15, z - d * .18, OPP[face], top, who)           # the screen looks back at the sitter
-    sx, sz = x - .1, z + d * .78
+    imac(x - .15, z - d * .23, OPP[face], top, who)           # at the back of the desk, the screen looking back at the sitter
+    # a Minion's belly is rounder than the seat finder allows for: the chair stands back so it stays clear of the desk's
+    # edge (the smaller Minion's, the rounder, 6 cm more)
+    sx, sz = x - .1, z + d * (.85 + (.06 if who in SMALL else 0))
     put('HM Embody Chair White/White', sx, sz, face, turn=rnd.uniform(-.25, .25), **EMBODY)
     if who:
         marker('SEAT_' + who, sx, sz, face)
@@ -470,7 +474,7 @@ def workplace(x, z, face, who=None):
         r = rnd.random()                                     # a little of the person's own things at the free left end
         if r < .45: put('E700 Wireless Bluetooth Headphones', x - .72, z - d * .22, OPP[face], h=top, turn=rnd.uniform(-.4, .4), max_faces=3000, tex=256)
         elif r < .85: put('Paper piles::Pile_5', x - .66, z - d * .15, face, h=top, turn=rnd.uniform(-.3, .3), max_faces=2500, tex=512)
-        if rnd.random() < .5: put('IPhone 17 Pro and MacBook M4 Pro Set::iphone', x + .15, z + d * .22, face, h=top, turn=rnd.uniform(-.5, .5), max_faces=1500, tex=256)
+        if rnd.random() < .5: put('IPhone 17 Pro and MacBook M4 Pro Set::iphone', x - .5, z + d * .25, face, h=top, turn=rnd.uniform(-.5, .5), max_faces=1500, tex=256)   # left of the keyboard
     elif rnd.random() < .35: put('Paper piles::Pile_3', x + .4, z - d * .15, face, h=top, turn=rnd.uniform(-.3, .3), max_faces=1500, tex=512)
 for i, x in enumerate(XS):
     workplace(x, ROW_A - .41, 'front')                       # outer side of row A (spare seats)
@@ -484,10 +488,10 @@ for z in (ROW_A, ROW_B):                                     # low divider betwe
 
 # ---------- your approval desk: reception counter facing the team ----------
 put('kit:reception', 0, 6.4, 'back')
-put('Office Chair', 0, 7.2, 'back', max_faces=12000, tex=512)        # faces the counter, like SEAT_You
-marker('SEAT_You', 0, 7.2, 'back')
+put('Office Chair', 0, 7.18, 'back', max_faces=12000, tex=512)       # faces the counter, like SEAT_You
+marker('SEAT_You', 0, 7.18, 'back')
 marker('STAND_Report', .2, 5.35, 'front', h=0)
-imac(-.4, 6.55, 'front', .75, 'You')                          # you sit on the front side, facing the team
+imac(0, 6.28, 'front', .75, 'You')                            # you sit on the front side, facing the team
 
 # ---------- pantry (back right) ----------
 # corner kitchen (IKEA Voxtorp: tall fridge, oven and hob, upper cabinets, sink on the short leg along the right wall)

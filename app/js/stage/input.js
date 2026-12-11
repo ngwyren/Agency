@@ -25,6 +25,27 @@ function pick(ev) {
   const hits = ray.intersectObjects([...Object.values(chars).map(c => c.hit), ...G.hits], false);
   return hits.length ? hits[0].object.userData.agent : null;
 }
+/* A mouse wheel zooms at the cursor, smoothly, a step per notch. Told from a touchpad by its notches: lines or pages, or a
+   wheelDelta in whole 120s that is not the touchpad's -3 ratio (macOS gives a mouse wheel fine, fractional deltaY, which
+   alone would read as a touchpad and move the office instead). */
+let zGoal = 0,
+  zRaf = 0;
+const zAt = [0, 0];
+function zoomStep() {
+  zRaf = 0;
+  const z = camera.zoom + (zGoal - camera.zoom) * 0.3,
+    done = Math.abs(zGoal - z) < zGoal * 0.002;
+  zoomAt(zAt[0], zAt[1], done ? zGoal : z);
+  controls.dispatchEvent({ type: 'change' });
+  wake();
+  if (!done) zRaf = requestAnimationFrame(zoomStep);
+}
+function wheelZoom(cx, cy, notches) {
+  zGoal = clamp((zRaf ? zGoal : camera.zoom) * Math.pow(1.18, -notches), controls.minZoom, controls.maxZoom);
+  zAt[0] = cx;
+  zAt[1] = cy;
+  if (!zRaf) zRaf = requestAnimationFrame(zoomStep);
+}
 /* touchpad: two fingers move the office and a pinch zooms at the cursor, as in a map; a mouse wheel still zooms. A pinch
    comes as a wheel event with ctrlKey set (Chrome, Edge, Firefox) or as gesture events (Safari). Two-finger scrolling is told
    from a wheel by its feel: sideways movement, fine or fractional steps, or the -3 ratio Chrome and Safari give a touchpad;
@@ -88,10 +109,19 @@ canvas.parentElement.addEventListener(
       wake();
       return;
     }
-    if (e.deltaMode !== 0) {
-      padUntil = 0;
+    const notch =
+      e.deltaMode !== 0 ||
+      (!e.deltaX && e.wheelDeltaY && e.wheelDeltaY % 120 === 0 && e.wheelDeltaY !== -3 * e.deltaY) ||
+      (Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 100);
+    if (notch && now > padUntil) {
+      // a mouse wheel: zoom at the cursor, one step a notch
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      takeOver();
+      const n = e.wheelDeltaY ? -e.wheelDeltaY / 120 : Math.sign(e.deltaY) * Math.max(1, Math.abs(e.deltaY * px) / 100);
+      wheelZoom(e.clientX, e.clientY, clamp(n, -4, 4));
       return;
-    } // a mouse wheel in lines or pages: MapControls zooms
+    }
     const like =
       e.deltaX !== 0 ||
       (e.wheelDeltaY && e.wheelDeltaY === -3 * e.deltaY) ||
@@ -126,9 +156,13 @@ canvas.addEventListener('gestureend', e => e.preventDefault());
 let down = null,
   hoverQ = false,
   lastMove = null;
+let rightAt = 0; // the last plain right click: a second one soon after puts the view back
 canvas.addEventListener('pointerdown', e => {
   down = { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button };
   wake();
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 1) e.preventDefault(); // the middle button turns the view: no autoscroll
 });
 canvas.addEventListener('pointerup', e => {
   if (!down) return;
@@ -137,6 +171,13 @@ canvas.addEventListener('pointerup', e => {
     b = down.b;
   down = null;
   if (moved < 6 && quick && b === 0 && api.onPick) api.onPick(pick(e));
+  if (moved < 6 && quick && b === 2) {
+    const now = performance.now();
+    if (now - rightAt < 400) {
+      rightAt = 0;
+      resetView(true); // a double right click: back to the view the office opened on
+    } else rightAt = now;
+  }
 });
 canvas.addEventListener('pointermove', e => {
   if (e.pointerType !== 'mouse' || down) return;

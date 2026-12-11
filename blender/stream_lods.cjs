@@ -96,6 +96,18 @@ async function pictures(doc, mpu, px, texList) {
   return vram;
 }
 
+/* The box round the primitives whose material name matches re (a monitor's display: screen or display, not its frame; a
+   keyboard's keys), in the model's own space. Null when the model has none. */
+function boxOf(doc, re) {
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+    const mat = prim.getMaterial(), name = mat ? mat.getName().trim() : '';
+    if (!re.test(name)) continue;
+    const P = prim.getAttribute('POSITION'), v = [0, 0, 0];
+    for (let i = 0; i < P.getCount(); i++) { P.getElement(i, v); for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], v[k]); mx[k] = Math.max(mx[k], v[k]); } }
+  }
+  return mn[0] <= mx[0] ? [mn, mx].map(v => v.map(x => +x.toFixed(4))) : null;
+}
 const trisOf = doc => doc.getRoot().listMeshes().reduce((s, m) => s + m.listPrimitives().reduce((t, p) => t + (p.getIndices() ? p.getIndices().getCount() : p.getAttribute('POSITION').getCount()) / 3, 0), 0);
 const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.getCount() * a.getElementSize() * 4, 0);   // as floats on the GPU
 
@@ -130,6 +142,10 @@ const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.get
     const texList = src.getRoot().listTextures(), mpu = metresPerUv(src);
     const bb = F.getBounds(src.getRoot().listScenes()[0]);
     const entry = { key: info.key, copies: info.copies, box: [bb.min, bb.max].map(v => v.map(x => +x.toFixed(4))), files: [], tris: [], bytes: [], vram: [] };
+    // a computer: where its picture is (the app lays its live picture exactly there) and its keys (the hands go there)
+    const glass = boxOf(src, /^(screen|display)\b/i), keys = boxOf(src, /^(keys?|keyboard)\b/i);
+    if (glass) entry.screen = glass;
+    if (keys) entry.keys = keys;
     for (let L = 0; L < LEVELS.length; L++) {
       const doc = F.cloneDocument(src);
       if (L) simplify(doc, LEVELS[L]);

@@ -219,8 +219,9 @@ function openScene() {
 function openHelp() {
   const rows = [
     ['Kéo chuột trái', 'Di chuyển văn phòng'],
-    ['Chuột phải hoặc Shift + kéo', 'Xoay góc nhìn'],
-    ['Cuộn chuột, hoặc chụm hai ngón', 'Phóng to, thu nhỏ'],
+    ['Nhấn giữ chuột giữa (hoặc chuột phải, Shift) + kéo', 'Xoay góc nhìn'],
+    ['Lăn chuột giữa, hoặc chụm hai ngón', 'Phóng to, thu nhỏ'],
+    ['Bấm đúp chuột phải', 'Về góc nhìn ban đầu'],
     ['Vuốt hai ngón trên touchpad', 'Di chuyển văn phòng'],
     ['W A S D hoặc phím mũi tên', 'Di chuyển'],
     ['Q và E', 'Xoay 45 độ'],
