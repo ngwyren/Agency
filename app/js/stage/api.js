@@ -108,6 +108,12 @@ const cheer = ids => {
   });
   wake(2400);
 };
+// a new level (agents/growth.js): said over their head, with a cheer and confetti
+const levelUp = (id, level, title) => {
+  if (!chars[id]) return;
+  say(id, `Lên cấp ${level}: ${title}!`, 'level', 3600);
+  cheer([id]);
+};
 const callHome = () =>
   STAFF.forEach(id => {
     if (chars[id].spot !== 'desk' && chars[id].spot !== 'meet') goHome(id);
@@ -174,6 +180,7 @@ function installApi() {
     agent,
     say,
     cheer,
+    levelUp,
     life: lifeInfo,
     select,
     callHome,

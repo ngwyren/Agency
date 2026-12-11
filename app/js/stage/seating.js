@@ -1,4 +1,5 @@
 /* Seats: rays against the office mesh so people sit clear of the backrest; what is under a point; fitting a spot. */
+import { atRest } from './chairs.js';
 import { G, T, world } from './core.js';
 
 /* seating collision: find the chair's backrest with rays against the real office mesh, and sit far enough forward
@@ -40,6 +41,9 @@ function seatAt(c, x, z, yaw) {
   const R = c.bodyR || 0.24,
     key = x.toFixed(2) + ',' + z.toFixed(2) + ',' + R.toFixed(2); // per body width: a wider body sits further forward
   if (seatCache.has(key)) return seatCache.get(key);
+  return atRest(() => measureSeat(key, R, x, z, yaw)); // with every chair in its place (chairs.js)
+}
+function measureSeat(key, R, x, z, yaw) {
   world.updateMatrixWorld(true);
   const fx = Math.sin(yaw),
     fz = Math.cos(yaw),
@@ -96,10 +100,14 @@ function arrive(c) {
   c.path = null;
   c.onArrive = null;
   if (d) {
-    c.root.position.x = d.x;
-    c.root.position.z = d.z;
+    // someone taking a swivel chair stands in front of it and sits once turned round (chairs.js)
+    const chair = c.ch && c.ch.phase === 'in';
+    if (!chair) {
+      c.root.position.x = d.x;
+      c.root.position.z = d.z;
+    }
     if (d.yaw != null) c.tyaw = d.yaw;
-    c.tw.sit = d.sit ? 1 : 0;
+    c.tw.sit = d.sit && !chair ? 1 : 0;
     c.spot = d.spot || 'free';
     takeSeat(c, d);
   }

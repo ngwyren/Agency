@@ -2,6 +2,7 @@
 import { $, app, h, icon, toast } from '../lib/dom.js';
 import { clamp } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
+import { TITLES, freshGrowth, levelOf, toNext } from '../team/growth.js';
 import { ST, TEAM, WHO } from '../team/team.js';
 import { freeRect } from './chrome.js';
 import { updateHint } from './dock.js';
@@ -41,6 +42,9 @@ function renderCard() {
     CE.does = h('p', { class: 'line', text: t.does });
     CE.doing = h('p', { class: 'line doing' });
     CE.needs = h('div', { class: 'needs', style: `--c:${t.hue}` });
+    CE.lv = h('span', { class: 'lv' });
+    CE.lvFill = h('i');
+    CE.lvBar = h('span', { class: 'bar xp', style: `--c:${t.hue}`, 'aria-hidden': 'true' }, CE.lvFill);
     CE.meters = {};
     CE.view = h('button', {
       class: 'btn sm',
@@ -64,6 +68,7 @@ function renderCard() {
         h('div', { class: 'who' }, h('b', { text: id }), h('span', { text: t.vi })),
         h('button', { class: 'ib flat', type: 'button', 'aria-label': 'Đóng', onclick: () => selectAgent(null) }, icon('x')),
       ),
+      h('div', { class: 'grow-line' }, CE.lv, CE.lvBar),
       h('div', { class: 'row2', style: 'align-items:center' }, CE.chip, CE.note),
       CE.bar,
       CE.tail,
@@ -106,6 +111,12 @@ function renderCard() {
   CE.fill.style.width = ((a.prog || 0) * 100).toFixed(0) + '%';
   CE.tail.textContent = a.st === 'work' ? a.tail || '' : '';
   CE.tail.hidden = !CE.tail.textContent;
+  // experience (agents/growth.js): level, title, lessons drawn
+  const g = S.growth[id] || freshGrowth(),
+    lv = levelOf(g.xp),
+    n = g.lessons.length;
+  CE.lv.textContent = `Cấp ${lv + 1} · ${TITLES[lv]}${n ? ` · ${n} kinh nghiệm` : ''}`;
+  CE.lvFill.style.width = Math.round(toNext(g.xp) * 100) + '%';
   const { task, step } = cardStep(id);
   CE.does.hidden = a.st !== 'idle' || !!step;
   CE.view.hidden = !(step || (id === 'Michael' && task));

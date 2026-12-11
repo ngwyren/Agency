@@ -18,6 +18,16 @@ const MECH_DEFS = [
   ['dust', 'Hiệu ứng', 'Bụi nhẹ dưới chân khi đi', 0, 1, 1, 1, ''],
   ['confetti', 'Hiệu ứng', 'Pháo giấy khi xong việc', 0, 1, 1, 1, ''],
   ['emote', 'Hiệu ứng', 'Thẻ tên nảy lên khi đổi trạng thái', 0, 1, 1, 1, ''],
+  [
+    'feel',
+    'Cảm xúc',
+    'Bao lâu mới ngáp, ngủ gật, cáu, xoay ghế một lần (0: không bao giờ; càng lớn càng hay xảy ra)',
+    0,
+    2,
+    0.1,
+    1,
+    '×',
+  ],
 ];
 const MECH0 = Object.fromEntries(MECH_DEFS.map(d => [d[0], d[6]]));
 

@@ -55,7 +55,8 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `team/roles.js` | Vai trò từng người (`ROLE`) và luật chung (`RULES`) gửi cho Claude. |
 | `team/knowledge.js` | Nội dung mặc định của kho kiến thức và các việc gợi ý. |
 | `team/mechanics.js` | Quy luật văn phòng (`MECH_DEFS`): đi lại, lúc rảnh, chuyển động, hiệu ứng, kèm giới hạn và mặc định. |
-| `team/life.js` | Dữ liệu đời sống văn phòng: nhu cầu, việc lúc rảnh và điểm của từng việc, loại chỗ nghỉ, câu nói, ứng dụng trên màn hình từng người. |
+| `team/life.js` | Dữ liệu đời sống văn phòng: nhu cầu, việc lúc rảnh và điểm của từng việc, loại chỗ nghỉ, câu nói (cả lúc cáu, thở dài), ứng dụng trên màn hình từng người, kiểu gõ phím từng người (`TYPING`). |
+| `team/growth.js` | Tự học: điểm kinh nghiệm cho từng loại việc, cấp và danh hiệu, độ thạo (`skillOf`). |
 | `state.js` | Trạng thái sống: `S` (việc, lưu trữ, tab), `A` (từng người), `Stage`. |
 | `stage/stub.js` | Văn phòng thay thế khi không có 3D. |
 
@@ -63,13 +64,14 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 
 | File | Việc |
 |---|---|
-| `agents/prompts.js` | Lời nhắc gửi Claude: kế hoạch của Michael, từng bước, rà soát. |
+| `agents/prompts.js` | Lời nhắc gửi Claude: kế hoạch của Michael, từng bước, rà soát, rút kinh nghiệm sau việc đã duyệt (`lessonPrompt`). |
 | `agents/runner.js` | Chạy một việc: lập kế hoạch → họp → làm từng bước → rà soát → chờ duyệt, sửa lại, duyệt. |
-| `data/store.js` | Lưu riêng cho từng người dùng (`window.claude` db): việc, kiến thức, ghi chú; đọc lại khi mở. |
-| `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team và tab kiến thức. |
+| `agents/growth.js` | Cộng kinh nghiệm (xong bước, được duyệt, phải sửa), lên cấp; sau mỗi việc được duyệt hỏi Claude rút ra bài học cho từng người, lưu lại, xoá được. |
+| `data/store.js` | Lưu riêng cho từng người dùng (`window.claude` db): việc, kiến thức, ghi chú, kinh nghiệm và bài học; đọc lại khi mở. |
+| `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team (kèm cấp, kinh nghiệm, bài học) và tab kiến thức. |
 | `ui/dock.js` | Thanh giao việc: chọn người, gợi ý, ô nhập, tiến độ việc đang chạy. |
 | `ui/overview.js` | Cột tổng quan: danh sách team, KPI, kết quả theo người. |
-| `ui/card.js` | Thẻ thông tin người đang chọn: trạng thái, việc đang làm, năng lượng, căng thẳng, giao tiếp. |
+| `ui/card.js` | Thẻ thông tin người đang chọn: trạng thái, việc đang làm, năng lượng, căng thẳng, giao tiếp, cấp. |
 | `ui/sheets.js` | Hộp thoại Cảnh 3D, Trợ giúp; thả file `.glb` vào app. |
 | `ui/chrome.js` | Bố cục quanh văn phòng: vùng trống để camera canh khung. |
 | `ui/markdown.js` | Markdown → DOM an toàn cho báo cáo. |
@@ -95,6 +97,9 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `characters.js` | Linh vật: hình dùng chung, dựng từng người, nhãn tên, vòng chọn. |
 | `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật; đo bề ngang thân từ chính model để tính va chạm. |
 | `face.js` | Mặt nhân vật `.glb`: miệng theo chữ đang nói, chớp mắt, ánh nhìn, cảm xúc. |
+| `talk.js` | Ai đang nói với ai: hai người nói chuyện quay mặt vào nhau, trong phòng họp nhìn người đang nói. |
+| `chairs.js` | Ghế xoay có bánh: tay kéo ghế ra rồi ngồi, chống tay vịn đứng dậy, đẩy ghế vào; ghế xoay theo người đang nói chuyện; ghế xoay thẳng dưới người ngồi; hông Minion ép vừa giữa hai tay vịn. |
+| `feelings.js` | Thỉnh thoảng một hành động cảm xúc: vươn vai, ngủ gật, cáu đập bàn (đồ trên bàn nảy lên), giậm chân, thở dài, xoay ghế khi xong việc, nghịch ghế. |
 | `movement.js` | Mỗi người mỗi khung hình: né nhau, giữ khoảng cách, đi, ngồi, gõ phím, ăn mừng. |
 | `errands.js` | Đi đâu đó: về bàn, đi cả nhóm không va nhau, chỗ họp. |
 | `life.js` | Đời sống văn phòng: nhu cầu (năng lượng, căng thẳng, giao tiếp), chọn việc lúc rảnh theo điểm, nghỉ khi căng thẳng, sang bàn bàn bạc, họp nhanh; có việc thì bỏ ngay để làm. |
@@ -187,7 +192,10 @@ App không giới hạn FPS. Chế độ Tự động bắt đầu ở mức Med
 | Đổi hình linh vật | `stage/characters.js` |
 | Đổi nhân vật Minion (động tác, chiều cao, màu yếm) | `blender/minion_clips.py`, `blender/export_minion.py`, rồi xuất lại `scene/staff.glb` (xem mục Nhân vật `.glb`) |
 | Đổi cách chọn hoạt ảnh cho nhân vật `.glb` | `stage/gltf-characters.js` |
-| Đổi cách gõ phím, cúi, chống xuyên bàn | `stage/reach.js` |
+| Đổi cách gõ phím, cúi, chống xuyên bàn | `stage/reach.js`; kiểu gõ từng người ở `team/life.js` (`TYPING`) |
+| Đổi cảm xúc (ngủ gật, cáu, vươn vai…) | `stage/feelings.js`; độ hay xảy ra là quy luật "Cảm xúc" trong `team/mechanics.js` |
+| Đổi cách tự học, điểm kinh nghiệm, cấp | `team/growth.js`, `agents/growth.js`; lời nhắc rút kinh nghiệm ở `agents/prompts.js` |
+| Đổi cách kéo ghế, ngồi, đứng dậy, xoay ghế | `stage/chairs.js` |
 | Đổi cách đi, né, ngồi | `stage/movement.js`, `stage/errands.js`, `stage/nav.js`, `stage/seating.js` |
 | Thêm hiệu ứng trong văn phòng | `stage/effects.js` hoặc `stage/particles.js` |
 | Thêm việc lúc rảnh, đổi điểm, câu nói, ứng dụng trên màn hình | `team/life.js`; cách chạy ở `stage/life.js`, chỗ nghỉ ở `stage/places.js`, màn hình ở `stage/screens.js` |
@@ -209,6 +217,15 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
   - Câu nói chỉ có tên mảng việc, không có số liệu hay tên khách.
   - Nói thì miệng mấp máy theo chữ, người nghe quay sang nhìn.
 - **Giới hạn.** Cùng lúc tối đa 3 người ra khỏi bàn, 2 người khi đang có task. Hai người không đứng dậy cùng một lúc. Tắt "Ra pantry, sofa khi rảnh" trong quy luật thì ai đang ngoài bàn về bàn hết.
+- **Cảm xúc.** `stage/feelings.js` thỉnh thoảng cho một người một hành động, mỗi loại có thời gian chờ riêng (vài phút), cả văn phòng thì chờ ít nhất 25 giây giữa hai lần:
+  - mệt thì vươn vai, rất mệt thì ngủ gật trên ghế rồi giật mình tỉnh;
+  - bước bị lỗi hoặc quá căng thẳng thì cáu, đập bàn (bàn phím, chuột nảy lên) hoặc giậm chân; căng thẳng vừa thì thở dài;
+  - xong việc thì xoay một vòng ghế; ngồi không thì nghịch xoay ghế.
+
+  Quy luật "Cảm xúc" chỉnh độ hay xảy ra (0 là tắt). Người giỏi hơn ít cáu, ít thở dài hơn.
+- **Tự học.** Mỗi người có điểm kinh nghiệm: xong một bước, được duyệt, làm đúng ngay lần đầu thì được cộng; phải sửa cũng được cộng ít. Đủ điểm thì lên cấp (Tập sự → Bậc thầy), văn phòng chúc mừng. Càng giỏi thì càng bình tĩnh (mệt và căng thẳng tăng chậm hơn) và gõ phím nhanh hơn.
+  - Sau mỗi việc được duyệt, app hỏi Claude thêm một lần ngắn: từ góp ý sửa của bạn và báo cáo của Michael, rút ra tối đa một bài học cho mỗi người, về cách làm việc, không có số liệu, giá hay tên khách.
+  - Bài học được lưu (tối đa 12 bài một người) và đưa vào lời nhắc của người đó lần sau; hướng dẫn của bạn luôn được ưu tiên. Xem và xoá bài học ở tab Team.
 - **Màn hình.** `stage/screens.js` vẽ màn hình từng người:
   - đang làm: chữ đang viết;
   - đang đọc: trang tài liệu cuộn dần;
@@ -230,7 +247,14 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
   - **Chớp mắt:** nhịp theo tâm trạng, đôi khi chớp hai lần.
   - **Ánh nhìn:** nhìn người đang nói gần đó, màn hình của mình (đọc từng dòng), đường phía trước, đồng nghiệp hoặc bạn. Mắt giật nhẹ như mắt thật, đầu xoay theo một phần.
   - **Cảm xúc:** vui, tập trung, căng thẳng, mệt (thỉnh thoảng ngáp), ngạc nhiên khi có việc mới.
-- **Gõ phím, không xuyên đồ.** `stage/reach.js` chạy sau clip mỗi khung hình khi người đang gõ ở bàn mình. Người cúi về phía bàn phím (gập ở ngực), hai tay đặt lên bàn phím bằng IK hai xương, các ngón gõ lần lượt. Mỗi 3 khung hình, vài trăm điểm trên da (bụng, ngực, đầu, tay) được đo với mặt bàn, mép bàn, bàn phím và mặt kính màn hình. Bụng chạm mép bàn thì người lùi trên ghế, ngực hoặc mặt chạm bàn hay màn hình thì cúi ít lại, tay chạm bàn thì nâng tay lên. Vị trí bàn phím, mép bàn, mặt bàn và mặt kính lấy từ `G.keys` (`office.js` → `fitScreens`). Bàn phím và chuột là model riêng, tách khỏi iMac và bộ Mac Studio (`blender/split_keyboards.cjs`), nằm cách mép bàn 1 cm (`blender/place_keyboards.py`).
+- **Gõ phím, không xuyên đồ.** `stage/reach.js` chạy sau clip mỗi khung hình khi người đang gõ ở bàn mình. Người cúi về phía bàn phím (gập ở ngực), hai tay đặt lên bàn phím bằng IK hai xương, các ngón gõ lần lượt. Mỗi 3 khung hình, vài trăm điểm trên da (bụng, ngực, đầu, tay) được đo với mặt bàn, mép bàn, bàn phím và mặt kính màn hình. Bụng chạm mép bàn thì người lùi trên ghế, ngực hoặc mặt chạm bàn hay màn hình thì cúi ít lại, tay chạm bàn thì nâng tay lên. Vị trí bàn phím, mép bàn, mặt bàn và mặt kính lấy từ `G.keys` (`office.js` → `fitScreens`). Bàn phím và chuột là model riêng, tách khỏi iMac và bộ Mac Studio (`blender/split_keyboards.cjs`), nằm cách mép bàn 6 cm; màn hình đứng sau bàn phím khoảng 30 cm (`blender/place_keyboards.py`).
+- **Ghế xoay.** `stage/chairs.js` cho mỗi ghế xoay có bánh (ghế Embody, ghế văn phòng, ghế giám đốc) một chỗ nghỉ và độ lệch so với chỗ đó (kéo lùi bao nhiêu, xoay bao nhiêu):
+  - **Ngồi xuống:** còn cách ghế 1,6 m, người chọn một kiểu kéo ghế (lùi 25 đến 50 cm, xoay tới nửa vòng) sao cho chỗ đứng trước ghế không vướng đồ, tường, người khác hay ghế người khác đang kéo. Tay với tay vịn gần nhất kéo ghế ra, người bước tới trước ghế, quay lưng lại, chống hai tay vịn ngồi xuống rồi lăn ghế vào bàn.
+  - **Đứng dậy:** chống tay vịn đẩy ghế lùi và xoay về phía lối ra, đứng lên, một tay đẩy ghế vào khi bước đi. Phía sau không có chỗ thì ngồi chờ tối đa 3 giây, rồi vẫn ra (người đứng gần tự tránh).
+  - **Nói chuyện:** ghế xoay người ngồi về phía người kia, lùi nhẹ cho khỏi vướng bàn, không xoay vào người ngồi cạnh.
+  - **Người ngồi lên thì ghế xoay thẳng theo người.** Ghế ở bàn được đặt lệch ngẫu nhiên ±0,25 rad cho tự nhiên; người rời đi thì ghế về góc cũ.
+  - **Tay vịn hẹp hơn hông Minion** (Embody): hông và bụng được ép hẹp lại vừa đủ cách tay vịn 1,2 cm, đo trên vài trăm điểm da mỗi 2 khung hình. Ngực, tay và đầu giữ nguyên bề ngang.
+  - Người đi bộ được đẩy vòng qua ghế đang kéo ra, không đi xuyên.
 - **Bề ngang thân.** App đo bề ngang thân từ đỉnh lưới có trọng số ở hông, cột sống, cổ và đầu. Hai người được coi là va nhau khi đứng gần hơn tổng hai bề ngang, nên Minion béo và Minion cao giữ khoảng cách khác nhau.
 - **Màu riêng từng người.** Vật liệu tên có `uniform` (hoặc `shirt`, `cloth`…) được tô màu của người đó. Với Minion đó là áp yếm.
 - **Xuất lại `staff.glb`** từ file `.blend` của Minion (BlenderKit). Mở file với script trong file bị tắt (`--disable-autoexec`):

@@ -35,11 +35,14 @@ for (const im of [puffIM, confIM]) {
   fxg.add(im);
 }
 puffIM.renderOrder = 2;
-function puff(x, z) {
+// a puff of dust on the floor at x, z; or, given a height y, of steam that rises by `rise` metres (an angry head)
+function puff(x, z, y = null, rise = 0) {
   if (puffs.length >= PUFF_N) puffs.shift();
   puffs.push({
     x,
     z,
+    y,
+    rise,
     t: 0,
     life: 0.5 + fxRand() * 0.2,
     s: 0.045 + fxRand() * 0.03,
@@ -86,7 +89,7 @@ function sprinkle(dt) {
   for (const p of puffs) {
     const k = p.t / p.life,
       s = p.s * (1 + k * 1.6) * (1 - k * k); // swells, then thins away
-    fxP.set(p.x + p.dx * k, G.floorY + 0.03 + k * 0.07, p.z + p.dz * k);
+    fxP.set(p.x + p.dx * k, p.y == null ? G.floorY + 0.03 + k * 0.07 : p.y + k * p.rise, p.z + p.dz * k);
     fxS.set(s, s * 0.6, s);
     puffIM.setMatrixAt(n++, fxM.compose(fxP, fxQ.identity(), fxS));
   }

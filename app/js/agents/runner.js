@@ -1,4 +1,5 @@
 /* Running a task: plan, meeting, steps, review, approval, revisions; each person's state. */
+import { grewFrom, grow } from './growth.js';
 import { planPrompt, reviewPrompt, stepPrompt } from './prompts.js';
 import { mine, renamed, save } from '../data/store.js';
 import { say, toast } from '../lib/dom.js';
@@ -276,6 +277,7 @@ async function advance(task) {
       task.report = res.text;
       task.reportDone = true;
       renderReport(task);
+      grow('Michael', 'step'); // reviewing is work too
       setAgent('Michael', { st: 'idle', note: '' });
       Stage.say('Michael', null);
     }
@@ -466,6 +468,7 @@ async function doStep(task, s, sample) {
     s.status = 'done';
     s.feedback = null;
     s.prev = null;
+    grow(s.agent, 'step'); // experience (agents/growth.js)
     if (!inMeeting()) {
       setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable, tail: '' });
       Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600);
@@ -569,6 +572,7 @@ function approve(task) {
   save(task);
   renderOverview();
   renderBadges();
+  grewFrom(task); // experience for everyone on it, and the lessons they draw (agents/growth.js)
 }
 function revise(task, s, feedback) {
   if (S.run || task.running) return;
@@ -578,7 +582,9 @@ function revise(task, s, feedback) {
     task.oldReport = !!task.reportDone;
   }
   s.feedback = feedback;
+  s.fbs = [...(s.fbs || []), feedback].slice(-3); // what was asked for, to learn from once approved
   s.prev = s.text;
+  grow(s.agent, 'revised');
   s.status = 'pending';
   s.err = null;
   task.reportDone = false;

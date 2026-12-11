@@ -23,6 +23,7 @@ function makeStub(reason = '') {
     boards() {},
     inbox() {},
     cheer() {},
+    levelUp() {},
     select() {},
     focus() {},
     rotate() {},

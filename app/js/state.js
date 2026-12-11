@@ -10,6 +10,8 @@ const S = {
   brainRead: false,
   notes: {},
   notesRead: false,
+  growth: {}, // each person's experience, level and lessons (team/growth.js, agents/growth.js)
+  growthRead: false,
   history: [],
   histRead: false,
   run: null,

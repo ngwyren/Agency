@@ -120,6 +120,29 @@ const CHAT = {
   huddleSay: ['Mình đang làm phần {t}', 'Bên mình vẫn đang xem {t}', 'Phần {t} đang đi đúng hướng'],
   huddleClose: ['Ok, cảm ơn cả team', 'Vậy nhé, về làm tiếp thôi'],
 };
+/* How each person types (stage/reach.js), so no two look alike at the keys. spread: each hand's distance from the keys'
+   middle, as a share of their width; rate: keys a second for each hand; lift: how high a finger rises (m); hunch: how much
+   further they lean in than their reach needs (radians); head: how far the head bows to the keys (radians); way:
+   alt     both hands in turn, steady (a touch typist)
+   burst   quick runs, with pauses to think between them
+   peck    hunting for each key with one finger, then striking it; hands: 1 keeps the other hand resting beside the keys
+   heavy   every key struck hard: the hands rise high and drop fast
+   mouse   the right hand goes to the mouse a good part of the time, the left types on */
+const TYPING = {
+  Michael: { spread: 0.3, rate: 1.3, lift: 0.024, hunch: 0, head: 0.14, way: 'peck', hands: 2 },
+  Tommy: { spread: 0.42, rate: 2.1, lift: 0.012, hunch: 0.03, head: 0.05, way: 'alt' },
+  CJ: { spread: 0.36, rate: 3, lift: 0.016, hunch: 0.08, head: 0.06, way: 'burst' },
+  Niko: { spread: 0.46, rate: 2.7, lift: 0.009, hunch: 0, head: 0, way: 'alt' },
+  Franklin: { spread: 0.34, rate: 1.1, lift: 0.026, hunch: 0.05, head: 0.18, way: 'peck', hands: 1 },
+  Jason: { spread: 0.4, rate: 1.6, lift: 0.032, hunch: 0.02, head: 0.05, way: 'heavy' },
+  Trevor: { spread: 0.42, rate: 2.2, lift: 0.013, hunch: 0, head: 0.03, way: 'mouse' },
+  You: { spread: 0.42, rate: 2, lift: 0.014, hunch: 0, head: 0.05, way: 'alt' },
+};
+// said with a feeling that shows (stage/feelings.js): a temper lost, a sigh
+const FEEL_LINES = {
+  angry: ['Grrr!', 'Sao lại thế này!', 'Hừm!', 'Lại lỗi nữa à!'],
+  sigh: ['Haizz…', 'Phù…', 'Mệt ghê…'],
+};
 
 /* Each person's computer: the app their work lives in, the tabs or documents it shows when they research or browse, and
    the column heads of their sheets. Only names of kinds of work, never data. */
@@ -153,4 +176,4 @@ const SCREENS = {
   You: { app: 'inbox', title: 'Bàn duyệt', topics: ['Việc chờ duyệt'] },
 };
 
-export { ACTIVITIES, CHAT, DRIFT, JOLT, NEEDS, NOT_FOR_BREAKS, PLACE_KINDS, SCORE, SCREENS };
+export { ACTIVITIES, CHAT, DRIFT, FEEL_LINES, JOLT, NEEDS, TYPING, NOT_FOR_BREAKS, PLACE_KINDS, SCORE, SCREENS };

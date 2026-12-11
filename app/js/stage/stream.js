@@ -43,7 +43,8 @@ function makeStreamer(st, fetchFile, root) {
     gpu = 0,
     smallOn = smallWanted();
   const inflight = new Set(), // files being fetched and parsed right now (stats().pending)
-    arrived = []; // finer levels loaded but not drawn yet
+    arrived = [], // finer levels loaded but not drawn yet
+    moved = new Set(); // models with a copy moved since the last pass (a chair rolled or turned: chairs.js)
   group.name = 'STREAM';
   root.add(group);
   for (const [id, info] of Object.entries(st.models)) {
@@ -227,14 +228,17 @@ function makeStreamer(st, fetchFile, root) {
       for (const o of group.children) if (o.userData.smallCaster) o.castShadow = smallOn;
     }
     const k = camera.projectionMatrix.elements.join() + camera.matrixWorld.elements.join() + dpr + (engine ? engine.level : 0);
-    if (k === key && !dirty) return false;
+    if (k === key && !dirty && !moved.size) return false;
+    // the same view with only a chair or two moved: just their models are drawn again
+    const todo = k === key && !dirty ? [...moved] : models;
+    moved.clear();
     key = k;
     dirty = false;
     const err = ps * (engine && engine.level < 1 ? 1 : 0.5); // allowed error: half a pixel (a whole one on Low)
     let want = LV.length - 1;
     while (want > 0 && LV[want] > err) want--;
     fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const m of models) {
+    for (const m of todo) {
       const vis = m.inst.filter(i => fr.intersectsSphere(i.s));
       m.want = want;
       m.vis = vis.length;
@@ -299,6 +303,33 @@ function makeStreamer(st, fetchFile, root) {
       stopped = true;
       queue.length = 0;
       arrived.length = 0;
+    },
+    // the copies of the models whose name passes `test`: which (model id, index), where (a copy of its matrix) and their box
+    copies(test) {
+      const out = [];
+      for (const m of models)
+        if (test(m.info.key || m.id))
+          m.inst.forEach((it, i) => out.push({ id: m.id, key: m.info.key || m.id, i, M: it.M.clone(), box: m.info.box }));
+      return out;
+    },
+    // one copy put somewhere else (a chair rolled or turned): drawn there from the next pass, its shadow and rays with it
+    move(id, i, M) {
+      const m = byId[id],
+        it = m && m.inst[i];
+      if (!it || it.M.equals(M)) return;
+      it.M.copy(M);
+      box.set(new T.Vector3(...m.info.box[0]), new T.Vector3(...m.info.box[1]));
+      box.getBoundingSphere(it.s).applyMatrix4(M);
+      const e = m.lv[LV.length - 1];
+      if (e)
+        for (const sh of e.meshes)
+          if (sh.userData.shadowOf) {
+            sh.setMatrixAt(i, M);
+            sh.instanceMatrix.needsUpdate = true;
+            sh.boundingSphere = sh.boundingBox = null; // rays (seating.js) work them out again
+          }
+      moved.add(m);
+      wake();
     },
     // every copy's box in world space (the physics test checks that nothing floats or sinks)
     boxes() {

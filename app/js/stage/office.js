@@ -268,6 +268,7 @@ const ZONE_KEY = {
    display box and its keys box, in the model's own space, looking along +z). The live picture is laid exactly on that
    display, 2 mm in front of the glass and leaning back with it. Returns each person's keys: where a typing Minion's hands
    go (reach.js). */
+const KB_IN = 0.06; // how far in from the desk's front edge each keyboard set lies (place_keyboards.py: MARGIN)
 function fitScreens(screens, st, anchors) {
   const keys = {},
     glass = {},
@@ -335,7 +336,7 @@ function fitScreens(screens, st, anchors) {
     };
   }
   /* the keys the person types on: the nearest in front of their seat (the keyboard at the desk's front edge), with the
-     desk's top and front edge (the keyboard lies 1 cm in from it: build_office_plan.py) and the keyboard's own footprint,
+     desk's top and front edge (the keyboard lies KB_IN in from it: blender/place_keyboards.py) and the keyboard's own footprint,
      which a typing Minion's body and hands must stay out of (reach.js) */
   for (const id in screens) {
     const seat = anchors['SEAT_' + id];
@@ -361,7 +362,9 @@ function fitScreens(screens, st, anchors) {
           f,
           w: kb[0] - ka[0],
           top: near.y,
-          edge: near.addScaledVector(f, -0.01),
+          edge: near.addScaledVector(f, -KB_IN),
+          // the mouse, beside the keys on the right, in the set's middle (a hand on it: reach.js)
+          mouse: new T.Vector3((kb[0] + bb[0]) / 2, kb[1], (ba[2] + bb[2]) / 2).applyMatrix4(M),
           set: [bb[0] - ba[0], bb[2] - ba[2]],
         };
       }

@@ -5,7 +5,10 @@ import { G } from './core.js';
 import { glbPose } from './gltf-characters.js';
 import { MECH } from './mechanics.js';
 import { confetti, puff } from './particles.js';
+import { chairPlace, chairTick, clearOfChairs } from './chairs.js';
+import { feelTick } from './feelings.js';
 import { arrive } from './seating.js';
+import { faceTalker } from './talk.js';
 import { working } from '../state.js';
 
 /* walking among other people:
@@ -15,7 +18,8 @@ import { working } from '../state.js';
    stepAlong: a lean that would step off the walking grid is dropped; if even the straight line is blocked (after a lean),
               re-plan from here. Someone who makes no progress for 2 s re-plans and squeezes past people for a moment.
    separate:  after everyone moved, overlapping pairs are pushed apart (to 0.5 m; 0.44 m while squeezing past); whoever is walking
-              yields to whoever stands or sits, and to anyone with furniture at their back. */
+              yields to whoever stands or sits, and to anyone with furniture at their back. Nobody walks through a chair
+              someone has pulled out (chairs.js). */
 function steer(c, ux, uz, now) {
   const P = c.root.position,
     sp = c.speed,
@@ -66,7 +70,7 @@ function steer(c, ux, uz, now) {
 }
 function replan(c) {
   if (!G.nav || !c.dest) return;
-  c.path = G.nav.path({ x: c.root.position.x, z: c.root.position.z }, c.dest, false).slice(1);
+  c.path = G.nav.path({ x: c.root.position.x, z: c.root.position.z }, c.via || c.dest, false).slice(1); // via: chairs.js
   c.pi = 0;
   c.prog = null;
 }
@@ -130,10 +134,13 @@ function stepAlong(c, dt, now) {
 }
 function separate(now) {
   const list = Object.values(chars);
+  // round a chair someone has pulled out (chairs.js) first, so that keeping people apart has the last word: brushing a
+  // chair is better than standing in someone. Stuck for a while (see stepAlong), one squeezes past it
+  for (const c of list) clearOfChairs(c, nudge, now < c.ghostUntil);
   for (
     let pass = 0;
-    pass < 2;
-    pass++ // twice: in a crowd, pushing one pair apart can press another together
+    pass < 3;
+    pass++ // three times: in a crowd, pushing one pair apart can press another together
   )
     for (let i = 0; i < list.length; i++)
       for (let j = i + 1; j < list.length; j++) {
@@ -181,10 +188,12 @@ function nudge(c, dx, dz) {
 function animateChar(c, dt, now) {
   const t = now / 1000;
   let moving = false;
-  if (c.path) {
+  const held = chairTick(c, dt, now); // pushing back from the desk before getting up (chairs.js)
+  if (c.path && !held) {
     if (c.w.sit > 0.25) c.tw.sit = 0;
     else moving = stepAlong(c, dt, now);
   }
+  if (!c.path) faceTalker(c); // standing and talking: turned to the other
   c.vx = moving ? Math.sin(c.tyaw) * c.speed : 0;
   c.vz = moving ? Math.cos(c.tyaw) * c.speed : 0;
   const atDesk = c.spot === 'desk' && !c.path && c.w.sit > 0.5;
@@ -197,6 +206,7 @@ function animateChar(c, dt, now) {
   c.tw.cheer = now < c.cheerUntil ? 1 : 0;
   c.tw.down = c.st === 'error' ? 1 : 0;
   c.tw.wave = c.st === 'deliver' && !c.path ? 1 : 0;
+  feelTick(c, dt, now); // a stretch, a doze, a temper now and then: may take the hands off the keys (feelings.js)
   const k = 1 - Math.exp(-dt * 8);
   let settling = false;
   for (const key in c.w) {
@@ -206,6 +216,7 @@ function animateChar(c, dt, now) {
   }
   c.yaw = angLerp(c.yaw, c.tyaw, 1 - Math.exp(-dt * 10));
   c.root.rotation.y = c.yaw;
+  chairPlace(c); // on a swivel chair: where it is, turned with it
   c.proc.position.z = (c.seatOff || 0) * c.w.sit;
   if (Math.abs(angLerp(c.yaw, c.tyaw, 1) - c.yaw) > 0.01) settling = true;
   c.phase += dt * (moving ? c.speed * 4.6 : 0);

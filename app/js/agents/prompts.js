@@ -1,4 +1,4 @@
-/* The prompts: Michael's plan, each step, the review. */
+/* The prompts: Michael's plan, each step, the review, and the lessons drawn from an approved task (agents/growth.js). */
 import { S, brainText } from '../state.js';
 import { ROLE, RULES } from '../team/roles.js';
 import { STAFF, TEAM } from '../team/team.js';
@@ -8,7 +8,18 @@ const roster = () =>
     .map(t => `- ${t.id} (${t.role}): ${t.does}`)
     .join('\n');
 const notesFor = id =>
-  (S.notes[id] || '').trim() ? `\nHƯỚNG DẪN RIÊNG NGƯỜI DÙNG DẶN BẠN\n${S.notes[id].trim().slice(0, 4000)}\n` : '';
+  ((S.notes[id] || '').trim() ? `\nHƯỚNG DẪN RIÊNG NGƯỜI DÙNG DẶN BẠN\n${S.notes[id].trim().slice(0, 4000)}\n` : '') +
+  lessonsFor(id);
+// what they learned on earlier tasks for this user (agents/growth.js); the user's own instructions come first
+const lessonsOf = id => (S.growth[id] && S.growth[id].lessons) || [];
+const lessonsFor = id =>
+  lessonsOf(id).length
+    ? `\nKINH NGHIỆM BẠN TỰ RÚT RA TỪ CÁC VIỆC ĐÃ ĐƯỢC DUYỆT (áp dụng khi hợp; hướng dẫn của người dùng luôn được ưu tiên)\n${lessonsOf(
+        id,
+      )
+        .map(l => '- ' + l.t)
+        .join('\n')}\n`
+    : '';
 const DANIEL = `Bạn là Michael — Director, Giám đốc Xuất khẩu điều hành đội Export Sales của Công ty TNHH DMC (mỹ phẩm Hàn Quốc BLACK ROUGE, CAT'S LAB, dự án OEM/ODM). Bạn không tự làm việc chuyên môn chi tiết: bạn nhận yêu cầu, lập kế hoạch, giao việc, rà soát và báo cáo cho người dùng (Export Sales Executive hoặc chủ doanh nghiệp).`;
 function planPrompt(task) {
   return `${DANIEL}
@@ -99,4 +110,44 @@ Gom các mục [CẦN XÁC MINH] quan trọng nhất và ai cần cung cấp.
 Kiểm tra tính nhất quán giữa các phần (giá trong email phải khớp báo giá, thông tin PI khớp PO). Nếu thấy mâu thuẫn hoặc thông tin có vẻ bịa, nêu rõ. Không chép lại toàn văn tài liệu.`;
 }
 
-export { planPrompt, reviewPrompt, stepPrompt };
+function lessonPrompt(task) {
+  const steps = task.plan.steps,
+    who = [...new Set(steps.map(s => s.agent)), ...(task.direct ? [] : ['Michael'])];
+  const parts = steps
+    .map(
+      s =>
+        `### ${s.agent} — ${s.deliverable}\n${
+          s.fbs && s.fbs.length
+            ? `Người dùng đã yêu cầu sửa: ${s.fbs.map(x => `"${x}"`).join('; ')}`
+            : 'Được duyệt, không phải sửa.'
+        }\n${(s.text || '').slice(0, 1500)}`,
+    )
+    .join('\n\n');
+  const known = who.flatMap(id => lessonsOf(id).map(l => `- ${id}: ${l.t}`)).join('\n');
+  return `${DANIEL}
+
+Việc dưới đây vừa được người dùng DUYỆT. Hãy giúp từng người rút ra một kinh nghiệm để lần sau làm tốt hơn cho chính người dùng này.
+
+YÊU CẦU CỦA NGƯỜI DÙNG
+"""
+${task.text.slice(0, 2000)}
+"""
+
+CÁC PHẦN VIỆC ĐÃ DUYỆT
+${parts}
+${task.report && !task.direct ? `\nBÁO CÁO RÀ SOÁT CỦA MICHAEL\n${task.report.slice(0, 1500)}\n` : ''}
+KINH NGHIỆM ĐÃ CÓ (không lặp lại)
+${known || '(chưa có)'}
+
+Trả lời CHỈ bằng một đối tượng JSON đúng dạng sau, không thêm chữ nào khác:
+{"lessons": [{"who": "${who[0]}", "lesson": "một lời tự dặn"}]}
+
+Quy định:
+- "who" là một trong: ${who.join(', ')}. Mỗi người tối đa 1 kinh nghiệm.
+- Mỗi kinh nghiệm tối đa 30 từ, tiếng Việt, là một lời tự dặn bắt đầu bằng động từ (ví dụ "Luôn…", "Đặt…", "Hỏi trước…").
+- Kinh nghiệm nói về cách làm việc: cấu trúc, độ dài, giọng văn, mức chi tiết, điều người dùng quan tâm, cách phối hợp với đồng nghiệp. Góp ý sửa của người dùng là nguồn quan trọng nhất.
+- Không ghi số liệu, giá, MOQ, thành phần, chứng nhận, tên khách hàng hay thông tin sản phẩm cụ thể: những thứ đó có thể sai ở việc sau.
+- Không có gì mới đáng học thì bỏ người đó. Không lặp lại hay diễn đạt lại kinh nghiệm đã có. Không ai có gì mới thì trả {"lessons": []}.`;
+}
+
+export { lessonPrompt, planPrompt, reviewPrompt, stepPrompt };

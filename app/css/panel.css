@@ -507,3 +507,54 @@ mark.vx {
   margin: 0 0 12px;
   color: var(--ink-2);
 }
+/* Team tab: a person's level and the lessons they drew themselves (agents/growth.js) */
+.grow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.grow-h {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.grow-h span,
+.grow small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.grow .bar {
+  height: 5px;
+}
+.lessons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lessons[hidden] {
+  display: none;
+}
+.lessons li {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: #f6f8fc;
+  border-radius: 8px;
+  padding: 6px 4px 6px 10px;
+}
+.lessons li span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.lessons .ib {
+  width: 24px;
+  height: 24px;
+  flex: none;
+}

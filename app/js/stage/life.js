@@ -15,7 +15,9 @@ import { goHome, goTo, homeOf, meetSpot, plan, seatOf } from './errands.js';
 import { selId } from './input.js';
 import { MECH } from './mechanics.js';
 import { claim, kinds, release, sharing } from './places.js';
-import { working } from '../state.js';
+import { talkWith, untalk } from './talk.js';
+import { S, working } from '../state.js';
+import { skillOf } from '../team/growth.js';
 import { ACTIVITIES, CHAT, DRIFT, JOLT, NEEDS, SCORE, SCREENS } from '../team/life.js';
 import { STAFF } from '../team/team.js';
 
@@ -42,6 +44,11 @@ function lifeOf(c) {
   return c.life;
 }
 
+// what experience (team/growth.js) takes off the strain of work: up to 45% less tiring and 55% less stressful
+function calmOf(id) {
+  const s = skillOf(S.growth[id]);
+  return { energy: 1 - 0.45 * s, stress: 1 - 0.55 * s };
+}
 // needs drift by what someone is doing; an activity under way gives what it gives, spread over its length
 function drift(c, id, dt) {
   const n = c.needs,
@@ -51,8 +58,12 @@ function drift(c, id, dt) {
     return;
   }
   const st = c.st,
-    d = working(st) ? DRIFT.work : st === 'meet' || c.spot === 'meet' ? DRIFT.meet : c.path ? DRIFT.walk : DRIFT.desk;
-  for (const k in d) n[k] = clamp(n[k] + d[k] * dt, 0, 1);
+    d = working(st) ? DRIFT.work : st === 'meet' || c.spot === 'meet' ? DRIFT.meet : c.path ? DRIFT.walk : DRIFT.desk,
+    calm = calmOf(id); // the experienced tire and tense up less at the same work
+  for (const k in d) {
+    const f = k === 'stress' && d[k] > 0 ? calm.stress : k === 'energy' && d[k] < 0 ? calm.energy : 1;
+    n[k] = clamp(n[k] + d[k] * dt * f, 0, 1);
+  }
 }
 // a state change jolts the needs: an error stings, a hand-in is a relief (api.agent calls this)
 function lifeState(id, prev, st) {
@@ -60,7 +71,7 @@ function lifeState(id, prev, st) {
   if (!c || st === prev) return;
   lifeOf(c);
   const j = JOLT[st];
-  if (j) for (const k in j) c.needs[k] = clamp(c.needs[k] + j[k], 0, 1);
+  if (j) for (const k in j) c.needs[k] = clamp(c.needs[k] + j[k] * (k === 'stress' && j[k] > 0 ? calmOf(id).stress : 1), 0, 1);
 }
 
 // free: at their desk, nothing assigned, not walking, not picked out by you (Michael only with no task running);
@@ -88,6 +99,7 @@ function stop(id, home) {
   c.deskWork = false;
   c.life.nextThink = performance.now() + gap();
   release(id);
+  untalk(id); // a talk cut short: both turn away
   if (act.name === 'chat') endHost(act.host, id);
   if (act.name === 'host' && act.guest) stop(act.guest, true);
   if (home && act.dest && c.dest === act.dest && c.spot !== 'desk') goHome(id);
@@ -103,6 +115,7 @@ function finish(id, now) {
   const c = chars[id],
     act = c.life.act;
   release(id);
+  untalk(id);
   c.deskWork = false;
   if (act.name === 'chat') {
     endHost(act.host, id);
@@ -273,6 +286,7 @@ function smallTalk(id, act, now) {
   });
   if (!other || Math.random() < 0.4) return;
   chars[other].life.act.talked = true;
+  talkWith(id, other); // they turn to each other (talk.js)
   api.say(id, pick(CHAT.small), 'say', 2300);
   act.reply = { at: now + 2600, who: other };
 }
@@ -404,6 +418,10 @@ function lifeTick(now) {
       continue;
     }
     if (act.phase !== 'at') continue;
+    if (act.name === 'chat' && !act.met) {
+      act.met = true;
+      talkWith(id, act.host); // face to face: the host turns round on their chair (chairs.js)
+    }
     if (act.name === 'chat')
       while (act.k < act.lines.length && now - act.t0 >= act.lines[act.k][0]) {
         const [, who, text, ms] = act.lines[act.k++];

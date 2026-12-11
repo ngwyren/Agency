@@ -7,6 +7,8 @@ import { animateColumns, fx, tweens } from './effects.js';
 import { gfxCalm, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
 import { fitShadow, shadowFit } from './lighting.js';
+import { chairsFrame } from './chairs.js';
+import { feelFrame } from './feelings.js';
 import { lifeTick } from './life.js';
 import { animateChar, separate } from './movement.js';
 import { sprinkle } from './particles.js';
@@ -53,6 +55,8 @@ function tick(now) {
     }
   }
   for (const id in chars) animateChar(chars[id], dt, now);
+  chairsFrame(dt); // chairs let go of roll home
+  feelFrame(dt); // things on a desk hit by a fist land again
   separate(now);
   sprinkle(dt);
   animateColumns(dt);

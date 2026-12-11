@@ -108,6 +108,9 @@ fs.mkdirSync(OUT, { recursive: true });
   for (const k of ['e', '+', 'h', 'h', 'Home']) { await page.keyboard.press(k); await page.waitForTimeout(400); }
   await page.click('#tab-team'); await page.waitForTimeout(400);
   check(await page.$eval('#p-body', e => /Tommy/.test(e.textContent) && /CJ/.test(e.textContent)), 'the team tab lists the team');
+  const grown = await page.$eval('#p-body', e => ({ text: e.textContent, lessons: e.querySelectorAll('.lessons li').length }));
+  check(/ngắn gọn/.test(grown.text) && !/USD/.test(grown.text) && !/Lucas/.test(grown.text), `the lesson Niko learnt shows in the team tab, the priced and unknown ones do not (${grown.lessons} lessons)`);
+  check(/Cấp \d/.test(grown.text), 'the team tab shows each level');
   await page.click('#tab-brain'); await page.waitForTimeout(400);
   check(await page.$eval('#p-body', e => e.querySelectorAll('textarea').length >= 3), 'the knowledge tab has its fields');
   await page.click('#p-close');

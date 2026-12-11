@@ -3,14 +3,18 @@
    m/s), how far sitting raises its head (sitLift, metres), the seat height its sitting clips are made for (seat, metres) and
    how its face moves (face: see face.js):
    blender/export_minion.py writes all of them. How wide a person is, for keeping people apart, is measured off the model. */
+import { chairHands, chairSqueeze } from './chairs.js';
 import { chars } from './characters.js';
 import { T } from './core.js';
 import { rigFace, updateFace } from './face.js';
+import { feelPose } from './feelings.js';
 import { disposeTree } from './geometry.js';
 import { wake } from './loop.js';
 import { parseGlb } from './office.js';
 import { reachKeys, releaseKeys } from './reach.js';
 import { clamp } from '../lib/util.js';
+import { S } from '../state.js';
+import { skillOf } from '../team/growth.js';
 import { STAFF, WHO } from '../team/team.js';
 
 // what each clip is for, by its name; the first match wins, so "SitTalk" is not taken for sitting or for talking
@@ -71,6 +75,7 @@ function glbPose(c, dt, now) {
     c.current = act;
   }
   if (A.walk) A.walk.timeScale = clamp(c.speed / c.glb.walkSpeed, 0.5, 4); // the feet keep up with the walk (paceOf keeps it in reach)
+  if (A.type) A.type.timeScale = 1 + 0.35 * skillOf(S.growth[c.id]); // practised hands type quicker (team/growth.js)
   // down onto a low seat or up onto a high one: the sitting clip is made for one seat height (seat), this seat's is seatTop
   const lower = c.seatTop != null && c.glb.seat ? clamp(c.seatTop - c.glb.seat, -0.3, 0.2) : 0;
   // forward on the seat, clear of the backrest, and further while typing if the arms are short (reach.js)
@@ -78,7 +83,10 @@ function glbPose(c, dt, now) {
   c.body.position.y = (c.glb.sitLift + lower) * w.sit; // the name tag rises (or sinks) with the head
   releaseKeys(c);
   c.mixer.update(dt);
+  chairSqueeze(c, dt); // squeezed in between a chair's armrests
   reachKeys(c, now); // typing: lean in, hands on the keys
+  chairHands(c, now); // a hand on the chair while it is pulled out or pushed in (chairs.js)
+  feelPose(c, now); // a slump, a stretch, a nod, fists on the desk (feelings.js)
   updateFace(c, dt, now);
 }
 function useCharacterModel(id, gltf) {

@@ -1,8 +1,9 @@
-/* Saving, private to each person (window.claude db): tasks, knowledge, notes; loading them back. */
+/* Saving, private to each person (window.claude db): tasks, knowledge, notes, the team's experience; loading them back. */
 import { LIVE, PILL, newTask, setAgent } from '../agents/runner.js';
 import { isClean, toast } from '../lib/dom.js';
 import { str } from '../lib/util.js';
 import { S, Stage } from '../state.js';
+import { LESSONS_MAX, cleanGrowth } from '../team/growth.js';
 import { BRAIN_FIELDS } from '../team/knowledge.js';
 import { STAFF, TEAM, WHO } from '../team/team.js';
 import { renderOverview } from '../ui/overview.js';
@@ -45,12 +46,32 @@ function pack(task, cap) {
               text: done ? cut(s.text, cap) : redo ? cut(s.prev, cap) : '',
               truncated: !!s.truncated,
               feedback: redo ? cut(s.feedback, FB_MAX) : null,
+              fbs: (s.fbs || []).slice(-3).map(x => cut(x, 300)), // the changes asked for, for the lessons (agents/growth.js)
               err: done ? null : cut(s.err, 400) || null,
             };
           }),
         }
       : null,
   };
+}
+// experience earned before the saved record arrived (a task finished in the first seconds) is added to it, not lost
+function mergeGrowth(saved, now) {
+  if (!now) return saved;
+  for (const k of ['xp', 'steps', 'approved', 'revised']) saved[k] += now[k] || 0;
+  saved.lessons = [...saved.lessons, ...(now.lessons || [])].slice(-LESSONS_MAX);
+  return saved;
+}
+// the team's experience, one record for all (small: a dozen short lessons each); only once the saved one was read
+let growthQ = Promise.resolve();
+function saveGrowth() {
+  if (!S.db || !S.uid || !S.growthRead) return;
+  growthQ = growthQ
+    .then(() =>
+      mine()
+        .doc('growth')
+        .set({ ...JSON.parse(JSON.stringify(S.growth)), updatedAt: Date.now() }),
+    )
+    .catch(() => {});
 }
 function save(task) {
   if (!S.db || !S.uid) return;
@@ -118,6 +139,10 @@ function unpack(o) {
             err,
             feedback,
             prev: feedback ? text : null,
+            fbs: (Array.isArray(s.fbs) ? s.fbs : [])
+              .map(x => str(x, 300))
+              .filter(Boolean)
+              .slice(-3),
             ui: null,
           };
         }),
@@ -158,7 +183,7 @@ async function connectStore() {
     if (S.tab === 'work' && S.view === 'list') renderHistory();
   }, 10000);
   try {
-    const [b, n] = await Promise.all([mine().doc('brain').get(), mine().doc('notes').get()]);
+    const [b, n, g] = await Promise.all([mine().doc('brain').get(), mine().doc('notes').get(), mine().doc('growth').get()]);
     if (b.exists) {
       const d = b.data() || {};
       for (const [k] of BRAIN_FIELDS) if (typeof d[k] === 'string') S.brain[k] = d[k];
@@ -170,6 +195,11 @@ async function connectStore() {
     }
     S.brainRead = !(b.metadata && b.metadata.fromCache && !b.exists);
     S.notesRead = !(n.metadata && n.metadata.fromCache && !n.exists);
+    if (g.exists) {
+      const d = g.data() || {};
+      for (const t of TEAM) if (d[t.id]) S.growth[t.id] = mergeGrowth(cleanGrowth(d[t.id]), S.growth[t.id]);
+    }
+    S.growthRead = !(g.metadata && g.metadata.fromCache && !g.exists);
   } catch (_) {}
   try {
     const q = await tasksCol().orderBy('createdAt', 'desc').limit(30).get();
@@ -193,4 +223,4 @@ async function connectStore() {
   }
 }
 
-export { connectStore, mine, renamed, save };
+export { connectStore, mine, renamed, save, saveGrowth };

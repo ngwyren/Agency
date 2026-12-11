@@ -18,6 +18,7 @@ function goTo(id, dest) {
     prev(false);
   }
   c.dest = dest;
+  c.via = null; // (where a walk into a swivel chair really ends: chairs.js)
   c.spot = 'moving';
   const from = { x: c.root.position.x, z: c.root.position.z };
   if (REDUCE || !G.office || Math.hypot(dest.x - from.x, dest.z - from.z) < 0.05) {
@@ -54,8 +55,8 @@ const goHome = id => goTo(id, homeOf(id));
    each person sets off. Taken in turn (the longest walk first), each leaves at the first moment, at least `gap` after the one
    before, at which they would never come within MECH.space of anyone walking, getting up or sitting down. Nobody meets in the
    doorway, and nobody squeezes past someone taking their seat. Speeds and the time to get up are those goTo and animateChar use. */
-const UP = 0.18,
-  DOWN = 0.3; // seconds: out of the chair before the first step; into it after the last
+const UP = 0.9,
+  DOWN = 0.6; // seconds: out of the chair before the first step (pushed back, turned, up); into it after the last (chairs.js)
 function plan(moves, gap) {
   const R = MECH.space,
     list = moves

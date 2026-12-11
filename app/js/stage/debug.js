@@ -1,4 +1,5 @@
 /* Test hooks. */
+import { chairList, chairsFrame } from './chairs.js';
 import { chars } from './characters.js';
 import { clock, runClockTo } from './clock.js';
 import { G, api, camera, controls, renderer, sun } from './core.js';
@@ -8,6 +9,7 @@ import { setShadowMapSize, shadowFit } from './lighting.js';
 import { MECH } from './mechanics.js';
 import { animateChar, separate } from './movement.js';
 import { conf, puffs } from './particles.js';
+import { feelFrame, feelNow } from './feelings.js';
 import { engine } from './pipeline.js';
 import { places, spareSeats } from './places.js';
 import { fitSpot, rayDist, rayDown, seatAt, seatCache, takeSeat } from './seating.js';
@@ -60,6 +62,30 @@ function installDebugHooks() {
     meetSpot: (id, used) => meetSpot(id, used),
     rayDown,
     boxes: () => (G.stream ? G.stream.boxes() : []),
+    // the swivel chairs: where each rests, how far it is out (back, turn) and who has it; and what a person's chair is doing
+    chairs: () =>
+      chairList().map(ch => ({
+        model: ch.id,
+        i: ch.i,
+        x: ch.p0.x,
+        z: ch.p0.z,
+        back: ch.back,
+        turn: ch.turn,
+        by: ch.by && ch.by.id,
+      })),
+    // start a feeling now (feelings.js): stretch, doze, angry, stomp, sigh, spin, fidget
+    feel: (id, name) => !!chars[id] && feelNow(chars[id], name),
+    feelOf: id =>
+      chars[id] &&
+      chars[id].feel && {
+        act: chars[id].feel.act && chars[id].feel.act.name,
+        mood: chars[id].feelMood || null,
+        slump: chars[id].feel.slump,
+      },
+    chairOf: id => {
+      const u = chars[id] && chars[id].ch;
+      return u && { phase: u.phase, chair: u.ch.id + '#' + u.ch.i, back: u.ch.back, turn: u.ch.turn, F: u.o && u.o.F };
+    },
     plan: (moves, gap) =>
       plan(moves, gap).map(r => ({ id: r.id, dest: r.dest, t0: +r.t0.toFixed(2), walk: +(r.up + r.L / r.speed).toFixed(2) })),
     effects: () => ({ puffs: puffs.length, confetti: conf.length, landed: conf.filter(p => p.landed).length }),
@@ -74,6 +100,8 @@ function installDebugHooks() {
         now += dt * 1000;
         for (const id of ids) animateChar(chars[id], dt, now);
         separate(now);
+        chairsFrame(dt);
+        feelFrame(dt);
         r.frames++;
         for (let i = 0; i < ids.length; i++) {
           const a = chars[ids[i]],

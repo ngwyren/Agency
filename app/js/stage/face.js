@@ -3,12 +3,13 @@
              on a and o, half on e and i, shut on m, b and p; the tall one rounds its lips on o and u
      blinks  every few seconds, at a pace that follows the mood (rarer when concentrating, quicker under stress,
              slow and heavy when tired), now and then twice; a big turn of the eyes often brings one
-     gaze    the eyes, then a little of the head, turn to something worth looking at: whoever is speaking nearby, their
+     gaze    the eyes, then a little of the head, turn to something worth looking at: whoever they are talking with
+             (talk.js; nearly all the time, and the head turns further for them), whoever is speaking nearby, their
              own screen (reading it, line by line), the way ahead, a colleague, or you; with small quick jumps
              between, as eyes do
      mood    the lids and mouth: pleased (lower lids up, a smile), focused (lids lowered), stressed (lids tense and,
              on two eyes, tilted), tired (heavy lids, the odd yawn), surprised (eyes wide, mouth open) when work
-             lands on them
+             lands on them; angry (a scowl) and sleepy (lids all but shut) while feelings.js shows one
    Which bones these are and how far each may turn comes from the model's extras (blender/export_minion.py: face);
    a model without them keeps whatever its clips do. Runs right after the body's clip (glbPose), every frame. */
 import { REDUCE, clamp } from '../lib/util.js';
@@ -16,6 +17,7 @@ import { chars } from './characters.js';
 import { clock } from './clock.js';
 import { G, T, camera } from './core.js';
 import { selId } from './input.js';
+import { partnerOf } from './talk.js';
 import { working } from '../state.js';
 
 const X = new T.Vector3(1, 0, 0),
@@ -35,6 +37,8 @@ const MOODS = {
   stressed: { lid: 0.2, low: 0.18, smile: 0, tilt: 0.24, blink: [1100, 2800] },
   tired: { lid: 0.5, low: 0.1, smile: 0, tilt: 0.06, blink: [2200, 4200] },
   surprised: { lid: -0.5, low: -0.25, smile: 0, tilt: -0.1, blink: [5000, 8000], jaw: 0.45 },
+  angry: { lid: 0.34, low: 0.32, smile: 0, tilt: -0.34, blink: [3200, 6500] }, // a scowl: lids low, inner corners down
+  sleepy: { lid: 0.93, low: 0.22, smile: 0, tilt: 0.05, blink: [7000, 9000] }, // dozing off
 };
 const SURPRISE_MS = 900;
 
@@ -136,6 +140,7 @@ function rigFace(model, meta) {
 function moodOf(c, f, now) {
   if (now < c.cheerUntil || c.st === 'done') return 'happy';
   if (now - f.surprised < SURPRISE_MS) return 'surprised';
+  if (c.feelMood) return c.feelMood; // a feeling under way, or just past (feelings.js)
   if (c.st === 'error') return 'stressed';
   const n = c.needs;
   if (n && n.energy < 0.25) return 'tired';
@@ -163,6 +168,9 @@ function screenOf(id, out) {
 function pickLook(c, f, now) {
   const P = c.root.position;
   if (selId === c.id || c.st === 'wait' || c.st === 'deliver') return { kind: 'you', until: now + 1500 + Math.random() * 2000 };
+  // in a conversation (talk.js): the other one, nearly all the time; a short glance away now and then
+  const mate = partnerOf(c);
+  if (mate && Math.random() < 0.9) return { kind: 'who', who: mate, mate: true, until: now + 1400 + Math.random() * 1800 };
   let speaker = null,
     best = 6;
   for (const id in chars) {
@@ -320,7 +328,8 @@ function updateFace(c, dt, frameNow) {
   }
   // the head takes a share of a far look (not while walking: the walk clip has the head); the eyes do the rest
   const free = !REDUCE && !(c.path && c.w.sit < 0.5);
-  const hy = free ? clamp(f.aim.yaw * 0.35, -0.2, 0.2) : 0,
+  const most = f.look.mate ? 0.35 : 0.2, // further for someone they talk with
+    hy = free ? clamp(f.aim.yaw * (f.look.mate ? 0.5 : 0.35), -most, most) : 0,
     hp = free ? clamp(f.aim.pitch * 0.3, -0.08, 0.12) : 0;
   const kh = 1 - Math.exp(-dt * 3.5);
   f.headAim.yaw += (hy - f.headAim.yaw) * kh;

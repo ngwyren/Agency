@@ -1,11 +1,13 @@
 /* The work panel: tabs, task list and task detail (plan, meeting, steps, report), team and knowledge tabs. */
+import { forget } from '../agents/growth.js';
 import { ERR, LIVE, PILL, advance, approve, keepOld, learn, revise, stopByClick } from '../agents/runner.js';
 import { mine } from '../data/store.js';
 import { $, app, h, icon, put, toast } from '../lib/dom.js';
 import { REDUCE, when } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
+import { TITLES, freshGrowth, levelOf, toNext } from '../team/growth.js';
 import { BRAIN_FIELDS } from '../team/knowledge.js';
-import { ST, TEAM } from '../team/team.js';
+import { ST, TEAM, WHO } from '../team/team.js';
 import { assignTo, renderCard, selectAgent } from './card.js';
 import { layoutChrome } from './chrome.js';
 import { renderDock } from './dock.js';
@@ -415,6 +417,72 @@ function renderHistory() {
     ),
   );
 }
+// a person's level, how far to the next, and the lessons they drew themselves (agents/growth.js), each one deletable
+function growthBlock(id) {
+  const g = S.growth[id] || freshGrowth(),
+    lv = levelOf(g.xp),
+    pct = Math.round(toNext(g.xp) * 100),
+    list = h('ul', { class: 'lessons', 'aria-label': `Kinh nghiệm của ${id}` }),
+    hint = h('small');
+  const draw = () => {
+    const ls = (S.growth[id] && S.growth[id].lessons) || [];
+    list.replaceChildren(
+      ...ls
+        .slice()
+        .reverse()
+        .map(l =>
+          h(
+            'li',
+            null,
+            h('span', { text: l.t }),
+            h(
+              'button',
+              {
+                class: 'ib flat',
+                type: 'button',
+                title: 'Xoá kinh nghiệm này',
+                'aria-label': 'Xoá kinh nghiệm này',
+                onclick: () => {
+                  forget(id, l.at);
+                  draw();
+                },
+              },
+              icon('x'),
+            ),
+          ),
+        ),
+    );
+    list.hidden = !ls.length;
+    hint.textContent = ls.length
+      ? `${id} tự rút ra sau các việc bạn đã duyệt và dùng cho các việc sau. Thấy không đúng thì bấm × để xoá.`
+      : `Mỗi lần bạn duyệt một việc có phần của ${id}, ${id} sẽ tự rút một kinh nghiệm cho lần sau.`;
+  };
+  draw();
+  return h(
+    'div',
+    { class: 'grow', style: `--c:${WHO[id].hue}` },
+    h(
+      'div',
+      { class: 'grow-h' },
+      h('b', { text: `Cấp ${lv + 1} · ${TITLES[lv]}` }),
+      h('span', { text: `${g.xp} điểm kinh nghiệm · ${g.approved} phần được duyệt` }),
+    ),
+    h(
+      'span',
+      {
+        class: 'bar',
+        role: 'meter',
+        'aria-label': 'Kinh nghiệm tới cấp sau',
+        'aria-valuemin': '0',
+        'aria-valuemax': '100',
+        'aria-valuenow': String(pct),
+      },
+      h('i', { style: `width:${pct}%` }),
+    ),
+    hint,
+    list,
+  );
+}
 function renderTeamPanel() {
   setHead('Đội ngũ', '7 người', 'mute');
   const can = S.db && S.uid,
@@ -466,6 +534,7 @@ function renderTeamPanel() {
         h('span', { class: 'chip', 'data-st': A[t.id].st, text: ST[A[t.id].st] }),
       ),
       h('p', { text: t.does + (t.id !== 'Michael' ? ` Đã nộp ${dn[t.id] || 0} kết quả.` : '') }),
+      growthBlock(t.id),
       h(
         'div',
         { class: 'field' },

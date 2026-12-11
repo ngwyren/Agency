@@ -6,13 +6,17 @@
    Nothing may pass through anything: a few hundred points of the body's own skin (probes) are checked every frame against
    the desk top, the desk's front edge, the keyboard and the screen. The belly in the desk's edge moves the person back on
    the seat; the shoulders, arms or face into the desk or the screen lean them in less; a hand in the keys or the desk is
-   lifted. A short Minion that cannot reach then types with its hands at the desk's edge instead of through it. */
+   lifted. A short Minion that cannot reach then types with its hands at the desk's edge instead of through it.
+
+   Everyone types their own way (TYPING in team/life.js): how far apart the hands are, how fast and how hard the keys are
+   struck, whether they hunch or bow their head, and whether both hands type in turn, in runs with pauses, one finger
+   hunting for each key, or with the right hand on the mouse much of the time. */
 import { G, T } from './core.js';
+import { TYPING } from '../team/life.js';
 
 const LEAN = 0.1, // radians, over the spine bones: the least a typist leans in, and the most
   MAX_LEAN = 0.5,
   SPLIT = [0.1, 0.25, 0.65], // how the lean is shared by the spine bones, from the hips up
-  SPREAD = 0.42, // each hand's distance from the keys' middle, as a share of their width (a Minion's arms are at its sides)
   SLAB = 0.03, // the desk top's thickness: below it is free room for the knees
   CLEAR = 0.01, // the gap kept between skin and furniture (the probes are a few centimetres apart)
   BAND = 0.03, // a limit is only relaxed once there is this much room, so it settles instead of see-sawing
@@ -98,7 +102,7 @@ function rigReach(model) {
   const by = {};
   model.traverse(o => {
     if (!o.isBone) return;
-    const m = /(Spine\d?|(Left|Right)(Arm|ForeArm|Hand|HandMiddle1))$/.exec(o.name);
+    const m = /(Spine\d?|Neck|Head|(Left|Right)(Arm|ForeArm|Hand|HandMiddle1))$/.exec(o.name);
     if (m && !by[m[1]]) by[m[1]] = o;
   });
   const side = s =>
@@ -109,10 +113,12 @@ function rigReach(model) {
     R = side('Right');
   if (!L || !R) return null;
   const spine = ['Spine', 'Spine1', 'Spine2'].map(n => by[n]).filter(Boolean);
-  const touched = [...spine, L[0], L[1], L[2], R[0], R[1], R[2]];
+  const neck = ['Neck', 'Head'].map(n => by[n]).filter(Boolean); // turned by feelings.js (a nod, a slump)
+  const touched = [...spine, ...neck, L[0], L[1], L[2], R[0], R[1], R[2]];
   if (!spine.length) return null;
   return {
     spine,
+    neck,
     L,
     R,
     touched,
@@ -189,13 +195,59 @@ const front = new T.Vector3(),
   p = new T.Vector3(),
   rel = new T.Vector3(),
   tip = new T.Vector3();
-// where hand i (0 left, 1 right) goes: the wrist on the keyboard's front lip, the fingers on the keys
-function wristSpot(k, i, v) {
+// where hand i (0 left, 1 right) goes: the wrist on the keyboard's front lip, the fingers on the keys; `spread`: each hand's
+// distance from the keys' middle, as a share of their width (a Minion's arms are at its sides)
+function wristSpot(k, i, v, spread = 0.42) {
   return v
     .copy(k.front)
-    .addScaledVector(k.r, (i ? 1 : -1) * k.w * SPREAD)
+    .addScaledVector(k.r, (i ? 1 : -1) * k.w * spread)
     .addScaledVector(k.f, -0.01)
     .addScaledVector(UP, 0.025);
+}
+// a number from 0 to 1 that stays the same for the same n (which key a pecking finger goes to next)
+const hash = n => {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+/* This frame's spot for hand i in person c's way of typing (TYPING), and how steeply its fingers point down. */
+function typeSpot(c, k, st, i, t, v) {
+  const ph = t * st.rate * Math.PI * 2 + c.seed * 5 + i * Math.PI;
+  if (st.way === 'mouse' && i === 1 && c.mouseW > 0.01) {
+    // on the mouse: the wrist just behind it, moving it a little now and then
+    v.copy(k.mouse)
+      .addScaledVector(k.f, -0.045 + 0.008 * Math.sin(t * 1.3 + c.seed))
+      .addScaledVector(k.r, 0.012 * Math.sin(t * 0.9 + c.seed * 2))
+      .addScaledVector(UP, 0.03);
+    wristSpot(k, i, tip, st.spread).addScaledVector(UP, Math.max(0, Math.sin(ph)) * st.lift); // where it types
+    v.lerp(tip, 1 - c.mouseW);
+    return 0.34;
+  }
+  if (st.way === 'peck' && (i === 1 || st.hands === 2)) {
+    // one finger: lifted while it moves to the next key, down on it at the end of each stroke
+    const n = Math.floor(ph / (Math.PI * 2)),
+      fr = ph / (Math.PI * 2) - n,
+      key = j => [(hash(j * 2 + i + c.seed) - 0.5) * 0.7, 0.02 + hash(j * 3 + 7 + i) * 0.07],
+      [x0, z0] = key(n - 1),
+      [x1, z1] = key(n),
+      m = Math.min(1, fr / 0.6),
+      e = m * m * (3 - 2 * m);
+    v.copy(k.front)
+      .addScaledVector(k.r, (x0 + (x1 - x0) * e) * k.w + (i ? 1 : -1) * k.w * 0.08)
+      .addScaledVector(k.f, z0 + (z1 - z0) * e - 0.03)
+      .addScaledVector(UP, 0.03 + Math.sin(Math.PI * Math.min(1, fr / 0.85)) * st.lift);
+    return 0.6;
+  }
+  if (st.way === 'peck') {
+    // the hand not typing rests on the desk beside the keys
+    wristSpot(k, i, v, st.spread * 1.35).addScaledVector(k.f, -0.02);
+    return 0.2;
+  }
+  let up = Math.max(0, Math.sin(ph));
+  if (st.way === 'heavy') up = Math.sqrt(up); // up high and long, down fast
+  if (st.way === 'burst') up *= Math.min(1, Math.max(0, Math.sin(t * 2.1 + c.seed * 3) * 2 + 1.5)); // runs, then a pause
+  if (st.way === 'mouse' && c.mouseW > 0.5) up *= 0.5; // the other hand alone, slower
+  wristSpot(k, i, v, st.spread).addScaledVector(UP, up * st.lift);
+  return 0.34;
 }
 /* The least lean that brings both wrists within reach (a short-armed Minion leans more), from the pose before leaning:
    the shoulders swing forward about the chest, where most of the bend is. */
@@ -233,7 +285,14 @@ function contact(rig, k) {
   for (const { o, j } of rig.probes.upper) {
     o.getVertexPosition(j, p).applyMatrix4(o.matrixWorld);
     rel.subVectors(p, k.edge);
-    if (rel.dot(k.f) > -CLEAR && Math.abs(rel.dot(k.r)) < 0.8) upper = Math.max(upper, k.top + CLEAR - p.y); // over the desk
+    const ahead = rel.dot(k.f),
+      down = k.top + CLEAR - p.y;
+    if (ahead > -CLEAR && Math.abs(rel.dot(k.r)) < 0.8 && p.y > k.top - SLAB) {
+      // over the desk, or in its top: a round belly that meets the edge from the front is moved back (lower), a chest
+      // or face coming down onto the top leans in less (upper); under the top is room, as for the belly below
+      if (ahead + CLEAR < down) lower = Math.max(lower, ahead + CLEAR);
+      else upper = Math.max(upper, down);
+    }
     if (sc) {
       rel.subVectors(p, sc.o);
       const a = rel.dot(sc.ux),
@@ -284,18 +343,24 @@ function reachKeys(c, now) {
   if (c.leanMax === undefined) c.leanMax = MAX_LEAN;
   if (c.scootMax === undefined) c.scootMax = SCOOT[1];
   if (!c.lift) c.lift = [0, 0];
+  const st = TYPING[c.id] || TYPING.You,
+    t = now / 1000;
   [rig.L, rig.R].forEach(([arm, fore, hand], i) => {
     arm.getWorldPosition(sp[i]);
     if (!rig.len) rig.len = [0, 0];
     if (!rig.len[i]) rig.len[i] = sp[i].distanceTo(fore.getWorldPosition(v1)) + v1.distanceTo(hand.getWorldPosition(v2));
-    wristSpot(k, i, aims[i]);
+    wristSpot(k, i, aims[i], st.spread);
   });
+
   // lean in over the desk, about the person's right, as far as the arms need and the desk and screen allow; eased
-  const need = leanNeeded(rig, k, c.leanMax),
+  const need = Math.min(c.leanMax, leanNeeded(rig, k, c.leanMax) + st.hunch), // and a hunch of their own
     dt = c.leanAt ? Math.min(0.1, (now - c.leanAt) / 1000) : 0;
   c.leanAt = now;
   const ease = 1 - Math.exp(-dt * 3);
   c.lean = c.lean === undefined ? need : Math.min(c.leanMax, c.lean + (need - c.lean) * ease);
+  // the mouse, for those who reach for it: a spell on it, a spell on the keys
+  const onMouse = st.way === 'mouse' && k.mouse && Math.sin(t * 0.42 + c.seed * 4) > 0.15 ? 1 : 0;
+  c.mouseW = (c.mouseW || 0) + (onMouse - (c.mouseW || 0)) * ease;
   // still short at that lean (a small Minion): it moves forward on its seat, as far as its belly allows (gltf-characters.js)
   let short = 0;
   for (let i = 0; i < 2; i++) {
@@ -306,10 +371,10 @@ function reachKeys(c, now) {
   c.scoot = Math.min(c.scootMax, s0 + (Math.min(SCOOT[1], Math.max(0, s0 + short)) - s0) * ease);
   // bent mostly at the chest, so the belly (level with the desk top) stays back from the edge while the shoulders come in
   rig.spine.forEach((s, i) => turnWorld(s, qLean.setFromAxisAngle(k.r, -c.lean * SPLIT[SPLIT.length - rig.spine.length + i]), w));
-  const t = now / 1000;
+  if (st.head) rig.neck.forEach(b => turnWorld(b, qLean.setFromAxisAngle(k.r, -st.head / rig.neck.length), w)); // eyes on the keys
   for (const [i, arm] of [rig.L, rig.R].entries()) {
-    const tap = Math.max(0, Math.sin(t * 13 + i * Math.PI + c.seed * 5)) * 0.014; // fingers in turn
-    wristSpot(k, i, front).addScaledVector(UP, tap + c.lift[i]);
+    const down = typeSpot(c, k, st, i, t, front);
+    front.addScaledVector(UP, c.lift[i]);
     // out of reach: the hand stops short at the same height (on the desk's edge or just before it), not lower
     arm[0].getWorldPosition(sh);
     const R = rig.len[i] * 0.97,
@@ -326,7 +391,7 @@ function reachKeys(c, now) {
     if (arm[3]) {
       arm[2].getWorldPosition(ha);
       arm[3].getWorldPosition(el);
-      aim(arm[2], el, tip.copy(ha).addScaledVector(k.f, 0.94).addScaledVector(UP, -0.34), w);
+      aim(arm[2], el, tip.copy(ha).addScaledVector(k.f, 0.94).addScaledVector(UP, -down), w);
     }
   }
   /* what this pose runs into sets the limits for the next frame, at once when something goes through and slowly back
@@ -353,4 +418,32 @@ function reachKeys(c, now) {
   c.contact = hit; // for the tests
 }
 
-export { reachKeys, releaseKeys };
+/* The bones this file and feelings.js turn, kept as the clip left them this frame so they go back before the next
+   (releaseKeys); null for a model without them. */
+function holdPose(c) {
+  if (!c.model) return null;
+  if (c.reach === undefined) {
+    c.reach = rigReach(c.model);
+    if (c.reach) c.reach.tick = Math.floor((c.seed || 0) * 97);
+  }
+  const rig = c.reach;
+  if (rig && !rig.held) {
+    rig.touched.forEach((b, k) => rig.saved[k].copy(b.quaternion));
+    rig.held = true;
+    c.model.updateWorldMatrix(true, true);
+  }
+  return rig;
+}
+/* A hand on something (a chair's armrest or back, chairs.js): arm i (0 left, 1 right) bent to put the wrist at `at`,
+   reaching toward it when it is further than the arm, mixed in by w. Like typing, it lasts one frame: the bones go back
+   to the clip's pose before the next. Called after reachKeys. */
+function handTo(c, i, at, w) {
+  if (!(w > 0.01)) return;
+  const rig = holdPose(c);
+  if (!rig) return;
+  const yaw = c.root.rotation.y;
+  out.set(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(i ? 1 : -1); // that hand's side
+  reachArm(i ? rig.R : rig.L, at, out, Math.min(1, w));
+}
+
+export { handTo, holdPose, reachKeys, releaseKeys, turnWorld };

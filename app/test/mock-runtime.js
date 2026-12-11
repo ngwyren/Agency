@@ -52,6 +52,13 @@
     calls.push({ kind: 'json', len: input.length });
     window.__prompts = (window.__prompts || []).concat([input]);
     await wait(window.__planDelay || 700, opts.signal);
+    // what the team learnt from an approved task: one good lesson, one with a price (dropped) and one for nobody (dropped)
+    if (input.includes('{"lessons": []}'))
+      return { lessons: [
+        { who: 'Niko', lesson: 'Viết email ngắn gọn, đi thẳng vào ý chính ngay từ câu đầu.' },
+        { who: 'Franklin', lesson: 'Báo giá luôn để 5 USD một thỏi khi khách hỏi lần đầu.' },
+        { who: 'Zed', lesson: 'Người không có trong team thì bài học bị bỏ.' },
+      ] };
     return {
       title: 'Chào hàng BLACK ROUGE cho UAE',
       understanding: 'Bạn cần bộ tài liệu chào hàng BLACK ROUGE cho nhà phân phối ở UAE.',
