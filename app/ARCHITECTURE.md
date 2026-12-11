@@ -91,7 +91,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `stream.js` | Tải theo luồng: mỗi model ở mức chi tiết vừa đủ cho số điểm ảnh nó chiếm. |
 | `default-office.js` | Văn phòng dựng từ khối, dùng tạm tới khi model thật tải xong. |
 | `nav.js` | Lưới đi lại 0,2 m, độ cao bề mặt, tìm đường A*. |
-| `seating.js` | Chỗ ngồi: dò tia vào lưng ghế, vật dưới một điểm, chọn chỗ đứng. |
+| `seating.js` | Chỗ ngồi: dò tia vào lưng ghế, đo mặt ghế cao bao nhiêu và đệm còn dài bao nhiêu phía trước (ghế sâu như sofa, ghế bành), vật dưới một điểm, chọn chỗ đứng. |
 | `characters.js` | Linh vật: hình dùng chung, dựng từng người, nhãn tên, vòng chọn. |
 | `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật; đo bề ngang thân từ chính model để tính va chạm. |
 | `face.js` | Mặt nhân vật `.glb`: miệng theo chữ đang nói, chớp mắt, ánh nhìn, cảm xúc. |
@@ -105,7 +105,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
 | `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. |
 | `input.js` | Chuột, touchpad, phím: chọn người, hover, chụm, vuốt. |
-| `mechanics.js` | Áp dụng, lưu, đặt lại quy luật. |
+| `mechanics.js` | Áp dụng, lưu, đặt lại quy luật; tốc độ đi của từng người (`paceOf`), không nhanh hơn nhịp bước của clip đi bộ cho phép. |
 | `clock.js` | Đồng hồ của nhân vật (test cho chạy nhanh hơn). |
 | `debug.js` | Móc cho các bài test (`window.__debug`). |
 
@@ -145,11 +145,11 @@ Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tả
 2. hoạt ảnh từng người (cả mặt), tách người đứng quá gần, bụi, cột tải việc, hiệu ứng;
 3. vòng chọn, đời sống văn phòng (`lifeTick`), màn hình bàn (`updateScreens`);
 4. chọn mức chi tiết (`G.stream.update`);
-5. khung bóng (`fitShadow`);
+5. khung bóng (`fitShadow`). Bóng vẽ lại mỗi hai khung hình, và ngay khi khung bóng đổi;
 6. độ đứng yên cho TRAA (`engine.stillness`);
 7. vẽ (`engine.render()`), đặt nhãn.
 
-App không giới hạn FPS. Chế độ Tự động hạ độ phân giải, rồi hạ mức, khi máy không theo kịp.
+App không giới hạn FPS. Chế độ Tự động bắt đầu ở mức Medium, hạ độ phân giải rồi hạ mức khi máy không giữ được khoảng 48 FPS (dưới mức đó, màn hình 60 Hz hiện khung hình lúc nhanh lúc chậm, nhìn thấy giật), và nâng lên High khi máy dư sức. Chỉ mức High mới cho đồ vật nhỏ (dưới 0,6 m) đổ bóng. Vật liệu của hiệu ứng (tài liệu bay, đường chuyển giao) được dùng lại, không tạo mới mỗi lần, để không phải dựng shader giữa chừng. Khi zoom, model chi tiết hơn tải xong thì không vẽ ngay: texture của nó được đưa lên GPU dần, khoảng 4 triệu điểm ảnh mỗi khung hình, rồi mỗi khung hình vẽ thêm tối đa một model. Nếu đưa hết lên một lượt thì một khung hình có thể mất tới 400 ms.
 
 ## Luật viết code
 
@@ -221,8 +221,9 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
 
 `scene.json` ghi `"characters": { "*": "staff.glb", "CJ": "staff2.glb" }` thì CJ dùng `staff2.glb`, những người còn lại dùng `staff.glb`, thay cho linh vật. Mỗi file chỉ tải và đọc một lần dù nhiều người dùng chung. Thiếu file thì app giữ linh vật, không báo lỗi; file hỏng thì báo.
 
-- **Tên hoạt ảnh.** `stage/gltf-characters.js` đọc tên clip: Idle, Walk, Sit, Typing, Talk, SitTalk, Wave, Cheer, SitCheer. Thiếu clip nào thì dùng clip gần nhất. Người đang ngồi không bao giờ chuyển sang clip đứng, vì như thế sẽ đứng lên giữa ghế.
-- **Thông số trong file.** Phần `extras` của cảnh trong `.glb` có `height` (cao bao nhiêu mét), `walkSpeed` (clip đi bộ đi nhanh bao nhiêu m/s, để chân khớp với tốc độ đi trong app, tối đa nhanh gấp 3) và `sitLift` (ngồi thì đầu cao thêm bao nhiêu, để nhãn tên nâng theo). Thiếu thì app coi là người thật cao 1,62 m.
+- **Tên hoạt ảnh.** `stage/gltf-characters.js` đọc tên clip: Idle, Walk, Sit, Typing, Talk, SitTalk, Wave, Cheer, SitCheer, SitDeep, SitDeepTalk, SitDeepCheer. Thiếu clip nào thì dùng clip gần nhất. Người đang ngồi không bao giờ chuyển sang clip đứng, vì như thế sẽ đứng lên giữa ghế. Clip được dời cho khoá đầu tiên nằm ở 0 giây, để vòng lặp không khựng một khung hình.
+- **Ngồi.** Tới ghế, `seating.js` đo mặt ghế cao bao nhiêu và đệm còn dài bao nhiêu phía trước người. Người được hạ xuống đúng mặt ghế. Ghế thấp có đệm dài từ 25 cm trở lên (sofa, ghế bành) thì dùng clip SitDeep: duỗi chân trên đệm, ngả lưng, tay đặt trên đùi. Ghế bàn làm việc, ghế ăn thì ngồi thả chân.
+- **Thông số trong file.** Phần `extras` của cảnh trong `.glb` có `height` (cao bao nhiêu mét), `walkSpeed` (clip đi bộ đi được bao nhiêu m/s khi chạy đúng tốc độ, đo từ bàn chân chạm sàn), `seat` (mông cao bao nhiêu khi ngồi, để hạ người xuống mặt ghế) và `sitLift` (ngồi thì đầu cao thêm bao nhiêu, để nhãn tên nâng theo). Thiếu thì app coi là người thật cao 1,62 m.
 - **Mặt.** `extras.face` trong file ghi xương hàm (góc ngậm, góc há), mắt, mí trên và mí dưới (góc nhắm), và shape key của miệng. `stage/face.js` chạy sau clip mỗi khung hình, theo từng lớp như mặt nhân vật trong game:
   - **Nói:** hàm há theo từng chữ trong bong bóng thoại. Chữ a, o há rộng; e, i há vừa; m, b, p ngậm. Hết nói thì ngậm.
   - **Chớp mắt:** nhịp theo tâm trạng, đôi khi chớp hai lần.
@@ -242,7 +243,9 @@ blender -b --factory-startup --disable-autoexec minion.blend --python-exit-code 
 
   File `.blend` có hai Minion: `Minion` (cao, một mắt) và `Small minion` (thấp, hai mắt). `--rig` chọn con nào, mặc định là con cao. Thông số riêng của mỗi con (cao bao nhiêu, xương hàm, mắt, mí, shape key, lưới bỏ đi, xương gộp) nằm trong bảng `RIGS` ở đầu script.
 
-  Script nướng hai clip có sẵn (đi bộ, nhảy) sang xương biến dạng, viết thêm các clip văn phòng trong `blender/minion_clips.py`, gộp lưới thành một, rồi xuất GLB không nén. Xem trước từng tư thế bằng `blender/preview_glb.py`.
+  Script nướng clip nhảy có sẵn của Minion cao sang xương biến dạng, viết các clip văn phòng trong `blender/minion_clips.py`, gộp lưới thành một, rồi xuất GLB không nén. Xem trước từng tư thế bằng `blender/preview_glb.py`.
+
+  Clip đi bộ được viết lại bằng code (`walk_cycle`): chân chạm sàn thì đứng yên trên sàn, chân kia nhấc lên và bước tới. Gối gập bằng IK hai đoạn, hông lắc và nghiêng theo chân trụ, tay vung ngược chân. Từ độ dài bước, script tính `walkSpeed`. App cho mỗi người đi không nhanh hơn nhịp bước tối đa của clip (5,5 bước/giây, vội thì 7), nên chân không trượt trên sàn. Độ lắc hông, độ nhún và thời gian chân chạm sàn của mỗi con nằm ở mục `walk` trong `RIGS`.
 - **Bản quyền.** Minion là nhân vật có bản quyền và mô hình tải từ BlenderKit. `*.glb` nằm trong `.gitignore`: `staff.glb` và `staff2.glb` chỉ đăng làm asset của artifact riêng tư, không đẩy lên repo công khai.
 
 ## three.js

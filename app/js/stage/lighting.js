@@ -94,8 +94,14 @@ const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, cam: ''
 const fitO = new T.Vector3(),
   fitD = new T.Vector3(),
   fitP = new T.Vector3();
+/* The sun's shadow map is drawn every other frame, as games do: its casters are the whole office, near a million triangles,
+   and what moves in it are the people, a few millimetres a frame. A new shadow frame (the camera moved) is drawn at once,
+   so shadows never slide against the room. */
+sun.shadow.autoUpdate = false;
+let shadowTick = 0;
 function fitShadow() {
   if (!G.office || !renderer.shadowMap.enabled) return;
+  if (++shadowTick % 2 === 0) sun.shadow.needsUpdate = true;
   const sc = sun.shadow.camera,
     full = shadowFit.full,
     n = sun.shadow.mapSize.x;
@@ -160,6 +166,7 @@ function fitShadow() {
   sc.bottom = cy - hh / 2;
   sc.top = cy + hh / 2;
   sc.updateProjectionMatrix();
+  sun.shadow.needsUpdate = true;
   // receivers are pushed out along their normal by ~2 texels, against acne; never under 2 cm, since the casters are the
   // coarse stand-ins (within 12 mm of the drawn furniture) and a tighter bias would let them shade the real surface
   sun.shadow.normalBias = Math.max(0.02, 2 * Math.max(tw, th));
@@ -168,6 +175,7 @@ const SHADOW_LAYER = 2;
 sun.shadow.camera.layers.enable(SHADOW_LAYER); // the sun sees ordinary objects (layer 0) plus the shadow stand-ins
 function setShadows(on) {
   renderer.shadowMap.enabled = on;
+  sun.shadow.needsUpdate = true;
   gfxCalm();
   scene.traverse(o => {
     if (o.material)
@@ -184,6 +192,7 @@ function setShadows(on) {
    one corner of the old 2048 texture, and High chosen while the app ran lost nearly all its shadows. */
 function setShadowMapSize(n) {
   sun.shadow.mapSize.set(n, n);
+  sun.shadow.needsUpdate = true;
   shadowSpread.value.setScalar(SHADOW_SOFT / n);
   shadowFit.key = '';
   const rt = sun.shadow.map,

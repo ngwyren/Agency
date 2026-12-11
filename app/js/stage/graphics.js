@@ -8,8 +8,8 @@ import { engine } from './pipeline.js';
 const DPR_CAP = Math.min(window.devicePixelRatio || 1, 2);
 let dpr = Math.min(DPR_CAP, 1.5);
 /* Graphics settings, like a game's: three levels, Low, Medium and High. Until one is picked in the menu, the app starts on
-   the best level the browser has (High on WebGPU, Medium on WebGL 2) and holds the frame rate by walking a ladder of steps
-   (render resolution goes first, then the level) and climbs back when the machine has room to spare. */
+   Medium and holds the frame rate by walking a ladder of steps (render resolution goes first, then the level), climbing
+   to High when the machine has room to spare. */
 // [level, resolution]: 1 = the screen's pixel density capped at 1.5x (the usual start), 1.34 climbs to the full 2x of a retina screen
 const LADDER = [
   [2, 1.34],
@@ -62,7 +62,10 @@ function gfxStart() {
     gfxApply(p[0], p[1]);
     return p[0];
   } // an old saved 'cinematic' opens on High
-  gfx.step = renderer.backend && renderer.backend.isWebGPUBackend ? 1 : LADDER.findIndex(x => x[0] <= 1);
+  // Auto starts on Medium and climbs to High once the machine shows it holds 60 frames a second there: starting on High
+  // made a slow machine stutter for its first seconds, then stutter again at each step down (every level change rebuilds
+  // shaders). A step up costs one such rebuild, on a machine that has the time for it.
+  gfx.step = LADDER.findIndex(x => x[0] <= 1);
   const st = LADDER[gfx.step];
   gfxApply(st[0], st[1]);
   return st[0];
@@ -84,12 +87,15 @@ function gfxWatch(ft, now) {
   gfx.jit += (Math.abs(ft - gfx.avg) - gfx.jit) * 0.08;
   gfx.fps = 1000 / gfx.avg;
   if (gfx.mode !== 'auto' || engine === null || now < gfx.calm) return;
-  // a browser saving battery holds a dead-steady 30 fps (Low Power Mode, battery saver): that is a cap, not a slow GPU
-  const capped = Math.abs(gfx.avg - 33.3) < 2.5 && gfx.jit < 2;
-  if (gfx.avg > 25 && !capped) {
+  // a browser saving battery holds a dead-steady 30 fps (Low Power Mode, battery saver): that is a cap, not a slow GPU;
+  // a screen refreshing at 48, 45 or 40 Hz holds its frame time just as steadily (frames that miss a 60 Hz refresh alternate
+  // 17 and 33 ms instead): that is the screen, not a slow GPU
+  const capped = gfx.jit < 2 && (Math.abs(gfx.avg - 33.3) < 2.5 || [20.8, 22.2, 25].some(p => Math.abs(gfx.avg - p) < 0.8));
+  if (gfx.avg > 21 && !capped) {
     gfx.fastN = 0;
-    if (++gfx.slowN > 24) gfxStep(1, now);
-  } // under ~40 fps for a moment: step down
+    if (++gfx.slowN > 30) gfxStep(1, now);
+  } // under ~48 fps for half a second: step down. (It was 40: between 40 and 60 a 60 Hz screen shows frames for one
+  // refresh and then two, unevenly, and that reads as stutter, not as a lower frame rate)
   else if (gfx.avg < 18.5) {
     gfx.slowN = 0;
     if (++gfx.fastN > 360) gfxStep(-1, now);

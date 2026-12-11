@@ -3,9 +3,9 @@ import { REDUCE } from '../lib/util.js';
 import { chars } from './characters.js';
 import { G } from './core.js';
 import { wake } from './loop.js';
-import { MECH } from './mechanics.js';
+import { MECH, paceOf } from './mechanics.js';
 import { openSpots } from './office.js';
-import { arrive, fitSpot, seatOffset } from './seating.js';
+import { arrive, fitSpot, takeSeat } from './seating.js';
 import { STAFF } from '../team/team.js';
 
 function goTo(id, dest) {
@@ -37,7 +37,7 @@ function goTo(id, dest) {
     L += Math.hypot(p.x - q.x, p.z - q.z);
   });
   c.hurry = L > 9;
-  c.speed = c.hurry ? MECH.hurry : MECH.walk;
+  c.speed = paceOf(c, c.hurry);
   wake();
   return new Promise(res => {
     c.onArrive = res;
@@ -69,7 +69,7 @@ function plan(moves, gap) {
         for (let i = 1; i < path.length; i++)
           cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
         const L = cum[cum.length - 1],
-          speed = L > 9 ? MECH.hurry : MECH.walk,
+          speed = paceOf(c, L > 9),
           seated = c.w.sit > 0.5;
         return { id, dest, path, cum, L, speed, seated, up: c.w.sit > 0.25 ? UP : 0, t0: 0 };
       })
@@ -129,7 +129,7 @@ function placeHome(id) {
   c.yaw = c.tyaw = a.yaw || 0;
   c.w.sit = c.tw.sit = a.sit !== false ? 1 : 0;
   c.spot = 'desk';
-  c.seatOff = a.sit !== false ? seatOffset(c, a.x, a.z, a.yaw || 0) : 0;
+  takeSeat(c, { ...a, sit: a.sit !== false });
   if (prev) prev(false);
 }
 function meetSpot(id, used = []) {

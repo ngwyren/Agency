@@ -1,6 +1,6 @@
 /* The streamed office: each model at the detail a screen pixel can show, loaded and freed on demand. */
 import { $ } from '../lib/dom.js';
-import { G, T, camera } from './core.js';
+import { G, T, camera, renderer } from './core.js';
 import { disposeTree, finiteGeometry } from './geometry.js';
 import { dpr } from './graphics.js';
 import { SHADOW_LAYER } from './lighting.js';
@@ -15,7 +15,18 @@ import { engine } from './pipeline.js';
    coarsest level whose error is under half a device pixel is drawn, so the picture matches the original; only the copies
    on screen are drawn, all copies of a model in one draw per material (instancing). A finer level loads when you zoom in,
    and levels no view needs are let go when GPU memory runs short. Shadows and the walking grid use level 3. */
+/* Small things (a phone, headphones, a monitor: under SMALL metres across) cast shadows on High only. They are a third of
+   the office's triangles (thirteen iMacs alone, 290 thousand), and a shadow map draws every caster again; on Medium and Low
+   ambient occlusion still darkens where they stand. */
+const SMALL = 0.6;
+let smallShadows = true;
+// how big a model is: its longest side, as placed (metres)
+const size = m => {
+  const [a, b] = m.info.box;
+  return Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (m.inst.length ? m.inst[0].M.getMaxScaleOnAxis() : 1);
+};
 function makeStreamer(st, fetchFile, root) {
+  smallShadows = engine ? engine.level >= 2 : engine === null; // null: not made yet, set when it is; false: plain rendering
   const LV = st.levels,
     group = new T.Group(),
     models = [],
@@ -23,13 +34,15 @@ function makeStreamer(st, fetchFile, root) {
     hits = [],
     queue = [];
   const GPU_BUDGET = 700e6,
-    LOADS = 3;
+    LOADS = 3,
+    TEX_PIXELS = 4e6; // texture pixels sent to the GPU a frame at most, for the finer levels that arrived (see update)
   let dirty = true,
     stopped = false,
     running = 0,
     key = '',
     gpu = 0;
-  const inflight = new Set(); // files being fetched and parsed right now (stats().pending)
+  const inflight = new Set(), // files being fetched and parsed right now (stats().pending)
+    arrived = []; // finer levels loaded but not drawn yet
   group.name = 'STREAM';
   root.add(group);
   for (const [id, info] of Object.entries(st.models)) {
@@ -95,20 +108,24 @@ function makeStreamer(st, fetchFile, root) {
         e.meshes.push(im);
         if (L === LV.length - 1) {
           // the coarsest level also casts every copy's shadow and gives the walking grid its obstacles
-          const sh = new T.InstancedMesh(o.geometry, o.material, n);
+          const sh = new T.InstancedMesh(o.geometry, o.material, n),
+            casts = !(o.material.transparent && o.material.opacity < 0.9),
+            small = size(m) < SMALL;
           sh.frustumCulled = false;
-          sh.castShadow = !(o.material.transparent && o.material.opacity < 0.9);
+          sh.castShadow = casts && (!small || smallShadows);
           sh.receiveShadow = false;
           sh.layers.set(SHADOW_LAYER);
           m.inst.forEach((it, i) => sh.setMatrixAt(i, it.M));
           sh.instanceMatrix.needsUpdate = true;
-          sh.userData = { keep: true, shadowOf: m.id };
+          sh.userData = { keep: true, shadowOf: m.id, casts, small };
           group.add(sh);
           e.meshes.push(sh);
         }
       }
-      e.ready = true;
+      if (L === LV.length - 1) e.ready = true;
+      else arrived.push([m, L, e]);
       gpu += e.gpu;
+      e.counted = true;
       dirty = true;
       wake();
       settle();
@@ -124,11 +141,21 @@ function makeStreamer(st, fetchFile, root) {
   const settle = () => {
     if (!stopped) wake(1500);
   };
+  // the pictures a level's materials use, each once
+  function texturesOf(e) {
+    const out = new Set();
+    for (const im of e.meshes)
+      for (const k in im.material) {
+        const v = im.material[k];
+        if (v && v.isTexture) out.add(v);
+      }
+    return [...out];
+  }
   function drop(m, L) {
     const e = m.lv[L];
     if (!e) return;
     m.lv[L] = null;
-    if (e.ready) gpu -= e.gpu;
+    if (e.counted) gpu -= e.gpu;
     for (const im of e.meshes) {
       group.remove(im);
       im.dispose();
@@ -175,6 +202,38 @@ function makeStreamer(st, fetchFile, root) {
     pv = new T.Matrix4();
   function update(now) {
     if (stopped) return false;
+    /* A level's first draw uploads its textures and vertices and builds its shaders: several models arriving together cost
+       a frame of 50-400 ms (mostly the textures), a visible hitch while zooming. So their textures go up a few a frame, and
+       a level is drawn once all of its are there, one level a frame; until then the nearest level already drawn stands in. */
+    let waiting = false;
+    for (let i = 0, px = 0, shown = false; i < arrived.length; ) {
+      const [m, L, e] = arrived[i];
+      if (m.lv[L] !== e) {
+        arrived.splice(i, 1); // let go meanwhile
+        continue;
+      }
+      if (m.want != null && L < m.want) {
+        i++; // finer than this view needs now (zoomed back out): sent up only if it is wanted again, else let go when short
+        continue;
+      }
+      waiting = true;
+      if (!e.tex) e.tex = texturesOf(e);
+      while (e.tex.length && px < TEX_PIXELS) {
+        const t = e.tex.pop(),
+          im = t.image;
+        try {
+          renderer.initTexture(t);
+        } catch (err) {
+          console.warn('stream: texture upload deferred to the first draw', err);
+        }
+        px += im && im.width ? im.width * im.height : 1e6;
+      }
+      if (e.tex.length || shown) break;
+      e.ready = shown = dirty = true;
+      arrived.splice(i, 1);
+      waiting = i < arrived.length;
+    }
+    if (waiting) wake();
     const ps = G.unit / Math.max(0.01, camera.zoom) / dpr; // metres of floor per device pixel (orthographic: the same everywhere)
     const k = camera.projectionMatrix.elements.join() + camera.matrixWorld.elements.join() + dpr + (engine ? engine.level : 0);
     if (k === key && !dirty) return false;
@@ -212,7 +271,7 @@ function makeStreamer(st, fetchFile, root) {
       const spare = [];
       for (const m of models)
         m.lv.forEach((e, L) => {
-          if (e && e.ready && L !== LV.length - 1 && L !== m.shown && L !== m.want) spare.push([e.used, m, L]);
+          if (e && e.counted && L !== LV.length - 1 && L !== m.shown && L !== m.want) spare.push([e.used, m, L]); // loaded, drawn or not
         });
       spare.sort((a, b) => a[0] - b[0]);
       for (const [, m, L] of spare) {
@@ -245,9 +304,17 @@ function makeStreamer(st, fetchFile, root) {
     ready,
     hits,
     update,
+    // small things' shadows on or off (the graphics level changed)
+    smallShadows(on) {
+      smallShadows = !!on;
+      group.children.forEach(o => {
+        if (o.userData.shadowOf && o.userData.small) o.castShadow = o.userData.casts && smallShadows;
+      });
+    },
     stop() {
       stopped = true;
       queue.length = 0;
+      arrived.length = 0;
     },
     // every copy's box in world space (the physics test checks that nothing floats or sinks)
     boxes() {
@@ -282,7 +349,7 @@ function makeStreamer(st, fetchFile, root) {
         drawnTris: drawn,
         fullLoaded: full,
         gpuMB: Math.round(gpu / 1e6),
-        loading: running + queue.length,
+        loading: running + queue.length + arrived.length,
         pending: [...inflight],
       };
     },

@@ -10,18 +10,20 @@ What it does, in order:
      drops the other character, the rig's widget shapes and the small one's toy rabbit (the hands type: nothing may
      sit in them). The small rig hangs its lower jaw off a second neck; it is moved onto the head, so the mouth
      follows every nod
-  2. bakes the rig's own clips (walk, dance) onto the deform bones: the IK/FK control rig does not survive export
+  2. bakes the tall rig's own dance onto the deform bones: the IK/FK control rig does not survive export. The rigs'
+     own walks are not used: they shuffle a few centimetres a step, so in the office the feet skated
   3. merges the meshes into one: body, overalls ("Uniform", tinted with each person's colour in the app), goggle lens,
      hair; mirror and smoothing modifiers are applied first. The face's one shape key is kept as a morph target
      (the tall one's rounds the lips: "Pucker"; the small one's grins: "Smile")
   4. measures the face. The app drives the jaw, eyelids and eyes itself (speech, blinks, gaze, moods: app/js/stage/
      face.js), so the clips leave them alone and the file says how far each turns: the jaw from shut to open, and
      each pair of lids until they meet, all about the character's own left-right axis
-  5. writes the clips the office plays (Idle, Sit, Typing, Talk, SitTalk, SitCheer, Wave, and Cheer where the rig has
-     no dance of its own) onto the deform bones (minion_clips.py)
+  5. writes the clips the office plays (Walk, Idle, Sit, Typing, Talk, SitTalk, SitCheer, Wave, SitDeep, SitDeepTalk,
+     SitDeepCheer, and Cheer where the rig has no dance of its own) onto the deform bones (minion_clips.py)
   6. exports a GLB, +Y up, no compression. The scene's extras say how tall to show it (height, metres), how fast its
-     walk clip walks (walkSpeed, m/s), how far sitting raises it (sitLift, metres) and how its face moves (face), so
-     the app can scale it, match the clip to the walking speed, keep the name tag above the head and animate the face;
+     walk clip walks (walkSpeed, m/s), how far sitting raises it (sitLift, metres), the seat height the sitting clips are
+     made for (seat, metres) and how its face moves (face), so the app can scale it, match the clip to the walking
+     speed, sit it down onto lower or higher seats, keep the name tag above the head and animate the face;
      every other extras the file brought is dropped.
 
 The models are BlenderKit content: the GLBs go into the private artifact only, never into the public repository.
@@ -52,7 +54,8 @@ RIGS = {
     'Minion': dict(
         height=1.12,          # metres, hair included: a little taller than the mascots so the eye clears the monitors
         base='Stop',          # the rig's neutral stance, which the authored clips start from
-        bake={'walking': 'Walk', 'dance': 'Cheer'},
+        bake={'dance': 'Cheer'},
+        walk=dict(yaw=0.34, sink=0.18, duty=0.56),                # the waddle (minion_clips.walk_cycle)
         smooth={'body_low.001', 'eyeball_low.001'},               # round silhouettes keep one subdivision level
         uniform={'pants_low.001', 'strap_low.001', 'pocket_low.001'},  # denim: tinted per person
         body='body_low.001', skin='Material', morph='Pucker',
@@ -64,7 +67,8 @@ RIGS = {
     'Small minion': dict(
         height=0.98,          # shorter and rounder than the tall one; seated, the eyes still clear the desk
         base=None,
-        bake={'Walk': 'Walk'},
+        bake={},
+        walk=dict(yaw=0.44, sink=0.26, duty=0.52),                # rounder and shorter-legged: more hip, more knee
         smooth=set(),
         uniform={'pants', 'strap', 'pocket'},
         body='body', skin='Minion', morph='Smile',
@@ -212,20 +216,6 @@ for b in bones:
         b.use_deform = False
 for act in list(bpy.data.actions):
     bpy.data.actions.remove(act)
-
-# the walk is played in place: take out any drift of the hips over the cycle (the app moves the person)
-walk = baked['Walk']
-hip = 'mixamorig:Hips'
-drift = walk[-1][hip].translation - walk[0][hip].translation
-drift.z = 0
-if drift.length > 1e-4:
-    for i, p in enumerate(walk):
-        k = i / (len(walk) - 1)
-        for n in DEF:
-            if PAR[n] is None:
-                p[n] = Matrix.Translation(-drift * k) @ p[n]
-log('walk drift removed', tuple(round(v, 4) for v in drift))
-
 
 def write_action(name, poses, loop=True):
     """Key a list of armature-space poses (one per frame) as a new action on the deform bones; the face's bones keep
@@ -452,7 +442,8 @@ log('face', FACE_META)
 arm.data.pose_position = 'POSE'
 rig = minion_clips.Rig(DEF, PAR, REL, REST, base_pose)
 hip_drop = base_pose['mixamorig:Hips'].translation.z - REST['mixamorig:Hips'].translation.z   # the stance's hips vs rest
-clips = minion_clips.author(rig, seat=SEAT / S, bottom=bottom + hip_drop, fps=FPS, cheer='Cheer' not in baked)
+clips, walk_rate = minion_clips.author(rig, seat=SEAT / S, bottom=bottom + hip_drop, fps=FPS, cheer='Cheer' not in baked,
+                                      log=log, walk=CFG['walk'])
 for name, poses in baked.items():
     write_action(name, poses)
 for name, poses in clips.items():
@@ -461,16 +452,20 @@ set_action(None)
 for pb in arm.pose.bones:
     pb.matrix_basis = Matrix.Identity(4)
 
-# how fast the walk clip walks: the planted foot's speed backwards while it is lowest (m/s, at the shown scale)
+# how fast the walk clip walks (m/s at the shown size), and a check of it: the planted toe's speed backwards while it is
+# lowest, which must be the same (a foot on the ground moves back under the body exactly as fast as the body goes on)
+walk_speed = walk_rate * S
+walk = clips['Walk']
 foot = 'mixamorig:LeftToeBase'
 fz = [p[foot].translation.z for p in walk]
-low = min(fz) + 0.15 * (max(fz) - min(fz))
-v = [abs(walk[i + 1][foot].translation.y - walk[i][foot].translation.y) * FPS for i in range(len(walk) - 1) if fz[i] <= low and fz[i + 1] <= low]
-walk_speed = (sum(v) / len(v) if v else 0.3) * S
-log('walk speed', round(walk_speed, 3), 'm/s from', len(v), 'planted frames')
+low = min(fz) + 0.05 * (max(fz) - min(fz))
+v = [abs(walk[i + 1][foot].translation.y - walk[i][foot].translation.y) * FPS
+     for i in range(len(walk) - 1) if fz[i] <= low and fz[i + 1] <= low]
+log('walk speed', round(walk_speed, 3), 'm/s; planted toe', round((sum(v) / len(v) if v else 0) * S, 3), 'm/s over', len(v), 'frames')
 
 sit_lift = SEAT - (bottom + hip_drop) * S       # how far sitting raises the body (and the name tag above it), metres
-META = {'height': CFG['height'], 'walkSpeed': round(walk_speed, 3), 'sitLift': round(sit_lift, 3), 'face': FACE_META}
+META = {'height': CFG['height'], 'walkSpeed': round(walk_speed, 3), 'sitLift': round(sit_lift, 3), 'seat': SEAT,
+        'face': FACE_META}
 log('extras', META)
 
 if SAVE:
@@ -481,7 +476,7 @@ if SAVE:
 # 6. ---------------------------------------------------------------- export
 def clean_glb(path, meta):
     """Drop every glTF extras the file brought along (BlenderKit's asset record, add-on settings) but the morph targets'
-    names, and write ours on the scene: the app reads gltf.scene.userData.height / walkSpeed / sitLift / face."""
+    names, and write ours on the scene: the app reads gltf.scene.userData.height / walkSpeed / sitLift / seat / face."""
     with open(path, 'rb') as f:
         data = f.read()
     n = struct.unpack('<I', data[12:16])[0]
@@ -515,6 +510,7 @@ if OUT:
               export_image_format='JPEG', export_jpeg_quality=88, export_cameras=False, export_lights=False,
               export_extras=True, export_skins=True, export_def_bones=True, export_all_influences=False,
               export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=True, export_frame_step=1,
+              export_anim_slide_to_zero=True,
               export_optimize_animation_size=True, export_anim_single_armature=True, export_reset_pose_bones=True,
               export_rest_position_armature=True, export_morph=True, export_morph_normal=True,
               export_try_sparse_sk=True, export_morph_animation=False, export_draco_mesh_compression_enable=False)

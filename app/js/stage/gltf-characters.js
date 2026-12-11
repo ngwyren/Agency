@@ -1,7 +1,8 @@
 /* Optional glTF characters with clips (Idle, Walk, Sit, Typing, Talk, Wave, …) in place of the mascots.
    A model may say, in its scene's extras, how tall to show it (height, metres), how fast its walk clip walks (walkSpeed,
-   m/s), how far sitting raises its head (sitLift, metres) and how its face moves (face: see face.js):
-   blender/export_minion.py writes all four. How wide a person is, for keeping people apart, is measured off the model. */
+   m/s), how far sitting raises its head (sitLift, metres), the seat height its sitting clips are made for (seat, metres) and
+   how its face moves (face: see face.js):
+   blender/export_minion.py writes all of them. How wide a person is, for keeping people apart, is measured off the model. */
 import { chars } from './characters.js';
 import { T } from './core.js';
 import { rigFace, updateFace } from './face.js';
@@ -13,6 +14,9 @@ import { STAFF, WHO } from '../team/team.js';
 
 // what each clip is for, by its name; the first match wins, so "SitTalk" is not taken for sitting or for talking
 const CLIPS = [
+  ['sitdeeptalk', /sit.?deep.?talk/i],
+  ['sitdeepcheer', /sit.?deep.?cheer/i],
+  ['sitdeep', /sit.?deep/i],
   ['sittalk', /sit.?talk|seated.?talk/i],
   ['sitcheer', /sit.?cheer|seated.?cheer/i],
   ['type', /typ|keyboard|desk|work/i],
@@ -25,7 +29,15 @@ const CLIPS = [
 ];
 // a clip the model lacks: its nearest kin, then idle. A seated person never falls back to a standing clip: it would stand
 // them up inside the chair
-const KIN = { cheer: 'wave', sittalk: 'sit', sitcheer: 'sit', type: 'sit' };
+const KIN = {
+  cheer: 'wave',
+  sittalk: 'sit',
+  sitcheer: 'sit',
+  type: 'sit',
+  sitdeep: 'sit',
+  sitdeeptalk: 'sitdeep',
+  sitdeepcheer: 'sitdeep',
+};
 const PERSON = { height: 1.62, walkSpeed: 1.4, sitLift: 0 }; // a model that says nothing is taken for a person
 const num = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d);
 
@@ -34,9 +46,10 @@ function clipFor(c) {
   const w = c.w;
   if (w.walk > 0.5) return 'walk';
   if (c.tw.sit > 0.5) {
-    if (w.cheer > 0.5) return 'sitcheer';
-    if (w.type > 0.5) return 'type';
-    return w.talk > 0.5 ? 'sittalk' : 'sit';
+    const seat = c.seatDeep ? 'sitdeep' : 'sit'; // a sofa or an armchair: legs out along the cushion
+    if (w.cheer > 0.5) return seat + 'cheer';
+    if (w.type > 0.5 && !c.seatDeep) return 'type';
+    return w.talk > 0.5 ? seat + 'talk' : seat;
   }
   if (w.cheer > 0.5) return 'cheer';
   if (w.wave > 0.5) return 'wave';
@@ -46,7 +59,7 @@ function glbPose(c, dt, now) {
   const w = c.w,
     A = c.actions,
     want = clipFor(c);
-  const act = A[want] || A[KIN[want]] || (c.tw.sit > 0.5 && A.sit) || A.idle || Object.values(A)[0];
+  const act = A[want] || A[KIN[want]] || A[KIN[KIN[want]]] || (c.tw.sit > 0.5 && A.sit) || A.idle || Object.values(A)[0];
   if (act !== c.current) {
     act.reset();
     act.time = ((c.seed * 0.618) % 1) * act.getClip().duration; // the team does not breathe, blink or step in time
@@ -54,9 +67,11 @@ function glbPose(c, dt, now) {
     if (c.current) c.current.fadeOut(0.25);
     c.current = act;
   }
-  if (A.walk) A.walk.timeScale = clamp(c.speed / c.glb.walkSpeed, 0.6, 3); // the feet keep up with the walk, within reason
-  c.model.position.z = (c.seatOff || 0) * w.sit; // forward on the seat, clear of the backrest
-  c.body.position.y = c.glb.sitLift * w.sit; // the name tag rises (or sinks) with the head
+  if (A.walk) A.walk.timeScale = clamp(c.speed / c.glb.walkSpeed, 0.5, 4); // the feet keep up with the walk (paceOf keeps it in reach)
+  // down onto a low seat or up onto a high one: the sitting clip is made for one seat height (seat), this seat's is seatTop
+  const lower = c.seatTop != null && c.glb.seat ? clamp(c.seatTop - c.glb.seat, -0.3, 0.2) : 0;
+  c.model.position.set(0, c.glb.y0 + lower * w.sit, (c.seatOff || 0) * w.sit); // forward on the seat, clear of the backrest
+  c.body.position.y = (c.glb.sitLift + lower) * w.sit; // the name tag rises (or sinks) with the head
   c.mixer.update(dt);
   updateFace(c, dt, now);
 }
@@ -67,13 +82,14 @@ function useCharacterModel(id, gltf) {
     height: num(meta.height, 0.3, 3, PERSON.height),
     walkSpeed: num(meta.walkSpeed, 0.05, 5, PERSON.walkSpeed),
     sitLift: num(meta.sitLift, -1, 1, PERSON.sitLift),
+    seat: num(meta.seat, 0.2, 1, 0), // the seat height its sitting clip is made for (0: unknown, sit as made)
   };
   const model = T.SkeletonUtils.clone(gltf.scene);
   const bb = new T.Box3().setFromObject(model),
     hgt = Math.max(0.01, bb.max.y - bb.min.y),
     s = g.height / hgt;
   model.scale.setScalar(s);
-  model.position.y = -bb.min.y * s;
+  model.position.y = g.y0 = -bb.min.y * s;
   const face = rigFace(model, meta.face);
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -104,6 +120,7 @@ function useCharacterModel(id, gltf) {
   c.actions = {};
   c.current = null;
   for (const clip of gltf.animations || []) {
+    startAtZero(clip);
     const hit = CLIPS.find(([key, re]) => re.test(clip.name) && !c.actions[key]);
     if (hit) c.actions[hit[0]] = c.mixer.clipAction(clip);
   }
@@ -113,6 +130,16 @@ function useCharacterModel(id, gltf) {
     c.mixer = null;
     c.actions = null;
   }
+}
+
+/* A clip whose first key is not at 0 holds that pose until it is: once a loop, a visible hitch (Blender's exporter starts at
+   frame 1, 1/24 s in, unless told to slide the keys to zero). Shared clips are shifted once. */
+function startAtZero(clip) {
+  let t0 = Infinity;
+  for (const tr of clip.tracks) if (tr.times.length) t0 = Math.min(t0, tr.times[0]);
+  if (!(t0 > 1e-4) || !isFinite(t0)) return;
+  for (const tr of clip.tracks) tr.shift(-t0);
+  clip.resetDuration();
 }
 
 /* How wide the body is: half its width across the shoulders, from the vertices the hips, spine, neck and head carry

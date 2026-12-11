@@ -169,7 +169,7 @@ Muốn xem thử ngay thì thả file `.glb` vào app hoặc bấm nút **Cảnh
 
 Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave (thêm SitTalk, Cheer, SitCheer nếu có). Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team. `scene.json` trong repo đã ghi `staff.glb`: thiếu file thì app giữ linh vật.
 
-**Minion (`staff.glb`, `staff2.glb`):** file Minion của BlenderKit có hai con. Con cao một mắt nằm trong `staff.glb`, con thấp hai mắt nằm trong `staff2.glb`. Cả hai được xuất bằng `blender/export_minion.py`, chọn con bằng tham số `--rig`. Script nướng clip đi bộ và nhảy của rig, viết thêm clip ngồi, gõ phím, nói chuyện, vẫy tay, mừng (`blender/minion_clips.py`), gộp lưới (21 nghìn tam giác, 1,9 MB). Áp yếm mang màu của từng người.
+**Minion (`staff.glb`, `staff2.glb`):** file Minion của BlenderKit có hai con. Con cao một mắt nằm trong `staff.glb`, con thấp hai mắt nằm trong `staff2.glb`. Cả hai được xuất bằng `blender/export_minion.py`, chọn con bằng tham số `--rig`. Script nướng clip nhảy của con cao. Các clip còn lại được viết bằng code trong `blender/minion_clips.py`: đi bộ (chân trụ đứng yên trên sàn, gối gập, hông lắc), ngồi, ngồi sâu trên sofa và ghế bành, gõ phím, nói chuyện, vẫy tay, mừng. Script gộp lưới lại: con cao 21 nghìn tam giác (2 MB), con thấp 39 nghìn tam giác (2,4 MB). Áp yếm mang màu của từng người.
 
 Mặt Minion chạy theo lớp như game AAA:
 - miệng mấp máy theo chữ đang nói, im thì ngậm;
@@ -177,7 +177,7 @@ Mặt Minion chạy theo lớp như game AAA:
 - nhìn người đang nói, màn hình hoặc bạn;
 - cảm xúc theo việc và theo nhu cầu.
 
-Cách chạy và các thông số trong file (`height`, `walkSpeed`, `sitLift`, `face`): xem `app/ARCHITECTURE.md`, mục Nhân vật `.glb`.
+Cách chạy và các thông số trong file (`height`, `walkSpeed`, `sitLift`, `seat`, `face`): xem `app/ARCHITECTURE.md`, mục Nhân vật `.glb`.
 
 File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công khai mà mô hình thường chứa asset có bản quyền.
 

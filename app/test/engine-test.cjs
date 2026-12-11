@@ -216,7 +216,7 @@ async function physics(page, fails, notes) {
     const api = d.api, set = api.setMech({ walk: 99, dust: 0, nope: 1 });
     out.rules.clamped = set.walk === 3.5 && set.dust === 0 && !('nope' in set);
     out.rules.saved = (JSON.parse(localStorage.getItem('dmc-mech') || '{}').walk) === 3.5;
-    out.rules.reset = api.resetMech().walk === 2 && !localStorage.getItem('dmc-mech');
+    out.rules.reset = api.resetMech().walk === 0.9 && !localStorage.getItem('dmc-mech'); // team/mechanics.js: the walk's default
     api.cheer(['Tommy']); d.sim(.2); out.rules.confetti = d.effects().confetti;
     api.agent('Tommy', { st: 'work', prog: .1 }); out.rules.pop = d.chars.Tommy.pin.el.classList.contains('pop'); api.agent('Tommy', { st: 'idle' });
     return out;

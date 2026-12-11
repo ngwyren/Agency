@@ -72,6 +72,24 @@ function animateColumns(dt) {
   }
   return busy;
 }
+/* A ribbon's material: a dashed line that runs along it. Spent ones are kept and reused, colour and all set afresh: each new
+   material is a shader built while the frame waits. */
+const ribbonMats = [],
+  dotMats = [];
+function ribbonMat() {
+  const F = T.TSL,
+    uC = F.uniform(new T.Color()),
+    uT = F.uniform(0),
+    uO = F.uniform(0),
+    u = F.uv();
+  const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide });
+  const dash = F.step(0.45, F.fract(u.x.sub(uT.mul(1.8)).div(0.6))),
+    edge = F.smoothstep(0, 0.2, u.y).mul(F.float(1).sub(F.smoothstep(0.8, 1, u.y)));
+  m.colorNode = uC;
+  m.opacityNode = F.mix(0.35, 1, dash).mul(edge).mul(uO);
+  m.uniforms = { color: uC, time: uT, opacity: uO };
+  return m;
+}
 function ribbon(pts, hex) {
   const pos = [],
     uv = [],
@@ -99,22 +117,16 @@ function ribbon(pts, hex) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  const F = T.TSL,
-    uC = F.uniform(new T.Color(hex)),
-    uT = F.uniform(0),
-    uO = F.uniform(0),
-    u = F.uv();
-  const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide });
-  const dash = F.step(0.45, F.fract(u.x.sub(uT.mul(1.8)).div(0.6))),
-    edge = F.smoothstep(0, 0.2, u.y).mul(F.float(1).sub(F.smoothstep(0.8, 1, u.y)));
-  m.colorNode = uC;
-  m.opacityNode = F.mix(0.35, 1, dash).mul(edge).mul(uO);
-  m.uniforms = { color: uC, time: uT, opacity: uO };
+  const m = ribbonMats.pop() || ribbonMat();
+  m.uniforms.color.value.set(hex);
+  m.uniforms.time.value = m.uniforms.opacity.value = 0;
   const mesh = new T.Mesh(g, m);
   mesh.renderOrder = 2;
   fxg.add(mesh);
   const dotGeo = new T.CircleGeometry(0.16, 24).rotateX(-Math.PI / 2),
-    dotM = new T.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0, depthWrite: false });
+    dotM = dotMats.pop() || new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+  dotM.color.set(hex);
+  dotM.opacity = 0;
   const dots = [pts[0], pts[pts.length - 1]].map(p => {
     const d = new T.Mesh(dotGeo, dotM);
     d.position.set(p.x, G.floorY + 0.035, p.z);
@@ -130,9 +142,9 @@ function ribbon(pts, hex) {
     dispose() {
       fxg.remove(mesh, ...dots);
       g.dispose();
-      m.dispose();
       dotGeo.dispose();
-      dotM.dispose();
+      ribbonMats.push(m); // kept for the next one: its shader is built already
+      dotMats.push(dotM);
     },
   };
 }
@@ -147,21 +159,25 @@ function along(pts, d) {
   }
   return pts[pts.length - 1];
 }
+/* The parcel's material, one per colour and kept: a new material is a new shader to build, and building one on the GPU
+   stalls the frame it first shows in (a hitch each time work changes hands). There are only the team's colours. */
+const packets = new Map();
+function packetMat(hex, glow = 0.5) {
+  const k = hex + ':' + glow;
+  if (!packets.has(k))
+    packets.set(
+      k,
+      new T.MeshStandardMaterial({ color: 0xffffff, emissive: new T.Color(hex), emissiveIntensity: glow, roughness: 0.5 }),
+    );
+  return packets.get(k);
+}
 function handoff(from, to, hex) {
   if (!G.office || REDUCE || from === to) return Promise.resolve();
   const a = seatOf(from),
     b = seatOf(to);
   const pts = G.nav ? G.nav.path({ x: a.x, z: a.z }, { x: b.x, z: b.z }, true) : [a, b];
   const r = ribbon(pts, hex || WHO[from].hue);
-  const pk = new T.Mesh(
-    CG.packet,
-    new T.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: new T.Color(hex || WHO[from].hue),
-      emissiveIntensity: 0.5,
-      roughness: 0.5,
-    }),
-  );
+  const pk = new T.Mesh(CG.packet, packetMat(hex || WHO[from].hue));
   pk.castShadow = true;
   fxg.add(pk);
   const t0 = performance.now(),
@@ -187,7 +203,6 @@ function handoff(from, to, hex) {
       if (e > travel + hold + 650) {
         r.dispose();
         fxg.remove(pk);
-        pk.material.dispose();
         return false;
       }
       return true;
@@ -206,15 +221,7 @@ function flyDoc(from, to, hex) {
     arc = 1.3 + a.distanceTo(b) * 0.07,
     ms = 1100 + a.distanceTo(b) * 25,
     t0 = performance.now();
-  const m = new T.Mesh(
-    CG.packet,
-    new T.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: new T.Color(hex || '#2f5bff'),
-      emissiveIntensity: 0.45,
-      roughness: 0.5,
-    }),
-  );
+  const m = new T.Mesh(CG.packet, packetMat(hex || '#2f5bff', 0.45));
   m.castShadow = true;
   fxg.add(m);
   return new Promise(res => {
@@ -227,7 +234,6 @@ function flyDoc(from, to, hex) {
       m.rotation.z = Math.sin(e * Math.PI) * 0.4;
       if (k >= 1) {
         fxg.remove(m);
-        m.material.dispose();
         res();
         return false;
       }
