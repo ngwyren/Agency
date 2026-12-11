@@ -1,6 +1,5 @@
-/* The frame loop: animate, fit the shadow, render, place the tags; resize and tab changes. */
+/* The frame loop: animate, office life and screens, fit the shadow, render, place the tags; resize and tab changes. */
 import { clamp } from '../lib/util.js';
-import { ambient } from './ambient.js';
 import { layoutView, stepFraming } from './camera.js';
 import { chars, hoverRing, ring } from './characters.js';
 import { G, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
@@ -8,11 +7,12 @@ import { animateColumns, fx, tweens } from './effects.js';
 import { gfxCalm, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
 import { fitShadow, shadowFit } from './lighting.js';
+import { lifeTick } from './life.js';
 import { animateChar, separate } from './movement.js';
 import { sprinkle } from './particles.js';
 import { placePins } from './pins.js';
 import { engine, ensureEngine } from './pipeline.js';
-import { A, working } from '../state.js';
+import { updateScreens } from './screens.js';
 
 let raf = 0,
   last = 0,
@@ -57,12 +57,6 @@ function tick(now) {
   sprinkle(dt);
   animateColumns(dt);
   for (let i = fx.length - 1; i >= 0; i--) if (fx[i](now) === false) fx.splice(i, 1);
-  for (const id in G.screens) {
-    const a = A[id],
-      m = G.screens[id];
-    if (a && working(a.st) && m.material.emissive && !m.material.map)
-      m.material.emissiveIntensity = 1.05 + Math.sin(now / 90 + id.length) * 0.1;
-  }
   const sc = selId && chars[selId],
     hc = hoverId && hoverId !== selId && chars[hoverId];
   ring.visible = !!sc;
@@ -72,7 +66,8 @@ function tick(now) {
     ring.material.opacity = 0.75 + Math.sin(now / 260) * 0.2;
   }
   if (hc) hoverRing.position.set(hc.root.position.x, G.floorY + 0.02, hc.root.position.z);
-  ambient(now);
+  lifeTick(now);
+  updateScreens(now);
   // no frame cap: every frame the browser offers is drawn, as fast as the screen refreshes (60, 120, 144 Hz...) and the
   // machine keeps up; Auto graphics trades quality for speed when it cannot.
   const ft = now - lastRender;

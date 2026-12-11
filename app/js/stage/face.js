@@ -140,7 +140,7 @@ function moodOf(c, f, now) {
   const n = c.needs;
   if (n && n.energy < 0.25) return 'tired';
   if (n && n.stress > 0.65) return 'stressed';
-  if (working(c.st) && !c.path) return 'focused';
+  if ((working(c.st) || c.deskWork) && !c.path) return 'focused';
   return 'neutral';
 }
 

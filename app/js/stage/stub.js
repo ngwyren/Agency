@@ -11,6 +11,7 @@ function makeStub(reason = '') {
     hud: null,
     agent() {},
     say() {},
+    life: () => null,
     gather: async () => {},
     disperse: async () => {},
     callHome() {},

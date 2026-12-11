@@ -1,12 +1,10 @@
 /* The office's rules, live: apply, save, reset (definitions in team/mechanics.js). */
 import { clamp } from '../lib/util.js';
-import { wanderSoon } from './ambient.js';
 import { chars } from './characters.js';
 import { G, store } from './core.js';
-import { goHome } from './errands.js';
+import { callBack, thinkSoon } from './life.js';
 import { wake } from './loop.js';
 import { MECH0, MECH_DEFS } from '../team/mechanics.js';
-import { STAFF } from '../team/team.js';
 
 // the office's rules (MECH_DEFS in team/mechanics.js): the live values
 const MECH = { ...MECH0 },
@@ -37,16 +35,12 @@ function mechValues() {
 function setMech(o, save = true) {
   const was = MECH.wander,
     out = applyMech(o, save);
-  if (was && !MECH.wander)
-    STAFF.forEach(id => {
-      const c = chars[id];
-      if (c.spot === 'poi' || (c.dest && c.dest.spot === 'poi')) goHome(id);
-    });
+  if (was && !MECH.wander) callBack(); // no more wandering: everyone on a break comes back
   for (const id in chars) {
     const c = chars[id];
     if (c.path) c.speed = c.hurry ? MECH.hurry : MECH.walk;
   } // takes effect mid-walk
-  wanderSoon(MECH.every * 1000);
+  thinkSoon(MECH.every * 1000);
   wake(1500);
   return out;
 }

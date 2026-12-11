@@ -1,11 +1,9 @@
-/* Office effects: load columns, desk screens, hand-off routes, flying documents, and the tween list. */
+/* Office effects: load columns, hand-off routes, flying documents, and the tween list. */
 import { REDUCE, clamp, ease, lerp } from '../lib/util.js';
 import { CG, chars } from './characters.js';
 import { G, T, fxg } from './core.js';
 import { seatOf } from './errands.js';
 import { wake } from './loop.js';
-import { FONT, ctex } from './materials.js';
-import { working } from '../state.js';
 import { WHO } from '../team/team.js';
 
 const fx = [],
@@ -73,64 +71,6 @@ function animateColumns(dt) {
     c.mesh.visible = c.cap.visible = c.base.visible = c.op > 0.01;
   }
   return busy;
-}
-const SCREEN_IDLE = {
-  idle: '#2a3a5c',
-  meet: '#2a3a5c',
-  walk: '#2a3a5c',
-  deliver: '#2a3a5c',
-  done: '#0aac23',
-  error: '#dc3c3d',
-  wait: '#f2a600',
-};
-function resetScreen(id) {
-  const m = G.screens[id];
-  if (m && m.material.map) {
-    m.material.map = null;
-    m.material.emissiveMap = null;
-    m.material.color.set(0x0b1220);
-    m.material.needsUpdate = true;
-  }
-}
-function screenMode(id, st) {
-  const m = G.screens[id];
-  if (!m || !m.material.emissive) return;
-  if (!working(st)) resetScreen(id);
-  if (m.material.map) return;
-  m.material.emissive.set(SCREEN_IDLE[st] || WHO[id].hue);
-  m.material.emissiveIntensity = st === 'done' || st === 'error' || st === 'wait' || working(st) ? 1.1 : 0.6;
-}
-function screenText(id, text) {
-  const m = G.screens[id];
-  if (!m || G.custom || !m.material.emissive) return;
-  let st = G.screenTex[id];
-  if (!st)
-    st = G.screenTex[id] = ctex(320, 180, (g, w, hh, lines, hue) => {
-      g.fillStyle = '#0b1220';
-      g.fillRect(0, 0, w, hh);
-      g.fillStyle = hue || '#2f5bff';
-      g.fillRect(0, 0, w, 6);
-      g.font = `500 15px ${FONT}`;
-      g.fillStyle = '#d8e2ff';
-      (lines || []).forEach((l, i) => g.fillText(l, 12, 30 + i * 22));
-    });
-  const lines = String(text || '')
-    .replace(/[#*`>|_]+/g, ' ')
-    .split('\n')
-    .map(l => l.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-    .slice(-7)
-    .map(l => (l.length > 40 ? l.slice(0, 39) + '…' : l));
-  st.paint(lines, WHO[id].hue);
-  if (m.material.map !== st.tex) {
-    m.material.map = st.tex;
-    m.material.emissiveMap = st.tex;
-    m.material.color.set(0xffffff);
-    m.material.needsUpdate = true;
-  }
-  m.material.emissive.set(0xffffff);
-  m.material.emissiveIntensity = 0.9;
-  wake();
 }
 function ribbon(pts, hex) {
   const pos = [],
@@ -297,4 +237,4 @@ function flyDoc(from, to, hex) {
   });
 }
 
-export { animateColumns, cols, flyDoc, fx, handoff, screenMode, screenText, setColumn, tweens };
+export { animateColumns, cols, flyDoc, fx, handoff, setColumn, tweens };

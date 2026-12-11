@@ -1,4 +1,4 @@
-/* The info card for the selected person. */
+/* The info card for the selected person: state, work, and how they feel (energy, stress, social: stage/life.js). */
 import { $, app, h, icon, toast } from '../lib/dom.js';
 import { clamp } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
@@ -39,6 +39,9 @@ function renderCard() {
     CE.bar = h('span', { class: 'bar', style: `--c:${t.hue}` }, CE.fill);
     CE.tail = h('p', { class: 'tail' });
     CE.does = h('p', { class: 'line', text: t.does });
+    CE.doing = h('p', { class: 'line doing' });
+    CE.needs = h('div', { class: 'needs', style: `--c:${t.hue}` });
+    CE.meters = {};
     CE.view = h('button', {
       class: 'btn sm',
       type: 'button',
@@ -65,6 +68,8 @@ function renderCard() {
       CE.bar,
       CE.tail,
       CE.does,
+      CE.doing,
+      CE.needs,
       h(
         'div',
         { class: 'row2' },
@@ -104,9 +109,37 @@ function renderCard() {
   const { task, step } = cardStep(id);
   CE.does.hidden = a.st !== 'idle' || !!step;
   CE.view.hidden = !(step || (id === 'Michael' && task));
+  renderLife();
   card.hidden = false;
   positionCard();
 }
+// what they are up to between tasks, and their needs as three meters; kept current while the card is open
+function renderLife() {
+  const L = cardFor && Stage.life ? Stage.life(cardFor) : null;
+  CE.needs.hidden = !L;
+  CE.doing.hidden = !L || !L.doing || A[cardFor].st !== 'idle';
+  if (!L) return;
+  CE.doing.textContent = L.doing ? 'Đang: ' + L.doing : '';
+  for (const [k, n] of Object.entries(L.needs)) {
+    let m = CE.meters[k];
+    if (!m) {
+      m = CE.meters[k] = { fill: h('i') };
+      m.bar = h(
+        'span',
+        { class: 'bar', role: 'meter', 'aria-label': n.label, 'aria-valuemin': '0', 'aria-valuemax': '100' },
+        m.fill,
+      );
+      CE.needs.append(h('span', { text: n.label }), m.bar);
+    }
+    const pct = Math.round(n.v * 100);
+    m.fill.style.width = pct + '%';
+    m.bar.setAttribute('aria-valuenow', String(pct));
+    m.bar.title = `${n.label}: ${pct}%`;
+  }
+}
+window.setInterval(() => {
+  if (!card.hidden && cardFor) renderLife();
+}, 1000);
 function positionCard() {
   if (card.hidden || !S.sel) return;
   const p = Stage.screenPos(S.sel),

@@ -1,14 +1,15 @@
 /* Test hooks. */
-import { spareSeats } from './ambient.js';
 import { chars } from './characters.js';
 import { clock, runClockTo } from './clock.js';
 import { G, api, camera, controls, renderer, sun } from './core.js';
 import { goHome, goTo, homeOf, meetSpot, plan, seatOf } from './errands.js';
+import { huddleNow, lifeInfo } from './life.js';
 import { setShadowMapSize, shadowFit } from './lighting.js';
 import { MECH } from './mechanics.js';
 import { animateChar, separate } from './movement.js';
 import { conf, puffs } from './particles.js';
 import { engine } from './pipeline.js';
+import { places, spareSeats } from './places.js';
 import { fitSpot, rayDist, rayDown, seatCache, seatOffset } from './seating.js';
 
 /* Test hooks: tests set window.__debug before the page loads (see app/test/); nothing here runs otherwise. */
@@ -50,6 +51,9 @@ function installDebugHooks() {
     homeOf,
     seatOf,
     spareSeats: () => spareSeats(),
+    places: () => places().map(p => ({ ...p })),
+    life: id => lifeInfo(id),
+    huddle: huddleNow,
     fitSpot: d => fitSpot(d),
     meetSpot: (id, used) => meetSpot(id, used),
     rayDown,

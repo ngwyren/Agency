@@ -202,6 +202,22 @@
 .info .bar {
   height: 6px;
 }
+/* how the person feels: energy, stress, social (office life) */
+.info .needs {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 10px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.info .needs .bar {
+  grid-column: auto;
+  height: 5px;
+}
+.info .needs[hidden] {
+  display: none;
+}
 .info .row2 {
   display: flex;
   gap: 6px;

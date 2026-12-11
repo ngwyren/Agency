@@ -55,6 +55,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `team/roles.js` | Vai trò từng người (`ROLE`) và luật chung (`RULES`) gửi cho Claude. |
 | `team/knowledge.js` | Nội dung mặc định của kho kiến thức và các việc gợi ý. |
 | `team/mechanics.js` | Quy luật văn phòng (`MECH_DEFS`): đi lại, lúc rảnh, chuyển động, hiệu ứng, kèm giới hạn và mặc định. |
+| `team/life.js` | Dữ liệu đời sống văn phòng: nhu cầu, việc lúc rảnh và điểm của từng việc, loại chỗ nghỉ, câu nói, ứng dụng trên màn hình từng người. |
 | `state.js` | Trạng thái sống: `S` (việc, lưu trữ, tab), `A` (từng người), `Stage`. |
 | `stage/stub.js` | Văn phòng thay thế khi không có 3D. |
 
@@ -68,7 +69,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team và tab kiến thức. |
 | `ui/dock.js` | Thanh giao việc: chọn người, gợi ý, ô nhập, tiến độ việc đang chạy. |
 | `ui/overview.js` | Cột tổng quan: danh sách team, KPI, kết quả theo người. |
-| `ui/card.js` | Thẻ thông tin người đang chọn. |
+| `ui/card.js` | Thẻ thông tin người đang chọn: trạng thái, việc đang làm, năng lượng, căng thẳng, giao tiếp. |
 | `ui/sheets.js` | Hộp thoại Cảnh 3D, Trợ giúp; thả file `.glb` vào app. |
 | `ui/chrome.js` | Bố cục quanh văn phòng: vùng trống để camera canh khung. |
 | `ui/markdown.js` | Markdown → DOM an toàn cho báo cáo. |
@@ -96,8 +97,10 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `face.js` | Mặt nhân vật `.glb`: miệng theo chữ đang nói, chớp mắt, ánh nhìn, cảm xúc. |
 | `movement.js` | Mỗi người mỗi khung hình: né nhau, giữ khoảng cách, đi, ngồi, gõ phím, ăn mừng. |
 | `errands.js` | Đi đâu đó: về bàn, đi cả nhóm không va nhau, chỗ họp. |
-| `ambient.js` | Lúc rảnh: đi lấy cà phê, ra ghế nghỉ. |
-| `effects.js` | Cột tải việc, màn hình bàn, đường chuyển giao, tài liệu bay, danh sách tween. |
+| `life.js` | Đời sống văn phòng: nhu cầu (năng lượng, căng thẳng, giao tiếp), chọn việc lúc rảnh theo điểm, nghỉ khi căng thẳng, sang bàn bàn bạc, họp nhanh; có việc thì bỏ ngay để làm. |
+| `places.js` | Chỗ nghỉ dạng Smart Object: mỗi chỗ ghi nó dùng để làm gì (cà phê, nghỉ, ăn nhẹ, đọc sách), mỗi lúc một người giữ. |
+| `screens.js` | Màn hình từng người vẽ bằng canvas: chữ đang viết, trang đang đọc, màn hình khoá khi vắng, dải báo đã nộp, lỗi hoặc chờ duyệt. |
+| `effects.js` | Cột tải việc, đường chuyển giao, tài liệu bay, danh sách tween. |
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
 | `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
 | `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. |
@@ -139,8 +142,8 @@ Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tả
 
 `stage/loop.js` → `tick()`, theo thứ tự:
 1. canh khung camera, tween, phím, controls;
-2. hoạt ảnh từng người, tách người đứng quá gần, bụi, cột tải việc, hiệu ứng, màn hình;
-3. vòng chọn, lúc rảnh;
+2. hoạt ảnh từng người (cả mặt), tách người đứng quá gần, bụi, cột tải việc, hiệu ứng;
+3. vòng chọn, đời sống văn phòng (`lifeTick`), màn hình bàn (`updateScreens`);
 4. chọn mức chi tiết (`G.stream.update`);
 5. khung bóng (`fitShadow`);
 6. độ đứng yên cho TRAA (`engine.stillness`);
@@ -155,7 +158,7 @@ App không giới hạn FPS. Chế độ Tự động hạ độ phân giải, r
 3. **Mỗi biến dùng chung có đúng một chủ.** Module khai báo `let` là nơi duy nhất được gán nó. Module khác gọi hàm của chủ, ví dụ:
    - `setStage()`;
    - `select()` cho người đang chọn;
-   - `wanderSoon()` cho giờ đi dạo kế tiếp;
+   - `thinkSoon()` cho lúc mọi người tính lại việc tiếp theo;
    - `runClockTo()`;
    - `ensureEngine()`.
 
@@ -186,6 +189,33 @@ App không giới hạn FPS. Chế độ Tự động hạ độ phân giải, r
 | Đổi cách chọn hoạt ảnh cho nhân vật `.glb` | `stage/gltf-characters.js` |
 | Đổi cách đi, né, ngồi | `stage/movement.js`, `stage/errands.js`, `stage/nav.js`, `stage/seating.js` |
 | Thêm hiệu ứng trong văn phòng | `stage/effects.js` hoặc `stage/particles.js` |
+| Thêm việc lúc rảnh, đổi điểm, câu nói, ứng dụng trên màn hình | `team/life.js`; cách chạy ở `stage/life.js`, chỗ nghỉ ở `stage/places.js`, màn hình ở `stage/screens.js` |
+
+## Đời sống văn phòng
+
+Lúc không có việc, mỗi người tự sống như người trong game AAA. App dùng cách của Unreal (StateTree, Smart Objects) và The Sims (utility AI), viết lại bằng JavaScript trong `stage/life.js`. Unreal không chạy trong artifact được. Chi tiết và nguồn: `docs/hanh-vi-van-phong.md`.
+
+- **Nhu cầu.** Mỗi người có năng lượng, căng thẳng và giao tiếp, từ 0 tới 1, lúc đầu mỗi người một khác.
+  - Làm việc làm mệt và căng thẳng thêm. Họp tăng giao tiếp. Bước bị lỗi tăng căng thẳng, nộp xong thì giảm một chút.
+  - Thẻ thông tin hiện ba thanh này. Mặt nhân vật cũng thể hiện: mệt thì mí nặng và ngáp, căng thẳng thì mí căng.
+- **Chọn việc.** Người đang rảnh chấm điểm từng việc theo mức nó giúp nhu cầu lúc này, rồi chọn một trong hai việc điểm cao nhất. Điểm tăng nhanh hơn nhu cầu, nên nhu cầu gấp nhất thắng rõ. Việc vừa làm bị trừ điểm.
+  - Ở bàn: đọc tài liệu (màn hình mở trang về một mảng việc của người đó) hoặc ngồi tại bàn.
+  - Đi ra ngoài: pha cà phê, nghỉ trên sofa khi căng thẳng, ăn nhẹ ở pantry, đọc sách ở kệ, sang bàn đồng nghiệp bàn bạc.
+  - Căng thẳng trên 0,8 hoặc năng lượng dưới 0,15 thì bỏ việc ở bàn, đi nghỉ ngay.
+- **Smart Object.** `stage/places.js` lấy chỗ nghỉ từ điểm neo `POI_` và các ghế, sofa không phải bàn hay ghế họp. Mỗi chỗ có loại (cà phê, nghỉ, pantry, đọc sách), theo tên và khu vực. Phải giữ chỗ trước khi đi, nên hai người không bao giờ đi tới cùng một ghế.
+- **StateTree.** Mỗi việc đi qua các bước: đi tới, ở đó, về bàn. Có việc thật thì mọi việc khác dừng ngay, người đó về bàn làm việc. Việc thật là bước của một task, cuộc họp, hoặc lúc mang báo cáo. Ai bị đưa đi chỗ khác thì bỏ việc đang làm.
+- **Nói chuyện.** Hai người ở máy cà phê có thể trao đổi vài câu. Người sang bàn đồng nghiệp hỏi về một mảng việc của người kia, người kia trả lời. Lúc không có task, thỉnh thoảng Michael gọi vài người họp nhanh, mỗi người nói đang làm phần nào.
+  - Câu nói chỉ có tên mảng việc, không có số liệu hay tên khách.
+  - Nói thì miệng mấp máy theo chữ, người nghe quay sang nhìn.
+- **Giới hạn.** Cùng lúc tối đa 3 người ra khỏi bàn, 2 người khi đang có task. Hai người không đứng dậy cùng một lúc. Tắt "Ra pantry, sofa khi rảnh" trong quy luật thì ai đang ngoài bàn về bàn hết.
+- **Màn hình.** `stage/screens.js` vẽ màn hình từng người:
+  - đang làm: chữ đang viết;
+  - đang đọc: trang tài liệu cuộn dần;
+  - ở bàn: giao diện ứng dụng của người đó (trình duyệt, bảng tính, hộp thư, CRM, tài liệu);
+  - vắng: màn hình khoá có giờ;
+  - đã nộp, lỗi, chờ duyệt: một dải màu ở dưới.
+
+  Ngoài chữ team đang viết, màn hình chỉ có tên mảng việc và dòng xám giữ chỗ, không có số liệu bịa. Hình được trải thẳng lên mặt màn hình theo hướng nhìn từ ghế, nên không phụ thuộc UV của file văn phòng.
 
 ## Nhân vật `.glb`
 

@@ -43,7 +43,7 @@ Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song
 Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Michael mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
 
 - `index.html`: khung giao diện. Nó nạp `css/` (giao diện, chia theo vùng màn hình), three.js, rồi `js/main.js`.
-- `js/`: code của app, 46 module, mỗi file một việc. Code chia làm 4 tầng:
+- `js/`: code của app, 50 module, mỗi file một việc. Code chia làm 4 tầng:
   - `lib/`, `team/`, `state.js`: phần dùng chung;
   - `stage/`: văn phòng 3D;
   - `ui/`, `agents/`, `data/`: giao diện, chạy việc, lưu trữ;
@@ -87,12 +87,19 @@ Chưa chọn thì app bắt đầu ở High (WebGPU) hoặc Medium (WebGL 2). M�
 
 Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người một màu: thân tròn, mắt to viền kim loại, quần yếm.
 
+**Đời sống văn phòng:** lúc không có việc, mỗi người tự sống theo nhu cầu riêng, gồm năng lượng, căng thẳng và giao tiếp.
+- Họ đọc tài liệu ở bàn, đi pha cà phê, sang bàn đồng nghiệp bàn bạc, ra sofa nghỉ khi căng thẳng. Thỉnh thoảng Michael gọi họp nhanh.
+- Màn hình mỗi bàn hiện đúng việc người đó đang làm: chữ đang viết, trang đang đọc, hoặc màn hình khoá khi vắng.
+- Có việc thì ai đang nghỉ cũng về bàn ngay.
+
+Cách làm lấy từ game (Smart Objects và StateTree của Unreal, utility AI kiểu The Sims), viết lại cho trình duyệt: xem `docs/hanh-vi-van-phong.md`.
+
 Nhân viên AI chỉ làm việc được khi app mở trong Claude; mở `index.html` ở nơi khác thì chỉ xem được cảnh 3D. Công việc và ghi chú huấn luyện được lưu riêng cho từng người dùng.
 
 ### Quy luật và vật lý
 Bảng **Quy luật** đã được gỡ khỏi giao diện. Văn phòng chạy theo giá trị mặc định ở `MECH_DEFS` trong `app/js/team/mechanics.js`, và các giá trị từng lưu trong trình duyệt bị bỏ qua. Các nhóm quy luật:
 - **Đi lại:** tốc độ đi, khoảng cách giữ với người khác, có né nhau hay không.
-- **Lúc rảnh:** có đi dạo không, bao lâu đi một lần, ở lại bao lâu.
+- **Lúc rảnh:** có ra pantry, sofa không; ngồi ở bàn bao lâu trước khi tính việc tiếp theo; mỗi việc lúc rảnh dài bao nhiêu.
 - **Họp:** giãn cách khi lần lượt vào họp.
 - **Chuyển động:** độ nhún, độ vung tay chân, co giãn khi đổi dáng, độ nhảy khi ăn mừng.
 - **Hiệu ứng:** bụi dưới chân, pháo giấy khi xong việc, thẻ tên nảy lên khi đổi trạng thái.
@@ -162,7 +169,15 @@ Muốn xem thử ngay thì thả file `.glb` vào app hoặc bấm nút **Cảnh
 
 Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave (thêm SitTalk, Cheer, SitCheer nếu có). Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team. `scene.json` trong repo đã ghi `staff.glb`: thiếu file thì app giữ linh vật.
 
-**Minion (`staff.glb`):** xuất từ file Minion của BlenderKit bằng `blender/export_minion.py`. Script nướng clip đi bộ và nhảy của rig, viết thêm clip ngồi, gõ phím, nói chuyện, vẫy tay, mừng (`blender/minion_clips.py`), gộp lưới (21 nghìn tam giác, 1,9 MB). Áp yếm mang màu của từng người. Cách chạy và các thông số trong file (`height`, `walkSpeed`, `sitLift`): xem `app/ARCHITECTURE.md`, mục Nhân vật `.glb`.
+**Minion (`staff.glb`, `staff2.glb`):** file Minion của BlenderKit có hai con. Con cao một mắt nằm trong `staff.glb`, con thấp hai mắt nằm trong `staff2.glb`. Cả hai được xuất bằng `blender/export_minion.py`, chọn con bằng tham số `--rig`. Script nướng clip đi bộ và nhảy của rig, viết thêm clip ngồi, gõ phím, nói chuyện, vẫy tay, mừng (`blender/minion_clips.py`), gộp lưới (21 nghìn tam giác, 1,9 MB). Áp yếm mang màu của từng người.
+
+Mặt Minion chạy theo lớp như game AAA:
+- miệng mấp máy theo chữ đang nói, im thì ngậm;
+- chớp mắt;
+- nhìn người đang nói, màn hình hoặc bạn;
+- cảm xúc theo việc và theo nhu cầu.
+
+Cách chạy và các thông số trong file (`height`, `walkSpeed`, `sitLift`, `face`): xem `app/ARCHITECTURE.md`, mục Nhân vật `.glb`.
 
 File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công khai mà mô hình thường chứa asset có bản quyền.
 

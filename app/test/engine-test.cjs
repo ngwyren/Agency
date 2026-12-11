@@ -164,6 +164,9 @@ async function physics(page, fails, notes) {
       out.plans[tag] = plan.map(p => `${p.id} ${p.t0}s`).join(', ');
       return merge(run, d.sim(30));
     };
+    // everyone starts at their desk, and nobody heads off for a break meanwhile (office life, stage/life.js)
+    G.ambient = false;
+    ids.forEach(id => d.goHome(id)); d.sim(30);
     const gap = d.mech().stagger, used = [];
     out.runs.meet = together('meet', ids.map(id => { const s = d.meetSpot(id, used); used.push(s); return [id, { x: s.x, z: s.z, yaw: s.yaw, sit: s.sit !== false, spot: 'meet' }]; }), gap);
     out.rules.dust = d.effects().puffs;

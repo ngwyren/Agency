@@ -192,6 +192,9 @@ function makeChar(t, k) {
     sayText: '', // the last thing said, and when: the face mouths it (face.js)
     sayAt: 0,
     face: null, // a glTF character's face rig (face.js)
+    life: null, // needs and what they are doing between tasks (life.js); needs: energy, stress, social
+    needs: null,
+    deskWork: false, // reading up at the desk with no task: typing and reading as at work
     mode: 'rest',
     modeUntil: 0,
     look: 0,
@@ -285,7 +288,7 @@ const DESK_MODES = {
   ],
 };
 function pickMode(c, now) {
-  const table = working(c.st) ? DESK_MODES.work : DESK_MODES.idle;
+  const table = working(c.st) || c.deskWork ? DESK_MODES.work : DESK_MODES.idle;
   let r = Math.random() * 100;
   for (const [m, w] of table) {
     r -= w;

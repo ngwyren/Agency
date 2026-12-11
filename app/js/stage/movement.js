@@ -190,7 +190,7 @@ function animateChar(c, dt, now) {
   const atDesk = c.spot === 'desk' && !c.path && c.w.sit > 0.5;
   if (atDesk && now > c.modeUntil) pickMode(c, now);
   c.tw.walk = moving ? 1 : 0;
-  c.tw.type = atDesk && working(c.st) && c.mode === 'type' ? 1 : 0;
+  c.tw.type = atDesk && (working(c.st) || c.deskWork) && c.mode === 'type' ? 1 : 0;
   c.tw.read = atDesk && c.mode === 'read' ? 1 : 0;
   c.tw.sip = atDesk && c.mode === 'sip' ? 1 : 0;
   c.tw.talk = now < c.talkUntil ? 1 : 0;
