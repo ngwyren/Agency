@@ -1,6 +1,6 @@
 /* DMC Render, the frame graph on the GPU: prepass, GTAO, lit pass, SSR, TRAA, glow, SMAA, colour grade. */
 import { clamp } from '../lib/util.js';
-import { G, T, camera, renderer, scene } from './core.js';
+import { T, camera, renderer, scene } from './core.js';
 import { gfx, gfxStart } from './graphics.js';
 import { setShadowMapSize } from './lighting.js';
 
@@ -117,7 +117,6 @@ function makeEngine() {
     ssrPass.resolutionScale = ultra ? 1 : 0.5;
     ssrPass.quality.value = ultra ? 0.8 : 0.5;
     setShadowMapSize(ultra ? 4096 : 2048);
-    if (G.stream) G.stream.smallShadows(ultra);
     main.contextNode = level >= 1 ? F.builtinAOContext(aoTerm) : null;
     // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
     // jittered and never averaged, so the office's outline used to crawl (the shading audit's flicker map lit it up red)

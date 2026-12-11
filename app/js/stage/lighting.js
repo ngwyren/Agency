@@ -94,14 +94,18 @@ const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, cam: ''
 const fitO = new T.Vector3(),
   fitD = new T.Vector3(),
   fitP = new T.Vector3();
-/* The sun's shadow map is drawn every other frame, as games do: its casters are the whole office, near a million triangles,
-   and what moves in it are the people, a few millimetres a frame. A new shadow frame (the camera moved) is drawn at once,
-   so shadows never slide against the room. */
+/* The sun's shadow map is drawn about 30 times a second, as games do, not every frame (on a 120 or 144 Hz screen that would be
+   four times as often): its casters are the whole office, near a million triangles, and what moves in it are the people, a
+   few millimetres a frame. A new shadow frame (the camera moved) is drawn at once, so shadows never slide against the room. */
 sun.shadow.autoUpdate = false;
-let shadowTick = 0;
+let shadowAt = 0;
 function fitShadow() {
   if (!G.office || !renderer.shadowMap.enabled) return;
-  if (++shadowTick % 2 === 0) sun.shadow.needsUpdate = true;
+  const t = performance.now();
+  if (t - shadowAt > 30) {
+    shadowAt = t;
+    sun.shadow.needsUpdate = true;
+  }
   const sc = sun.shadow.camera,
     full = shadowFit.full,
     n = sun.shadow.mapSize.x;
@@ -191,8 +195,7 @@ function setShadows(on) {
    size from its depth texture, and RenderTarget.setSize leaves that texture alone: a new mapSize alone drew a 4096 map into
    one corner of the old 2048 texture, and High chosen while the app ran lost nearly all its shadows. */
 function setShadowMapSize(n) {
-  sun.shadow.mapSize.set(n, n);
-  sun.shadow.needsUpdate = true;
+  sun.shadow.mapSize.set(n, n); // the refit (key cleared below) draws the new map
   shadowSpread.value.setScalar(SHADOW_SOFT / n);
   shadowFit.key = '';
   const rt = sun.shadow.map,

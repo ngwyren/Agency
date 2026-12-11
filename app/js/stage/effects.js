@@ -4,6 +4,7 @@ import { CG, chars } from './characters.js';
 import { G, T, fxg } from './core.js';
 import { seatOf } from './errands.js';
 import { wake } from './loop.js';
+import { mat } from './materials.js';
 import { WHO } from '../team/team.js';
 
 const fx = [],
@@ -74,8 +75,8 @@ function animateColumns(dt) {
 }
 /* A ribbon's material: a dashed line that runs along it. Spent ones are kept and reused, colour and all set afresh: each new
    material is a shader built while the frame waits. */
-const ribbonMats = [],
-  dotMats = [];
+const ribbonMats = []; // [ribbon, end dots] material pairs
+const dotGeo = new T.CircleGeometry(0.16, 24).rotateX(-Math.PI / 2); // the dot at each end, one shape for all
 function ribbonMat() {
   const F = T.TSL,
     uC = F.uniform(new T.Color()),
@@ -117,14 +118,15 @@ function ribbon(pts, hex) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  const m = ribbonMats.pop() || ribbonMat();
+  const [m, dotM] = ribbonMats.pop() || [
+    ribbonMat(),
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  ];
   m.uniforms.color.value.set(hex);
   m.uniforms.time.value = m.uniforms.opacity.value = 0;
   const mesh = new T.Mesh(g, m);
   mesh.renderOrder = 2;
   fxg.add(mesh);
-  const dotGeo = new T.CircleGeometry(0.16, 24).rotateX(-Math.PI / 2),
-    dotM = dotMats.pop() || new T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
   dotM.color.set(hex);
   dotM.opacity = 0;
   const dots = [pts[0], pts[pts.length - 1]].map(p => {
@@ -142,9 +144,7 @@ function ribbon(pts, hex) {
     dispose() {
       fxg.remove(mesh, ...dots);
       g.dispose();
-      dotGeo.dispose();
-      ribbonMats.push(m); // kept for the next one: its shader is built already
-      dotMats.push(dotM);
+      ribbonMats.push([m, dotM]); // kept for the next one: its shader is built already
     },
   };
 }
@@ -159,18 +159,9 @@ function along(pts, d) {
   }
   return pts[pts.length - 1];
 }
-/* The parcel's material, one per colour and kept: a new material is a new shader to build, and building one on the GPU
-   stalls the frame it first shows in (a hitch each time work changes hands). There are only the team's colours. */
-const packets = new Map();
-function packetMat(hex, glow = 0.5) {
-  const k = hex + ':' + glow;
-  if (!packets.has(k))
-    packets.set(
-      k,
-      new T.MeshStandardMaterial({ color: 0xffffff, emissive: new T.Color(hex), emissiveIntensity: glow, roughness: 0.5 }),
-    );
-  return packets.get(k);
-}
+/* The parcel's material, one per colour from the shared cache: a new material is a new shader to build, and building one on
+   the GPU stalls the frame it first shows in (a hitch each time work changes hands). There are only the team's colours. */
+const packetMat = (hex, glow = 0.5) => mat(0xffffff, { emissive: hex, emissiveIntensity: glow, roughness: 0.5 });
 function handoff(from, to, hex) {
   if (!G.office || REDUCE || from === to) return Promise.resolve();
   const a = seatOf(from),

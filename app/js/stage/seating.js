@@ -67,11 +67,12 @@ function seatAt(c, x, z, yaw) {
     const t = h ? 1 - h.d : null;
     if (t != null && t > 0.2 && t < 0.7 && (top == null || t < top)) top = t;
   }
-  // deep: how far the cushion runs on in front of the middle of the body (edge, metres). On a sofa or an armchair short
-  // legs lie out along it; on a chair, whose seat ends under the body, they hang over the edge
+  // deep: how far the cushion runs on in front of the middle of the body (edge, metres, measured to a quarter metre: that is
+  // all deep needs). On a sofa or an armchair short legs lie out along it; on a chair, whose seat ends under the body, they
+  // hang over the edge. Low seats only (a desk chair sits at 0.5 m and up)
   let edge = 0;
-  if (top != null)
-    for (let k = 1; k <= 12; k++) {
+  if (top != null && top < 0.5)
+    for (let k = 1; k <= 5; k++) {
       const a = off + 0.05 * k,
         h = rayDown(x + fx * a, y0 + 1, z + fz * a, 1);
       if (!h || Math.abs(1 - h.d - top) > 0.06) break;
@@ -82,7 +83,6 @@ function seatAt(c, x, z, yaw) {
   seatCache.set(key, r);
   return r;
 }
-const seatOffset = (c, x, z, yaw) => seatAt(c, x, z, yaw).off;
 // a person takes a seat (or none): how far forward and how high, for the pose
 function takeSeat(c, d) {
   const s = d && d.sit ? seatAt(c, d.x, d.z, d.yaw || 0) : null;
@@ -138,4 +138,4 @@ function fitSpot(d) {
   return { ...d, x: p.x, z: p.z, yaw: Math.atan2(d.x - p.x, d.z - p.z) };
 }
 
-export { arrive, fitSpot, rayDist, rayDown, rc, rcD, rcO, real, seatAt, seatCache, seatOffset, seatYaw, takeSeat };
+export { arrive, fitSpot, rayDist, rayDown, rc, rcD, rcO, real, seatAt, seatCache, seatYaw, takeSeat };

@@ -1,7 +1,7 @@
 /* The streamed office: each model at the detail a screen pixel can show, loaded and freed on demand. */
 import { $ } from '../lib/dom.js';
 import { G, T, camera, renderer } from './core.js';
-import { disposeTree, finiteGeometry } from './geometry.js';
+import { disposeTree, finiteGeometry, texturesOf } from './geometry.js';
 import { dpr } from './graphics.js';
 import { SHADOW_LAYER } from './lighting.js';
 import { wake } from './loop.js';
@@ -19,14 +19,14 @@ import { engine } from './pipeline.js';
    the office's triangles (thirteen iMacs alone, 290 thousand), and a shadow map draws every caster again; on Medium and Low
    ambient occlusion still darkens where they stand. */
 const SMALL = 0.6;
-let smallShadows = true;
+// on High; before the effects are made it is decided once they are (engine null), and plain rendering (false) goes without
+const smallWanted = () => (engine ? engine.level >= 2 : engine === null);
 // how big a model is: its longest side, as placed (metres)
 const size = m => {
   const [a, b] = m.info.box;
   return Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (m.inst.length ? m.inst[0].M.getMaxScaleOnAxis() : 1);
 };
 function makeStreamer(st, fetchFile, root) {
-  smallShadows = engine ? engine.level >= 2 : engine === null; // null: not made yet, set when it is; false: plain rendering
   const LV = st.levels,
     group = new T.Group(),
     models = [],
@@ -40,7 +40,8 @@ function makeStreamer(st, fetchFile, root) {
     stopped = false,
     running = 0,
     key = '',
-    gpu = 0;
+    gpu = 0,
+    smallOn = smallWanted();
   const inflight = new Set(), // files being fetched and parsed right now (stats().pending)
     arrived = []; // finer levels loaded but not drawn yet
   group.name = 'STREAM';
@@ -112,21 +113,20 @@ function makeStreamer(st, fetchFile, root) {
             casts = !(o.material.transparent && o.material.opacity < 0.9),
             small = size(m) < SMALL;
           sh.frustumCulled = false;
-          sh.castShadow = casts && (!small || smallShadows);
+          sh.castShadow = casts && (!small || smallOn);
           sh.receiveShadow = false;
           sh.layers.set(SHADOW_LAYER);
           m.inst.forEach((it, i) => sh.setMatrixAt(i, it.M));
           sh.instanceMatrix.needsUpdate = true;
-          sh.userData = { keep: true, shadowOf: m.id, casts, small };
+          sh.userData = { keep: true, shadowOf: m.id, smallCaster: casts && small };
           group.add(sh);
           e.meshes.push(sh);
         }
       }
-      if (L === LV.length - 1) e.ready = true;
-      else arrived.push([m, L, e]);
+      if (L === LV.length - 1) e.ready = dirty = true;
+      else arrived.push([m, L, e]); // drawn once its textures are up (update), which is when the view needs a new pass
       gpu += e.gpu;
       e.counted = true;
-      dirty = true;
       wake();
       settle();
     } catch (err) {
@@ -142,15 +142,7 @@ function makeStreamer(st, fetchFile, root) {
     if (!stopped) wake(1500);
   };
   // the pictures a level's materials use, each once
-  function texturesOf(e) {
-    const out = new Set();
-    for (const im of e.meshes)
-      for (const k in im.material) {
-        const v = im.material[k];
-        if (v && v.isTexture) out.add(v);
-      }
-    return [...out];
-  }
+  const levelTextures = e => [...new Set(e.meshes.flatMap(im => [...texturesOf(im.material)]))];
   function drop(m, L) {
     const e = m.lv[L];
     if (!e) return;
@@ -169,10 +161,7 @@ function makeStreamer(st, fetchFile, root) {
       const mt = im.material;
       if (seen.has(mt)) continue;
       seen.add(mt);
-      for (const k in mt) {
-        const v = mt[k];
-        if (v && v.isTexture) v.dispose();
-      }
+      for (const t of texturesOf(mt)) t.dispose();
       mt.dispose();
     }
   }
@@ -205,19 +194,18 @@ function makeStreamer(st, fetchFile, root) {
     /* A level's first draw uploads its textures and vertices and builds its shaders: several models arriving together cost
        a frame of 50-400 ms (mostly the textures), a visible hitch while zooming. So their textures go up a few a frame, and
        a level is drawn once all of its are there, one level a frame; until then the nearest level already drawn stands in. */
-    let waiting = false;
-    for (let i = 0, px = 0, shown = false; i < arrived.length; ) {
+    let i = 0;
+    for (let px = 0, shown = false; i < arrived.length; ) {
       const [m, L, e] = arrived[i];
       if (m.lv[L] !== e) {
         arrived.splice(i, 1); // let go meanwhile
         continue;
       }
-      if (m.want != null && L < m.want) {
-        i++; // finer than this view needs now (zoomed back out): sent up only if it is wanted again, else let go when short
+      if ((m.want != null && L < m.want) || m.vis === 0) {
+        i++; // finer than this view needs now (zoomed back out), or off screen: sent up only once wanted, else let go when short
         continue;
       }
-      waiting = true;
-      if (!e.tex) e.tex = texturesOf(e);
+      if (!e.tex) e.tex = levelTextures(e);
       while (e.tex.length && px < TEX_PIXELS) {
         const t = e.tex.pop(),
           im = t.image;
@@ -231,10 +219,13 @@ function makeStreamer(st, fetchFile, root) {
       if (e.tex.length || shown) break;
       e.ready = shown = dirty = true;
       arrived.splice(i, 1);
-      waiting = i < arrived.length;
     }
-    if (waiting) wake();
+    if (i < arrived.length) wake(); // stopped at a level still going up
     const ps = G.unit / Math.max(0.01, camera.zoom) / dpr; // metres of floor per device pixel (orthographic: the same everywhere)
+    if (smallWanted() !== smallOn) {
+      smallOn = !smallOn; // the graphics level changed: small things' shadows on or off
+      for (const o of group.children) if (o.userData.smallCaster) o.castShadow = smallOn;
+    }
     const k = camera.projectionMatrix.elements.join() + camera.matrixWorld.elements.join() + dpr + (engine ? engine.level : 0);
     if (k === key && !dirty) return false;
     key = k;
@@ -304,13 +295,6 @@ function makeStreamer(st, fetchFile, root) {
     ready,
     hits,
     update,
-    // small things' shadows on or off (the graphics level changed)
-    smallShadows(on) {
-      smallShadows = !!on;
-      group.children.forEach(o => {
-        if (o.userData.shadowOf && o.userData.small) o.castShadow = o.userData.casts && smallShadows;
-      });
-    },
     stop() {
       stopped = true;
       queue.length = 0;
@@ -349,7 +333,7 @@ function makeStreamer(st, fetchFile, root) {
         drawnTris: drawn,
         fullLoaded: full,
         gpuMB: Math.round(gpu / 1e6),
-        loading: running + queue.length + arrived.length,
+        loading: running + queue.length + arrived.filter(([m, L]) => !(m.want != null && L < m.want) && m.vis !== 0).length, // not those set aside
         pending: [...inflight],
       };
     },

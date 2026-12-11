@@ -145,7 +145,7 @@ Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tả
 2. hoạt ảnh từng người (cả mặt), tách người đứng quá gần, bụi, cột tải việc, hiệu ứng;
 3. vòng chọn, đời sống văn phòng (`lifeTick`), màn hình bàn (`updateScreens`);
 4. chọn mức chi tiết (`G.stream.update`);
-5. khung bóng (`fitShadow`). Bóng vẽ lại mỗi hai khung hình, và ngay khi khung bóng đổi;
+5. khung bóng (`fitShadow`). Bóng vẽ lại khoảng 30 lần mỗi giây (không theo số khung hình, để màn 120–144 Hz không vẽ gấp bốn), và ngay khi khung bóng đổi;
 6. độ đứng yên cho TRAA (`engine.stillness`);
 7. vẽ (`engine.render()`), đặt nhãn.
 

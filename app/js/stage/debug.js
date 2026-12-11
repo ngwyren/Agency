@@ -10,7 +10,7 @@ import { animateChar, separate } from './movement.js';
 import { conf, puffs } from './particles.js';
 import { engine } from './pipeline.js';
 import { places, spareSeats } from './places.js';
-import { fitSpot, rayDist, rayDown, seatAt, seatCache, seatOffset, takeSeat } from './seating.js';
+import { fitSpot, rayDist, rayDown, seatAt, seatCache, takeSeat } from './seating.js';
 
 /* Test hooks: tests set window.__debug before the page loads (see app/test/); nothing here runs otherwise. */
 function installDebugHooks() {
@@ -24,8 +24,8 @@ function installDebugHooks() {
     renderer: () => renderer,
     camera: () => camera,
     ray: (...a) => rayDist(...a),
-    seatOffset: (...a) => seatOffset(...a),
-    seatAt: (...a) => seatAt(...a),
+    seatOffset: (c, x, z, yaw) => seatAt(c, x, z, yaw).off,
+    seatAt,
     takeSeat,
     seatCache: () => seatCache,
     sitAt: (id, key) => {

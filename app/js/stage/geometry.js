@@ -98,16 +98,22 @@ function mergeStatic(root) {
     root.add(mesh);
   }
 }
+// the pictures a material uses, each once
+function texturesOf(m) {
+  const out = new Set();
+  for (const k in m) {
+    const v = m[k];
+    if (v && v.isTexture) out.add(v);
+  }
+  return out;
+}
 function disposeTree(root) {
   root.traverse(o => {
     if (o.geometry) o.geometry.dispose();
     const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
     for (const m of ms) {
       if (shared.has(m)) continue;
-      for (const k in m) {
-        const v = m[k];
-        if (v && v.isTexture) v.dispose();
-      }
+      for (const t of texturesOf(m)) t.dispose();
       m.dispose();
     }
   });
@@ -174,4 +180,4 @@ function finiteGeometry(geo) {
   return (geo.userData.finite = true);
 }
 
-export { boundsOf, disposeTree, finiteGeometry, mergeStatic, skinned, unquantize };
+export { boundsOf, disposeTree, finiteGeometry, mergeStatic, skinned, texturesOf, unquantize };

@@ -20,6 +20,7 @@ const LADDER = [
   [0, 0.6],
   [0, 0.45],
 ];
+const SCREEN_MS = [20.8, 22.2, 25]; // frame times of 48, 45 and 40 Hz screens
 const PRESET = { high: [2, 1], medium: [1, 0.75], low: [0, 0.6] };
 const gfx = {
   mode: (() => {
@@ -56,7 +57,7 @@ function gfxApply(tier, share) {
   gfx.slowN = gfx.fastN = 0; // shaders recompile after a change: don't judge those frames
 }
 function gfxStart() {
-  // once the renderer knows its backend; returns the tier to start on
+  // returns the tier to start on
   if (gfx.mode !== 'auto') {
     const p = PRESET[gfx.mode] || PRESET.high;
     gfxApply(p[0], p[1]);
@@ -90,7 +91,8 @@ function gfxWatch(ft, now) {
   // a browser saving battery holds a dead-steady 30 fps (Low Power Mode, battery saver): that is a cap, not a slow GPU;
   // a screen refreshing at 48, 45 or 40 Hz holds its frame time just as steadily (frames that miss a 60 Hz refresh alternate
   // 17 and 33 ms instead): that is the screen, not a slow GPU
-  const capped = gfx.jit < 2 && (Math.abs(gfx.avg - 33.3) < 2.5 || [20.8, 22.2, 25].some(p => Math.abs(gfx.avg - p) < 0.8));
+  let capped = gfx.jit < 2 && Math.abs(gfx.avg - 33.3) < 2.5;
+  for (const p of SCREEN_MS) capped = capped || (gfx.jit < 2 && Math.abs(gfx.avg - p) < 0.8);
   if (gfx.avg > 21 && !capped) {
     gfx.fastN = 0;
     if (++gfx.slowN > 30) gfxStep(1, now);

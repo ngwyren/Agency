@@ -59,7 +59,9 @@ function glbPose(c, dt, now) {
   const w = c.w,
     A = c.actions,
     want = clipFor(c);
-  const act = A[want] || A[KIN[want]] || A[KIN[KIN[want]]] || (c.tw.sit > 0.5 && A.sit) || A.idle || Object.values(A)[0];
+  let k = want;
+  while (k && !A[k]) k = KIN[k]; // the nearest kin the model has
+  const act = A[k] || (c.tw.sit > 0.5 && A.sit) || A.idle || Object.values(A)[0];
   if (act !== c.current) {
     act.reset();
     act.time = ((c.seed * 0.618) % 1) * act.getClip().duration; // the team does not breathe, blink or step in time
