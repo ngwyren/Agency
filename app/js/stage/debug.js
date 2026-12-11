@@ -87,7 +87,7 @@ function installDebugHooks() {
       return u && { phase: u.phase, chair: u.ch.id + '#' + u.ch.i, back: u.ch.back, turn: u.ch.turn, F: u.o && u.o.F };
     },
     plan: (moves, gap) =>
-      plan(moves, gap).map(r => ({ id: r.id, dest: r.dest, t0: +r.t0.toFixed(2), walk: +(r.up + r.L / r.speed).toFixed(2) })),
+      plan(moves, gap).map(r => ({ id: r.id, dest: r.dest, t0: +r.t0.toFixed(2), walk: +(r.up + r.walk).toFixed(2) })),
     effects: () => ({ puffs: puffs.length, confetti: conf.length, landed: conf.filter(p => p.landed).length }),
     // runs the people forward by sec seconds without drawing, and counts what a viewer would see go wrong: two people standing
     // inside each other (closer than 86% of their two body widths, measured from each model), and someone mid-walk

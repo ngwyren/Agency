@@ -34,7 +34,10 @@ const v1 = new T.Vector3(),
 
 /* The skin points to check, chosen once per body from its rest pose (where every vertex is, in the model's own space): the
    front of the belly and hips (lower), the chest, shoulders, arms, neck and head (upper), and each hand with its
-   fingers, one point per few centimetres of skin so the check costs the same however fine the mesh. */
+   fingers, one point per few centimetres of skin so the check costs the same however fine the mesh. Some points are
+   marked for the belly check (contact): the trunk's skin below the goggles (whichever bone moves it: on the two-eyed
+   body much of the belly goes with the neck and head), and the arm's skin away from the shoulder (its forearm is mostly
+   on the upper arm's bone). */
 function pickProbes(model) {
   const all = [],
     toModel = new T.Matrix4(),
@@ -68,6 +71,23 @@ function pickProbes(model) {
     face = mid(/(eye|jaw|lid|tongue)/, new T.Vector3()),
     fwd = face.sub(chest).setY(0).normalize();
   const ahead = q => q.at.clone().sub(chest).dot(fwd);
+  /* the goggles' rim, a little under the eyes; and the arm's skin from the middle of the upper arm on (the upper arm's
+     own points' middle to the hand's), near that line: the arm, not the body skin the shoulder bone moves */
+  const eyes = all.filter(q => /eye_?[LR]?$/.test(q.bone)).map(q => q.at.y),
+    rim = eyes.length ? Math.min(...eyes) - (Math.max(...eyes) - Math.min(...eyes)) * 0.5 : Infinity;
+  for (const s of ['Left', 'Right']) {
+    const sh = mid(new RegExp(s + 'Arm$'), new T.Vector3()),
+      wr = mid(new RegExp(s + 'Hand$'), new T.Vector3()),
+      len = sh.distanceTo(wr),
+      arm = new RegExp(s + '(Arm|ForeArm)$');
+    v1.subVectors(wr, sh);
+    for (const q of all) {
+      if (!len || !arm.test(q.bone)) continue;
+      const t = p.subVectors(q.at, sh).dot(v1) / (len * len);
+      q.fore = t > 0 && p.addScaledVector(v1, -t).length() < len * 0.6;
+    }
+  }
+  for (const q of all) q.trunk = /(Hips|Spine\d?|Neck|Head)$/.test(q.bone) && q.at.y < rim;
   const groups = { lower: [], upper: [], hand0: [], hand1: [], arm0: [], arm1: [] };
   for (const q of all) {
     const hand = /(Left|Right)Hand/.exec(q.bone),
@@ -84,7 +104,7 @@ function pickProbes(model) {
       const seen = new Map();
       for (const q of a) {
         const key = Math.floor(q.at.x / cell) + ',' + Math.floor(q.at.y / cell) + ',' + Math.floor(q.at.z / cell);
-        if (!seen.has(key)) seen.set(key, { o: q.o, j: q.j });
+        if (!seen.has(key)) seen.set(key, { o: q.o, j: q.j, trunk: q.trunk, fore: q.fore });
       }
       if (seen.size <= n) return [...seen.values()];
       cell *= 1.25;
@@ -162,7 +182,7 @@ const elbow = new T.Vector3(),
   dir = new T.Vector3(),
   pole = new T.Vector3();
 // two-bone IK: shoulder (upper arm bone), elbow (forearm), wrist (hand) toward target, the elbow bending out and down
-function reachArm([arm, fore, hand], tgt, out, w) {
+function reachArm([arm, fore, hand], tgt, out, w, wing = 0, tuck = 0, back = out) {
   arm.getWorldPosition(sh);
   fore.getWorldPosition(el);
   hand.getWorldPosition(ha);
@@ -174,7 +194,13 @@ function reachArm([arm, fore, hand], tgt, out, w) {
   target.copy(sh).addScaledVector(dir, d); // as near the keys as the arm goes
   const cosA = (a * a + d * d - b * b) / (2 * a * d),
     sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-  pole.copy(out).multiplyScalar(0.8).addScaledVector(UP, -1); // elbows out to the side and down
+  // elbows out to the side and down; winged out round a belly the arm would go through, and back when they would hang
+  // under the desk top past its edge
+  pole
+    .copy(out)
+    .multiplyScalar(0.8 + wing * 1.6)
+    .addScaledVector(UP, -1 + wing * 0.6)
+    .addScaledVector(back, tuck * 0.8);
   pole.addScaledVector(dir, -pole.dot(dir)).normalize();
   elbow
     .copy(sh)
@@ -188,6 +214,7 @@ function reachArm([arm, fore, hand], tgt, out, w) {
 
 const front = new T.Vector3(),
   out = new T.Vector3(),
+  back = new T.Vector3(),
   pivot = new T.Vector3(),
   arm0 = new T.Vector3(),
   sp = [new T.Vector3(), new T.Vector3()],
@@ -270,21 +297,44 @@ function leanNeeded(rig, k, most) {
 
 /* How the pose just made meets the furniture, in metres (negative: that much room left, positive: that much through):
    the belly against the desk's front edge, the upper body against the desk top and the screen, each hand against the
-   desk top or the keys under it (an arm on the desk counts with its hand). */
+   desk top or the keys under it (an arm on the desk counts with its hand), and against the person's own belly: in each
+   3 cm cell across and up, the trunk's front skin (the probes are on its front half) spans from its furthest point
+   ahead back to its nearest (and the cells above and below, so a sparse probe still covers its patch of skin), and a
+   forearm or hand within that span is in the belly; one beside the body is in the next cell across, not in it. */
+const bodyFront = new Map(),
+  bodyBack = new Map(),
+  NEAR = [-1, 0, 1],
+  cell = (side, y) => Math.round(side / 0.03) * 1000 + Math.round(y / 0.03);
 function contact(rig, k) {
   let lower = -1,
     upper = -1;
   const hand = [-1, -1],
+    elbow = [-1, -1],
+    belly = [-1, -1],
     sc = k.glass;
-  for (const { o, j } of rig.probes.lower) {
+  bodyFront.clear();
+  bodyBack.clear();
+  const body = trunk => {
+    if (!trunk) return; // the belly and chest, not the face bowed over the keys
+    const key = cell(rel.dot(k.r), p.y - k.top),
+      a = rel.dot(k.f);
+    for (const d of NEAR) {
+      if (!(bodyFront.get(key + d) >= a)) bodyFront.set(key + d, a);
+      if (!(bodyBack.get(key + d) <= a)) bodyBack.set(key + d, a);
+    }
+  };
+  for (const { o, j, trunk } of rig.probes.lower) {
     o.getVertexPosition(j, p).applyMatrix4(o.matrixWorld);
+    rel.subVectors(p, k.edge);
+    body(trunk);
     if (p.y > k.top + CLEAR || p.y < k.top - SLAB) continue; // above the desk or under its top
     rel.subVectors(p, k.edge);
     if (Math.abs(rel.dot(k.r)) < 0.8) lower = Math.max(lower, rel.dot(k.f) + CLEAR); // past the edge
   }
-  for (const { o, j } of rig.probes.upper) {
+  for (const { o, j, trunk } of rig.probes.upper) {
     o.getVertexPosition(j, p).applyMatrix4(o.matrixWorld);
     rel.subVectors(p, k.edge);
+    body(trunk);
     const ahead = rel.dot(k.f),
       down = k.top + CLEAR - p.y;
     if (ahead > -CLEAR && Math.abs(rel.dot(k.r)) < 0.8 && p.y > k.top - SLAB) {
@@ -301,16 +351,28 @@ function contact(rig, k) {
     }
   }
   // an arm on the desk is lifted with its hand: the elbow and forearm stay over the top, not through the edge
+  const inBelly = i => {
+    const key = cell(rel.dot(k.r), p.y - k.top),
+      a = rel.dot(k.f);
+    if (bodyBack.get(key) < a) belly[i] = Math.max(belly[i], bodyFront.get(key) + CLEAR - a);
+  };
   for (let i = 0; i < 2; i++)
-    for (const { o, j } of rig.probes.arm[i]) {
+    for (const { o, j, fore } of rig.probes.arm[i]) {
+      // the arm itself; where it grows out of the body's side is the body's (lower, upper), and never in the belly
+      if (!fore) continue;
       o.getVertexPosition(j, p).applyMatrix4(o.matrixWorld);
       rel.subVectors(p, k.edge);
-      if (rel.dot(k.f) > -CLEAR && Math.abs(rel.dot(k.r)) < 0.8) hand[i] = Math.max(hand[i], k.top + CLEAR - p.y);
+      const ahead = rel.dot(k.f);
+      if (Math.abs(rel.dot(k.r)) < 0.8 && p.y < k.top - SLAB)
+        elbow[i] = Math.max(elbow[i], ahead + CLEAR); // under the top
+      else if (ahead > -CLEAR && Math.abs(rel.dot(k.r)) < 0.8) hand[i] = Math.max(hand[i], k.top + CLEAR - p.y);
+      inBelly(i);
     }
   for (let i = 0; i < 2; i++)
     for (const { o, j } of rig.probes.hand[i]) {
       o.getVertexPosition(j, p).applyMatrix4(o.matrixWorld);
       rel.subVectors(p, k.edge);
+      inBelly(i);
       const ahead = rel.dot(k.f),
         side = rel.dot(k.r);
       if (ahead < -CLEAR || Math.abs(side) > 0.8) continue; // in front of the desk
@@ -318,7 +380,7 @@ function contact(rig, k) {
       const onKeys = ahead > 0.01 && ahead < 0.01 + k.set[1] && Math.abs(side) < k.set[0] / 2;
       hand[i] = Math.max(hand[i], k.top + (onKeys ? 0.011 : 0) + CLEAR - p.y);
     }
-  return { lower, upper, hand };
+  return { lower, upper, hand, elbow, belly };
 }
 
 function reachKeys(c, now) {
@@ -328,7 +390,7 @@ function reachKeys(c, now) {
     c.lean = c.leanMax = undefined;
     c.scoot = 0;
     c.scootMax = SCOOT[1];
-    c.lift = null;
+    c.lift = c.wing = c.tuck = null;
     return;
   }
   if (c.reach === undefined) {
@@ -343,6 +405,8 @@ function reachKeys(c, now) {
   if (c.leanMax === undefined) c.leanMax = MAX_LEAN;
   if (c.scootMax === undefined) c.scootMax = SCOOT[1];
   if (!c.lift) c.lift = [0, 0];
+  if (!c.wing) c.wing = [0, 0];
+  if (!c.tuck) c.tuck = [0, 0];
   const st = TYPING[c.id] || TYPING.You,
     t = now / 1000;
   [rig.L, rig.R].forEach(([arm, fore, hand], i) => {
@@ -375,6 +439,11 @@ function reachKeys(c, now) {
   for (const [i, arm] of [rig.L, rig.R].entries()) {
     const down = typeSpot(c, k, st, i, t, front);
     front.addScaledVector(UP, c.lift[i]);
+    // a belly in the way of a short arm: the hand goes out to the keys straight ahead of its shoulder, not round to the
+    // middle of the keyboard through the body
+    arm[0].getWorldPosition(sh);
+    const wide = rel.subVectors(sh, front).dot(k.r) * c.wing[i];
+    if (i ? wide > 0 : wide < 0) front.addScaledVector(k.r, wide);
     // out of reach: the hand stops short at the same height (on the desk's edge or just before it), not lower
     arm[0].getWorldPosition(sh);
     const R = rig.len[i] * 0.97,
@@ -386,7 +455,7 @@ function reachKeys(c, now) {
         .setLength(Math.sqrt(R * R - dy * dy));
       front.set(sh.x + dir.x, front.y, sh.z + dir.z);
     }
-    reachArm(arm, front, out.copy(k.r).multiplyScalar(i ? 1 : -1), w);
+    reachArm(arm, front, out.copy(k.r).multiplyScalar(i ? 1 : -1), w, c.wing[i], c.tuck[i], back.copy(k.f).negate());
     // the hand flat over the keys, the fingers forward and a little down, not straight down into the desk
     if (arm[3]) {
       arm[2].getWorldPosition(ha);
@@ -412,8 +481,14 @@ function reachKeys(c, now) {
   if (hit.upper > 0) c.leanMax = Math.max(0, Math.min(c.leanMax, c.lean - Math.min(0.1, hit.upper / 0.3) - 0.01));
   else if (hit.upper < -BAND && hit.lower < -0.005) c.leanMax = Math.min(MAX_LEAN, c.leanMax + 0.1 * since);
   for (let i = 0; i < 2; i++) {
-    if (hit.hand[i] > 0) c.lift[i] = Math.min(0.08, c.lift[i] + hit.hand[i] / W);
+    if (hit.hand[i] > 0) c.lift[i] = Math.min(0.12, c.lift[i] + hit.hand[i] / W);
     else if (hit.hand[i] < -0.015) c.lift[i] = Math.max(0, c.lift[i] - 0.02 * since);
+    // a forearm through the belly takes the elbow out round it; an elbow hanging under the top past the edge (the
+    // forearm would cross the desk to the keys) swings back
+    if (hit.belly[i] > 0) c.wing[i] = Math.min(1, c.wing[i] + Math.min(0.25, hit.belly[i] / 0.06));
+    else if (hit.belly[i] < -BAND) c.wing[i] = Math.max(0, c.wing[i] - 0.3 * since);
+    if (hit.elbow[i] > 0) c.tuck[i] = Math.min(1, c.tuck[i] + Math.min(0.25, hit.elbow[i] / 0.08));
+    else if (hit.elbow[i] < -BAND) c.tuck[i] = Math.max(0, c.tuck[i] - 0.3 * since);
   }
   c.contact = hit; // for the tests
 }

@@ -199,19 +199,25 @@ function start(id, o, now) {
   walkTo(id, act, { x: p.x, z: p.z, yaw: p.yaw, sit: p.sit, spot: 'poi' });
 }
 
-// a free spot beside a colleague's desk, on open floor, with nobody standing there
-function besideDesk(host) {
+/* a free spot beside a colleague's desk, on open floor, with nobody standing there: a polite step away, about half a
+   metre of floor between the two (more for round bodies), since the host turns round on the chair to face them; a
+   little closer only where the floor is tight */
+function besideDesk(host, id) {
   const a = seatOf(host),
-    yaw = a.yaw || 0;
+    yaw = a.yaw || 0,
+    bodies = (chars[host].bodyR || 0.24) + ((chars[id] && chars[id].bodyR) || 0.24);
   for (const [ang, r] of [
-    [Math.PI / 2, 0.8],
-    [-Math.PI / 2, 0.8],
-    [Math.PI * 0.75, 0.85],
-    [-Math.PI * 0.75, 0.85],
-    [Math.PI, 0.95],
+    [Math.PI / 2, 0.62],
+    [-Math.PI / 2, 0.62],
+    [Math.PI * 0.75, 0.68],
+    [-Math.PI * 0.75, 0.68],
+    [Math.PI, 0.78],
+    [Math.PI / 2, 0.45],
+    [-Math.PI / 2, 0.45],
+    [Math.PI, 0.55],
   ]) {
-    const x = a.x + Math.sin(yaw + ang) * r,
-      z = a.z + Math.cos(yaw + ang) * r;
+    const x = a.x + Math.sin(yaw + ang) * (r + bodies),
+      z = a.z + Math.cos(yaw + ang) * (r + bodies);
     if (G.nav && !G.nav.isOpen(x, z)) continue;
     if (Object.values(chars).some(o => Math.hypot(o.root.position.x - x, o.root.position.z - z) < 0.6)) continue;
     return { x, z, yaw: Math.atan2(a.x - x, a.z - z), sit: false, spot: 'visit' };
@@ -227,7 +233,7 @@ function hostFor(id) {
     .sort((a, b) => a[1] - b[1])
     .slice(0, 2);
   for (const [h] of Math.random() < 0.5 ? ok : ok.reverse()) {
-    const spot = besideDesk(h);
+    const spot = besideDesk(h, id);
     if (spot) return { host: h, spot };
   }
   return null;

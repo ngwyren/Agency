@@ -180,9 +180,11 @@ function makeChar(t, k) {
     tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
     yaw: 0,
     tyaw: 0,
+    yawV: 0, // how fast it is turning (movement.js)
     path: null,
     pi: 0,
     speed: 2,
+    go: 0.3, // the share of that speed it has got up to: setting off and slowing to a stop (movement.js)
     onArrive: null,
     dest: null,
     spot: 'desk',

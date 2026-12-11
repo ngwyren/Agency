@@ -3,7 +3,7 @@
    m/s), how far sitting raises its head (sitLift, metres), the seat height its sitting clips are made for (seat, metres) and
    how its face moves (face: see face.js):
    blender/export_minion.py writes all of them. How wide a person is, for keeping people apart, is measured off the model. */
-import { chairHands, chairSqueeze } from './chairs.js';
+import { chairHands, chairSqueeze, squeezeFit } from './chairs.js';
 import { chars } from './characters.js';
 import { T } from './core.js';
 import { rigFace, updateFace } from './face.js';
@@ -11,10 +11,12 @@ import { feelPose } from './feelings.js';
 import { disposeTree } from './geometry.js';
 import { wake } from './loop.js';
 import { parseGlb } from './office.js';
+import { MECH } from './mechanics.js';
 import { reachKeys, releaseKeys } from './reach.js';
 import { clamp } from '../lib/util.js';
 import { S } from '../state.js';
 import { skillOf } from '../team/growth.js';
+import { WALKS } from '../team/life.js';
 import { STAFF, WHO } from '../team/team.js';
 
 // what each clip is for, by its name; the first match wins, so "SitTalk" is not taken for sitting or for talking
@@ -43,6 +45,7 @@ const KIN = {
   sitdeeptalk: 'sitdeep',
   sitdeepcheer: 'sitdeep',
 };
+const BLEND = 0.4; // seconds one clip takes to give way to the next: long enough not to snap, short enough to keep up
 const PERSON = { height: 1.62, walkSpeed: 1.4, sitLift: 0 }; // a model that says nothing is taken for a person
 const num = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v : d);
 
@@ -60,6 +63,87 @@ function clipFor(c) {
   if (w.wave > 0.5) return 'wave';
   return w.talk > 0.5 ? 'talk' : 'idle';
 }
+/* How each walks, laid over the shared walk clip (WALKS, team/life.js). Read from the feet as the clip moves them: the
+   one lower is the one stood on (stance, −1 left … +1 right). The whole body rocks over that foot, turned about the
+   sole so it stays planted (the waddle); above the hips the body leans, turns with the step and bobs once a step, or
+   twice when springy, so the feet are left as the clip plants them. A mood shows in it too: tired drags and droops,
+   happy bounces, angry leans in and stomps. */
+const MOODS = {
+  tired: { bounce: 0.3, double: 0, sway: 1.4, lean: 0.08, twist: 0.5 },
+  sleepy: { bounce: 0.3, double: 0, sway: 1.5, lean: 0.1, twist: 0.5 },
+  happy: { bounce: 1.5, double: 0.5, sway: 1.1, lean: 0, twist: 1.2 },
+  angry: { bounce: 0.7, double: 0, sway: 0.7, lean: 0.07, twist: 1.6 },
+  stressed: { bounce: 0.8, double: 0, sway: 0.9, lean: 0.04, twist: 0.8 },
+};
+const GAIT_KEYS = ['bounce', 'double', 'sway', 'lean', 'twist'],
+  foot = [new T.Vector3(), new T.Vector3()],
+  pivot = new T.Vector3(),
+  turned = new T.Vector3(),
+  lift3 = new T.Vector3(),
+  hipsQ = new T.Quaternion(),
+  rootQ = new T.Quaternion(),
+  bend = new T.Quaternion(),
+  ge = new T.Euler(),
+  m3 = new T.Matrix3(),
+  m4 = new T.Matrix4();
+function gait(c, dt) {
+  const walk = c.w.walk;
+  if (c.feet === undefined) {
+    c.feet = [null, null];
+    c.model.traverse(o => {
+      if (!o.isBone) return;
+      if (/LeftFoot$/.test(o.name)) c.feet[0] = o;
+      if (/RightFoot$/.test(o.name)) c.feet[1] = o;
+      if (/Spine$/.test(o.name)) c.spine = o;
+    });
+    c.stance = 0;
+    c.soles = [Infinity, Infinity]; // how low each foot comes in the walk (the rig may not hold its ankles level)
+    c.gait = { ...(WALKS[c.id] || WALKS.You) };
+  }
+  // the style eases to who they are and how they feel (a couple of seconds)
+  const own = WALKS[c.id] || WALKS.You,
+    mood = MOODS[c.feelMood],
+    g = c.gait,
+    k = 1 - Math.exp(-dt * 1.5);
+  for (const key of GAIT_KEYS) {
+    let to = own[key];
+    if (mood) to = key === 'lean' ? to + mood.lean : key === 'double' ? Math.max(to, mood.double) : to * mood[key];
+    g[key] += (to - g[key]) * k;
+  }
+  if (walk < 0.01 || !c.feet[0] || !c.feet[1]) return;
+  for (let i = 0; i < 2; i++) {
+    c.feet[i].updateWorldMatrix(true, false);
+    c.root.worldToLocal(c.feet[i].getWorldPosition(foot[i]));
+    if (walk > 0.5) c.soles[i] = Math.min(c.soles[i], foot[i].y);
+  }
+  // the clip lifts the free foot some 4 % of the height: once it is half way up, it is all one foot's weight
+  const lift = 0.02 * c.glb.height,
+    up = i => (c.soles[i] < Infinity ? foot[i].y - c.soles[i] : 0),
+    raw = clamp((up(0) - up(1)) / lift, -1, 1);
+  c.stance += (raw - c.stance) * (1 - Math.exp(-dt * 16));
+  const st = c.stance,
+    side = Math.sign(foot[1].x - foot[0].x) || -1,
+    a = Math.abs(st),
+    bob = g.bounce * MECH.bounce * ((1 - g.double) * a + g.double * (2 * a - 1) ** 2) * walk,
+    roll = -g.sway * st * side * walk * MECH.swing;
+  // rocked over the standing foot: turned about its sole, which stays where it is (none of it left as st crosses 0)
+  c.model.rotation.set(0, 0, roll);
+  pivot.copy(foot[st > 0 ? 1 : 0]).setY(0);
+  turned.copy(pivot).sub(c.model.position).applyQuaternion(c.model.quaternion);
+  c.model.position.copy(pivot).sub(turned);
+  if (!c.spine) return;
+  // above the hips: leaning, turned with the step (about the person's own axes) and bobbing
+  const hips = c.spine.parent;
+  hips.updateWorldMatrix(true, false);
+  hips.getWorldQuaternion(hipsQ);
+  c.root.getWorldQuaternion(rootQ);
+  ge.set(g.lean * walk, g.twist * st * walk * MECH.swing, 0);
+  bend.setFromEuler(ge);
+  hipsQ.invert().multiply(rootQ); // the person's frame, seen from the hips
+  c.spine.quaternion.premultiply(bend.premultiply(hipsQ).multiply(hipsQ.invert()));
+  m3.setFromMatrix4(m4.copy(hips.matrixWorld).invert());
+  c.spine.position.add(lift3.set(0, bob * c.root.scale.y, 0).applyMatrix3(m3));
+}
 function glbPose(c, dt, now) {
   const w = c.w,
     A = c.actions,
@@ -70,23 +154,26 @@ function glbPose(c, dt, now) {
   if (act !== c.current) {
     act.reset();
     act.time = ((c.seed * 0.618) % 1) * act.getClip().duration; // the team does not breathe, blink or step in time
-    act.fadeIn(0.25).play();
-    if (c.current) c.current.fadeOut(0.25);
+    act.fadeIn(BLEND).play();
+    if (c.current) c.current.fadeOut(BLEND);
     c.current = act;
   }
-  if (A.walk) A.walk.timeScale = clamp(c.speed / c.glb.walkSpeed, 0.5, 4); // the feet keep up with the walk (paceOf keeps it in reach)
+  if (A.walk) A.walk.timeScale = clamp((c.speed * c.go) / c.glb.walkSpeed, 0.5, 4); // the feet keep up with the walk (paceOf keeps it in reach)
   if (A.type) A.type.timeScale = 1 + 0.35 * skillOf(S.growth[c.id]); // practised hands type quicker (team/growth.js)
   // down onto a low seat or up onto a high one: the sitting clip is made for one seat height (seat), this seat's is seatTop
   const lower = c.seatTop != null && c.glb.seat ? clamp(c.seatTop - c.glb.seat, -0.3, 0.2) : 0;
   // forward on the seat, clear of the backrest, and further while typing if the arms are short (reach.js)
   c.model.position.set(0, c.glb.y0 + lower * w.sit, ((c.seatOff || 0) + (c.scoot || 0) * w.type) * w.sit);
   c.body.position.y = (c.glb.sitLift + lower) * w.sit; // the name tag rises (or sinks) with the head
+  c.model.rotation.set(0, 0, 0);
   releaseKeys(c);
   c.mixer.update(dt);
+  gait(c, dt); // each walks in their own way, over the one walk clip (team/life.js)
   chairSqueeze(c, dt); // squeezed in between a chair's armrests
   reachKeys(c, now); // typing: lean in, hands on the keys
   chairHands(c, now); // a hand on the chair while it is pulled out or pushed in (chairs.js)
   feelPose(c, now); // a slump, a stretch, a nod, fists on the desk (feelings.js)
+  squeezeFit(c); // how much squeezing the pose as drawn needs, for the next frame (chairs.js)
   updateFace(c, dt, now);
 }
 function useCharacterModel(id, gltf) {
@@ -124,6 +211,7 @@ function useCharacterModel(id, gltf) {
   if (c.top0 === undefined) c.top0 = c.top;
   c.model = model;
   c.reach = undefined; // the new model's arm bones are found when it first types (reach.js)
+  c.feet = undefined; // and its feet when it first walks
   c.root.add(model);
   c.proc.visible = false;
   c.glb = g;

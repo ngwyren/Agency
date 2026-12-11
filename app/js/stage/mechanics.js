@@ -4,6 +4,7 @@ import { chars } from './characters.js';
 import { G, store } from './core.js';
 import { callBack, thinkSoon } from './life.js';
 import { wake } from './loop.js';
+import { WALKS } from '../team/life.js';
 import { MECH0, MECH_DEFS } from '../team/mechanics.js';
 
 // the office's rules (MECH_DEFS in team/mechanics.js): the live values
@@ -33,10 +34,13 @@ try {
    have to skate over the floor to keep up, so a short-legged Minion keeps to its own pace. */
 const CADENCE = { walk: 5.5, hurry: 7 };
 function paceOf(c, hurry) {
-  const want = hurry ? MECH.hurry : MECH.walk,
+  // each at their own pace (team/life.js), slower when worn out, quicker when cross
+  const mood = c.feelMood,
+    own = (WALKS[c.id] || WALKS.You).pace * (mood === 'tired' || mood === 'sleepy' ? 0.88 : mood === 'angry' ? 1.08 : 1),
+    want = (hurry ? MECH.hurry : MECH.walk) * own,
     clip = c.glb && c.actions && c.actions.walk && c.actions.walk.getClip();
   if (!clip) return want;
-  return Math.min(want, (c.glb.walkSpeed * (hurry ? CADENCE.hurry : CADENCE.walk) * clip.duration) / 2);
+  return Math.min(want, (own * c.glb.walkSpeed * (hurry ? CADENCE.hurry : CADENCE.walk) * clip.duration) / 2);
 }
 
 // read the rules, change some (the rest stay), or go back to the defaults

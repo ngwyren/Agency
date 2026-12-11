@@ -185,7 +185,7 @@ function setShadows(on) {
     if (o.material)
       (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
         m.needsUpdate = true;
-        if (m.isShadowMaterial) o.visible = on;
+        if (m.isShadowMaterial || m.isShadowNodeMaterial) o.visible = on;
       });
   });
   wake();

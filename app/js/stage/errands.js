@@ -4,6 +4,7 @@ import { chars } from './characters.js';
 import { G } from './core.js';
 import { wake } from './loop.js';
 import { MECH, paceOf } from './mechanics.js';
+import { walkCurve } from './movement.js';
 import { openSpots } from './office.js';
 import { arrive, fitSpot, takeSeat } from './seating.js';
 import { STAFF } from '../team/team.js';
@@ -54,7 +55,8 @@ const goHome = id => goTo(id, homeOf(id));
 /* group moves (into a meeting and back to the desks): everyone's path is known up front, so what is left to choose is when
    each person sets off. Taken in turn (the longest walk first), each leaves at the first moment, at least `gap` after the one
    before, at which they would never come within MECH.space of anyone walking, getting up or sitting down. Nobody meets in the
-   doorway, and nobody squeezes past someone taking their seat. Speeds and the time to get up are those goTo and animateChar use. */
+   doorway, and nobody squeezes past someone taking their seat. Speeds (setting off and slowing to a stop included) and the time to get up are those goTo and
+   animateChar use. */
 const UP = 0.9,
   DOWN = 0.6; // seconds: out of the chair before the first step (pushed back, turned, up); into it after the last (chairs.js)
 function plan(moves, gap) {
@@ -71,10 +73,24 @@ function plan(moves, gap) {
           cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
         const L = cum[cum.length - 1],
           speed = paceOf(c, L > 9),
-          seated = c.w.sit > 0.5;
-        return { id, dest, path, cum, L, speed, seated, up: c.w.sit > 0.25 ? UP : 0, t0: 0 };
+          seated = c.w.sit > 0.5,
+          // where they are each 1/30 s, setting off and slowing to a stop as movement.js walks them
+          curve = walkCurve(L, L - (cum[cum.length - 2] || 0), speed);
+        return {
+          id,
+          dest,
+          path,
+          cum,
+          L,
+          speed,
+          curve,
+          walk: (curve.length - 1) / 30,
+          seated,
+          up: c.w.sit > 0.25 ? UP : 0,
+          t0: 0,
+        };
       })
-      .sort((a, b) => b.up + b.L / b.speed - (a.up + a.L / a.speed));
+      .sort((a, b) => b.up + b.walk - (a.up + a.walk));
   if (REDUCE || !MECH.avoid) {
     list.forEach((r, i) => {
       r.t0 = REDUCE ? 0 : i * gap;
@@ -85,8 +101,10 @@ function plan(moves, gap) {
     // where someone is t seconds into the plan; null while they sit (seated people are out of the way)
     const s = t - r.t0 - r.up;
     if (s < 0) return t < r.t0 && r.seated ? null : r.path[0];
-    const d = s * r.speed;
-    if (d >= r.L) return !r.dest.sit || d - r.L < DOWN * r.speed ? r.path[r.path.length - 1] : null;
+    if (s >= r.walk) return !r.dest.sit || s - r.walk < DOWN ? r.path[r.path.length - 1] : null;
+    const f = s * 30,
+      i0 = Math.floor(f),
+      d = r.curve[i0] + (r.curve[i0 + 1] - r.curve[i0]) * (f - i0);
     let i = 1;
     while (r.cum[i] < d) i++;
     const a = r.path[i - 1],
@@ -94,7 +112,7 @@ function plan(moves, gap) {
       k = (d - r.cum[i - 1]) / (r.cum[i] - r.cum[i - 1] || 1);
     return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
   };
-  const end = r => r.t0 + r.up + r.L / r.speed + DOWN;
+  const end = r => r.t0 + r.up + r.walk + DOWN;
   const clash = (q, done) => {
     const t1 = Math.max(end(q), ...done.map(end));
     for (let t = 0; t <= t1; t += 0.05) {

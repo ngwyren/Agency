@@ -36,7 +36,7 @@ const ARMS = [
       z: [-0.25, 0.55],
     },
   ],
-  SQUEEZE = 0.75, // the narrowest it is squeezed to, as a share of its width
+  SQUEEZE = 0.7, // the narrowest it is squeezed to, as a share of its width
   ROOM = 0.012; // metres kept between skin and armrest
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
   ease = k => k * k * (3 - 2 * k);
@@ -573,23 +573,32 @@ function chairsFrame(dt) {
 }
 
 /* Seated between armrests narrower than its hips, a Minion is squeezed in: its hips and belly a little narrower (the
-   hips bone scaled across, the chest above scaled back), just enough to clear the armrests by ROOM, eased in as it sits
-   and out as it gets up. Measured on a few hundred points of the skin of its hips and thighs, every other frame; called
-   after the clip's pose, before the hands are placed (gltf-characters.js). */
+   hips bone scaled across, the chest above scaled back, so the rest is as it was), just enough to clear the armrests by
+   ROOM, eased in as it sits and out as it gets up. Squeezed after the clip's pose and before the arms reach for the keys
+   (chairSqueeze), measured on the pose as it is finally drawn, leaning in to type or not (squeezeFit, last:
+   gltf-characters.js): a few hundred points of the skin of its hips and thighs, every other frame. On the two-eyed body
+   the sides at armrest height go with the shoulder bones (their skin reaches far wider than the hips'): there the whole
+   body up to the neck is squeezed instead, the arms with it and the head as wide as ever. Not on the one-eyed body,
+   whose skin would show through its overalls at the chest. */
 const SEATED = new Set(['sit', 'tuck', 'sat', 'up', 'rise']);
 function rigSqueeze(model) {
-  let hips = null,
-    chest = null;
-  model.traverse(o => {
-    if (o.isBone && !hips && /Hips$/.test(o.name)) hips = o;
-    if (o.isBone && !chest && /Spine1$/.test(o.name)) chest = o;
-  });
+  const bone = re => {
+    let b = null;
+    model.traverse(o => {
+      if (o.isBone && !b && re.test(o.name)) b = o;
+    });
+    return b;
+  };
+  const hips = bone(/Hips$/),
+    chest = bone(/Spine1$/),
+    neck = bone(/Neck$/);
   if (!hips || !chest) return null;
-  // the hips' own axis that runs across the body (the model's x), or none: then it is left as it is
+  // each bone's own axis that runs across the body (the model's x), or none: then it is left as it is
   model.updateWorldMatrix(true, true);
   const across = (b, v = new T.Vector3(1, 0, 0)) =>
     v.applyQuaternion(b.getWorldQuaternion(new T.Quaternion()).invert().multiply(model.getWorldQuaternion(new T.Quaternion())));
-  const ax = [hips, chest].map(b => {
+  const ax = [hips, chest, neck].map(b => {
+    if (!b) return null;
     const v = across(b),
       k = [Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)];
     const m = k.indexOf(Math.max(...k));
@@ -597,6 +606,7 @@ function rigSqueeze(model) {
   });
   if (!ax[0] || !ax[1]) return null;
   const pts = [],
+    wide = [0, 0], // how far out the skin of the hips, and of the shoulders, reaches
     p = new T.Vector3(),
     inv = model.matrixWorld.clone().invert();
   model.traverse(o => {
@@ -612,20 +622,37 @@ function rigSqueeze(model) {
         const w = SW.getComponent(j, q);
         if (w > bw) [bw, bi] = [w, SI.getComponent(j, q)];
       }
-      if (!/(Hips|Spine|UpLeg)$/.test(o.skeleton.bones[bi].name)) continue;
+      const name = o.skeleton.bones[bi].name,
+        up = /(Spine1|Spine2|Shoulder)$/.test(name); // squeezed only up to the neck
+      if (!up && !/(Hips|Spine|UpLeg)$/.test(name)) continue;
       p.fromBufferAttribute(A, j).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
-      pts.push({ o, j, key: Math.floor(p.x / 0.025) + ',' + Math.floor(p.y / 0.025) + ',' + Math.floor(p.z / 0.025) });
+      if (/(Hips|Shoulder)$/.test(name)) wide[up ? 1 : 0] = Math.max(wide[up ? 1 : 0], Math.abs(p.x));
+      pts.push({ o, j, up, key: Math.floor(p.x / 0.025) + ',' + Math.floor(p.y / 0.025) + ',' + Math.floor(p.z / 0.025) });
     }
   });
   const seen = new Map();
-  for (const q of pts) if (!seen.has(q.key)) seen.set(q.key, q);
-  return { hips, chest, ax, probes: [...seen.values()], s: 1, want: 1, tick: 0 };
+  for (const q of pts) if (!seen.has(q.key + q.up)) seen.set(q.key + q.up, q);
+  // back: the bone scaled back (the chest, or the neck when squeezed up to there) and its axis
+  const high = wide[1] > wide[0] * 1.25 && !!ax[2];
+  return {
+    hips,
+    chest,
+    neck,
+    ax,
+    back: high ? neck : chest,
+    bax: high ? ax[2] : ax[1],
+    probes: [...seen.values()].filter(q => high || !q.up),
+    s: 1,
+    want: 1,
+    tick: 0,
+  };
 }
 const sv = new T.Vector3(),
   hv0 = new T.Vector3();
 // how narrow (a share of its width) c must be to clear the armrests of chair ch, measured unsqueezed
 function fit(c, sq, ch) {
   sq.hips.scale[sq.ax[0]] = sq.chest.scale[sq.ax[1]] = 1;
+  if (sq.ax[2]) sq.neck.scale[sq.ax[2]] = 1;
   c.model.updateWorldMatrix(true, true);
   const yaw = ch.ys + ch.turn,
     rx = Math.cos(yaw),
@@ -637,8 +664,8 @@ function fit(c, sq, ch) {
   sq.hips.getWorldPosition(hv0);
   const hx = (hv0.x - o.x) * rx + (hv0.z - o.z) * rz;
   let s = 1;
-  for (const { o: m, j } of sq.probes) {
-    m.getVertexPosition(j, sv).applyMatrix4(m.matrixWorld);
+  for (const q of sq.probes) {
+    q.o.getVertexPosition(q.j, sv).applyMatrix4(q.o.matrixWorld);
     const y = (sv.y - ch.p0.y) / ch.h,
       band = a.bands.find(b => y >= b[0] && y < b[1]);
     if (!band) continue;
@@ -661,12 +688,20 @@ function chairSqueeze(c, dt) {
   const u = c.ch,
     ch = u && u.ch;
   if (!(ch && ch.arms && SEATED.has(u.phase) && c.w.sit > 0.15)) sq.want = 1;
-  else if (sq.tick++ % 2 === 0) sq.want = fit(c, sq, ch);
   if (sq.want === 1 && sq.s === 1) return;
   sq.s += (sq.want - sq.s) * (1 - Math.exp(-dt * (sq.want < sq.s ? 25 : 5))); // in at once, out slowly
   if (sq.want === 1 && sq.s > 0.999) sq.s = 1;
   sq.hips.scale[sq.ax[0]] = sq.s;
-  sq.chest.scale[sq.ax[1]] = 1 / sq.s; // the chest, arms and head as wide as ever
+  sq.back.scale[sq.bax] = 1 / sq.s; // the rest as wide as ever
+}
+function squeezeFit(c) {
+  const sq = c.squeeze,
+    u = c.ch,
+    ch = u && u.ch;
+  if (!sq || !(ch && ch.arms && SEATED.has(u.phase) && c.w.sit > 0.15) || sq.tick++ % 2) return;
+  sq.want = fit(c, sq, ch);
+  sq.hips.scale[sq.ax[0]] = sq.s; // back as it is drawn
+  sq.back.scale[sq.bax] = 1 / sq.s;
 }
 
-export { atRest, chairHands, chairList, chairPlace, chairSqueeze, chairTick, chairsFrame, clearOfChairs, roomToSpin };
+export { atRest, chairHands, chairList, chairPlace, chairSqueeze, chairTick, chairsFrame, clearOfChairs, roomToSpin, squeezeFit };

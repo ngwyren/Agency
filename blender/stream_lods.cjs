@@ -117,6 +117,10 @@ const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.get
   const layout = JSON.parse(fs.readFileSync(path.join(IN, 'layout.json'), 'utf8'));
   fs.mkdirSync(OUT, { recursive: true });
   const man = { version: 1, levels: LEVELS, pxMin: PX_MIN, shell: 'shell.glb', models: {}, instances: layout.instances };
+  // set by hand in stream.json, kept when it is written again: parts a model does not draw (hide) and the hob drawn in
+  // their place (hob, app/js/stage/hob.js)
+  let before = {};
+  try { before = JSON.parse(fs.readFileSync(path.join(OUT, 'stream.json'), 'utf8')).models || {}; } catch (_) {}
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
   for (const [id, info] of Object.entries(layout.models)) {
     if (only && !only.has(id)) continue;
@@ -155,6 +159,7 @@ const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.get
       await io.write(path.join(OUT, file), doc);
       entry.files.push(file); entry.tris.push(tris); entry.bytes.push(fs.statSync(path.join(OUT, file)).size); entry.vram.push(Math.round(vram + gb));
     }
+    for (const k of ['hide', 'hob']) if (before[id] && before[id][k] !== undefined) entry[k] = before[id][k];
     man.models[id] = entry;
     console.log(id.padEnd(46), 'tris', entry.tris.join(' / '), ' MB', entry.bytes.map(b => (b / 1e6).toFixed(2)).join(' / '), ' gpuMB', entry.vram.map(b => (b / 1e6).toFixed(0)).join(' / '), ((Date.now() - t0) / 1000).toFixed(1) + 's');
   }

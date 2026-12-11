@@ -11,6 +11,25 @@ import { arrive } from './seating.js';
 import { faceTalker } from './talk.js';
 import { working } from '../state.js';
 
+const TURN = 11; // how quickly a body turns to face where it goes (the spring's rate, 1/s)
+/* Setting off and stopping: off from standing in a few steps (from GO0 of full speed), and slowing over the last half metre
+   rather than stopping dead. The feet keep up: gltf-characters.js plays the walk at this pace. c.go is the share of full
+   speed reached; errands.js plans group walks with the same rules (walkCurve). */
+const GO0 = 0.3,
+  slowTo = dist => clamp(0.45 + dist / 0.9, 0.45, 1),
+  paced = (go, want, dt) => go + (want - go) * (1 - Math.exp(-dt * (want < go ? 8 : 4)));
+// how far along a walk of L metres (its last leg `last` long) someone is, every 1/30 s from setting off to arriving
+function walkCurve(L, last, speed) {
+  const out = [0];
+  for (let d = 0, go = GO0; d < L && out.length < 9000; ) {
+    const rem = L - d;
+    go = paced(go, rem <= last ? slowTo(rem) : 1, 1 / 30);
+    d = Math.min(L, d + (speed * go) / 30);
+    out.push(d);
+  }
+  return out;
+}
+
 /* walking among other people:
    The path (A* on the walking grid) goes around furniture; people are moving obstacles, handled here each frame:
    steer:     look at everyone near; if we would pass closer than MECH.space within 1.6 s, lean to the side away from them
@@ -18,11 +37,12 @@ import { working } from '../state.js';
    stepAlong: a lean that would step off the walking grid is dropped; if even the straight line is blocked (after a lean),
               re-plan from here. Someone who makes no progress for 2 s re-plans and squeezes past people for a moment.
    separate:  after everyone moved, overlapping pairs are pushed apart (to 0.5 m; 0.44 m while squeezing past); whoever is walking
-              yields to whoever stands or sits, and to anyone with furniture at their back. Nobody walks through a chair
+              yields to whoever stands or sits, and to anyone with furniture at their back; with furniture at the walker's
+              own back, someone standing steps aside instead. Nobody walks through a chair
               someone has pulled out (chairs.js). */
 function steer(c, ux, uz, now) {
   const P = c.root.position,
-    sp = c.speed,
+    sp = c.speed * c.go, // as fast as it goes right now (setting off, slowing down)
     space = MECH.space,
     rx0 = -uz,
     rz0 = ux; // (rx0, rz0): my right hand
@@ -80,7 +100,9 @@ function stepAlong(c, dt, now) {
     dx = p.x - P.x,
     dz = p.z - P.z,
     dist = Math.hypot(dx, dz),
-    step = c.speed * dt;
+    end = c.pi === c.path.length - 1;
+  c.go = paced(c.go, end ? slowTo(dist) : 1, dt);
+  const step = c.speed * c.go * dt;
   if (dist <= step) {
     P.x = p.x;
     P.z = p.z;
@@ -94,7 +116,7 @@ function stepAlong(c, dt, now) {
   let ux = dx / dist,
     uz = dz / dist;
   const nav = G.nav,
-    last = c.pi === c.path.length - 1,
+    last = end,
     onGrid = !nav || nav.walkable(P.x, P.z);
   // no leaning while still among the chairs and desks (getting up, sitting down): there the path itself is the way through
   if (MECH.avoid && onGrid && now > c.ghostUntil && !(last && dist < 1.2)) [ux, uz] = steer(c, ux, uz, now);
@@ -120,7 +142,15 @@ function stepAlong(c, dt, now) {
   }
   P.x = nx;
   P.z = nz;
-  c.tyaw = Math.atan2(ux, uz);
+  // facing the way on, and in the last 0.4 m before a turn already turning toward the next leg (the feet keep to the path)
+  const q = !end && c.path[c.pi + 1];
+  if (q && dist < 0.4) {
+    const ex = q.x - p.x,
+      ez = q.z - p.z,
+      el = Math.hypot(ex, ez) || 1,
+      t = (1 - dist / 0.4) * 0.5;
+    c.tyaw = Math.atan2(ux + (ex / el - ux) * t, uz + (ez / el - uz) * t);
+  } else c.tyaw = Math.atan2(ux, uz);
   if (!c.prog || dist < c.prog.d - 0.1) c.prog = { d: dist, t: now };
   else if (now - c.prog.t > 2000) {
     c.prog = null;
@@ -174,6 +204,9 @@ function separate(now) {
           okB = wb && nudge(b, nx * push * wb, nz * push * wb);
         if (wa && wb && !okA) nudge(b, nx * push * 0.5, nz * push * 0.5);
         else if (wa && wb && !okB) nudge(a, -nx * push * 0.5, -nz * push * 0.5);
+        // squeezing past someone standing, with furniture at one's back: the one standing makes way (never someone seated)
+        else if (wa && !wb && !okA && b.w.sit < 0.25) nudge(b, nx * push, nz * push);
+        else if (wb && !wa && !okB && a.w.sit < 0.25) nudge(a, -nx * push, -nz * push);
       }
 }
 function nudge(c, dx, dz) {
@@ -194,8 +227,9 @@ function animateChar(c, dt, now) {
     else moving = stepAlong(c, dt, now);
   }
   if (!c.path) faceTalker(c); // standing and talking: turned to the other
-  c.vx = moving ? Math.sin(c.tyaw) * c.speed : 0;
-  c.vz = moving ? Math.cos(c.tyaw) * c.speed : 0;
+  if (!moving) c.go = GO0; // the next walk sets off from a slower first step
+  c.vx = moving ? Math.sin(c.tyaw) * c.speed * c.go : 0;
+  c.vz = moving ? Math.cos(c.tyaw) * c.speed * c.go : 0;
   const atDesk = c.spot === 'desk' && !c.path && c.w.sit > 0.5;
   if (atDesk && now > c.modeUntil) pickMode(c, now);
   c.tw.walk = moving ? 1 : 0;
@@ -214,12 +248,18 @@ function animateChar(c, dt, now) {
     if (Math.abs(d) > 0.004) settling = true;
     c.w[key] += d * k;
   }
-  c.yaw = angLerp(c.yaw, c.tyaw, 1 - Math.exp(-dt * 10));
+  // turning: a critically damped spring, so a turn eases in and out instead of starting at full speed
+  for (let n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n, off; n > 0; n--) {
+    off = angLerp(c.yaw, c.tyaw, 1) - c.yaw;
+    c.yawV += (TURN * TURN * off - 2 * TURN * c.yawV) * h;
+    c.yaw += c.yawV * h;
+  }
   c.root.rotation.y = c.yaw;
   chairPlace(c); // on a swivel chair: where it is, turned with it
+  if (c.yaw === c.tyaw) c.yawV = 0; // put there (a chair, a seat): nothing left to turn
   c.proc.position.z = (c.seatOff || 0) * c.w.sit;
   if (Math.abs(angLerp(c.yaw, c.tyaw, 1) - c.yaw) > 0.01) settling = true;
-  c.phase += dt * (moving ? c.speed * 4.6 : 0);
+  c.phase += dt * (moving ? c.speed * c.go * 4.6 : 0);
   // squash and stretch: a damped spring, kicked when someone sets off, stops, sits down, stands up or cheers
   const cheering = c.tw.cheer > 0,
     sitting = c.tw.sit > 0.5;
@@ -301,4 +341,4 @@ function animateChar(c, dt, now) {
   return moving || settling;
 }
 
-export { animateChar, separate };
+export { animateChar, separate, walkCurve };

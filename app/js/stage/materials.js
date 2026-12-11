@@ -1,5 +1,5 @@
 /* Materials (cached and shared), simple shapes, canvas textures, and the fixes loaded models' materials need. */
-import { T } from './core.js';
+import { T, sun } from './core.js';
 
 // polished concrete floor: the Blender-baked light shows as is (emissive), with soft large-scale mottling and a little
 // roughness variation so reflections break up the way they do on a real poured floor
@@ -242,6 +242,18 @@ function tameMaterials(root, skip) {
   });
 }
 
+/* The live shadow over a surface with light baked in: it is in nobody's shadow map, so it needs none of the sun's normal
+   bias (that pushes where it looks up the shadow ~2 cm off the surface, against acne on things that shade themselves):
+   without it a caster wheel's shadow meets the wheel on the floor instead of starting a few centimetres away. */
+function shadowCatcher(color, opacity) {
+  const F = T.TSL,
+    m = new T.ShadowNodeMaterial({ color, opacity, transparent: true });
+  m.receivedShadowPositionNode = F.positionWorld.sub(
+    F.normalWorld.mul(F.reference('normalBias', 'float', sun.shadow).sub(0.002)), // 2 mm left, for the catcher's own lift
+  );
+  return m;
+}
+
 export {
   C,
   FONT,
@@ -256,6 +268,7 @@ export {
   plant,
   prepMaterials,
   screenMesh,
+  shadowCatcher,
   shared,
   tameMaterials,
   toy,

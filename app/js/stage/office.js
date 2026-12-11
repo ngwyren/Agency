@@ -12,7 +12,7 @@ import { boundsOf, disposeTree, mergeStatic, skinned, unquantize } from './geome
 import { gfxCalm } from './graphics.js';
 import { fitLights, lookFor } from './lighting.js';
 import { wake } from './loop.js';
-import { bakedFloor, mat, prepMaterials, tameMaterials } from './materials.js';
+import { bakedFloor, mat, prepMaterials, shadowCatcher, tameMaterials } from './materials.js';
 import { buildNav } from './nav.js';
 import { inbox } from './particles.js';
 import { placeZoneTags } from './pins.js';
@@ -537,7 +537,7 @@ async function loadOffice(buf, name, streamed) {
     o.castShadow = o.receiveShadow = false;
     o.userData.keep = true;
     // the live shadow over the baked floor: a deep cool blue rather than grey, like shade lit by the sky
-    const catcher = new T.Mesh(o.geometry, new T.ShadowMaterial({ color: 0x1b2a4a, opacity: 0.4 }));
+    const catcher = new T.Mesh(o.geometry, shadowCatcher(0x1b2a4a, 0.4));
     catcher.position.y = 0.002;
     catcher.receiveShadow = true;
     catcher.visible = renderer.shadowMap.enabled;

@@ -138,6 +138,22 @@ const TYPING = {
   Trevor: { spread: 0.42, rate: 2.2, lift: 0.013, hunch: 0, head: 0.03, way: 'mouse' },
   You: { spread: 0.42, rate: 2, lift: 0.014, hunch: 0, head: 0.05, way: 'alt' },
 };
+/* How each person walks (stage/gltf-characters.js), laid over the one walk clip they share, so you can tell them apart
+   across the office. As cartoon Minions move: the round body rocks onto the foot it stands on (the waddle) and bobs
+   with each step, some with a spring in it. pace: a share of the usual speed (the feet keep up); bounce: how high the
+   body bobs each step (m); double: a share of a second bob in each step (springy); sway: how far it rocks onto the
+   standing foot (radians); lean: forward (+) or back (−) (radians); twist: how far the body turns with each step
+   (radians). A mood changes it for a while: tired drags, happy bounces, angry stomps (stage/gltf-characters.js). */
+const WALKS = {
+  Michael: { pace: 0.94, bounce: 0.008, double: 0, sway: 0.05, lean: -0.04, twist: 0.06 }, // unhurried, chest out
+  Tommy: { pace: 1, bounce: 0.012, double: 0, sway: 0.07, lean: 0.03, twist: 0.04 }, // steady, eyes ahead
+  CJ: { pace: 1.08, bounce: 0.02, double: 0.6, sway: 0.1, lean: 0.06, twist: 0.08 }, // eager, bouncing along
+  Niko: { pace: 1.04, bounce: 0.016, double: 0.35, sway: 0.06, lean: 0.02, twist: 0.03 }, // light on the feet
+  Franklin: { pace: 0.9, bounce: 0.006, double: 0, sway: 0.13, lean: -0.02, twist: 0.02 }, // a slow, heavy waddle
+  Jason: { pace: 0.97, bounce: 0.01, double: 0, sway: 0.04, lean: 0.09, twist: 0.02 }, // leaning into it, on a job
+  Trevor: { pace: 0.98, bounce: 0.013, double: 0.15, sway: 0.08, lean: 0, twist: 0.06 }, // easy-going, a little swagger
+  You: { pace: 1, bounce: 0.012, double: 0, sway: 0.07, lean: 0.02, twist: 0.04 },
+};
 // said with a feeling that shows (stage/feelings.js): a temper lost, a sigh
 const FEEL_LINES = {
   angry: ['Grrr!', 'Sao lại thế này!', 'Hừm!', 'Lại lỗi nữa à!'],
@@ -176,4 +192,4 @@ const SCREENS = {
   You: { app: 'inbox', title: 'Bàn duyệt', topics: ['Việc chờ duyệt'] },
 };
 
-export { ACTIVITIES, CHAT, DRIFT, FEEL_LINES, JOLT, NEEDS, TYPING, NOT_FOR_BREAKS, PLACE_KINDS, SCORE, SCREENS };
+export { ACTIVITIES, CHAT, DRIFT, FEEL_LINES, JOLT, NEEDS, TYPING, NOT_FOR_BREAKS, PLACE_KINDS, SCORE, SCREENS, WALKS };

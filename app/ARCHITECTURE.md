@@ -55,7 +55,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `team/roles.js` | Vai trò từng người (`ROLE`) và luật chung (`RULES`) gửi cho Claude. |
 | `team/knowledge.js` | Nội dung mặc định của kho kiến thức và các việc gợi ý. |
 | `team/mechanics.js` | Quy luật văn phòng (`MECH_DEFS`): đi lại, lúc rảnh, chuyển động, hiệu ứng, kèm giới hạn và mặc định. |
-| `team/life.js` | Dữ liệu đời sống văn phòng: nhu cầu, việc lúc rảnh và điểm của từng việc, loại chỗ nghỉ, câu nói (cả lúc cáu, thở dài), ứng dụng trên màn hình từng người, kiểu gõ phím từng người (`TYPING`). |
+| `team/life.js` | Dữ liệu đời sống văn phòng: nhu cầu, việc lúc rảnh và điểm của từng việc, loại chỗ nghỉ, câu nói (cả lúc cáu, thở dài), ứng dụng trên màn hình từng người, kiểu gõ phím từng người (`TYPING`), dáng đi từng người (`WALKS`). |
 | `team/growth.js` | Tự học: điểm kinh nghiệm cho từng loại việc, cấp và danh hiệu, độ thạo (`skillOf`). |
 | `state.js` | Trạng thái sống: `S` (việc, lưu trữ, tab), `A` (từng người), `Stage`. |
 | `stage/stub.js` | Văn phòng thay thế khi không có 3D. |
@@ -90,18 +90,19 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `materials.js` | Vật liệu dùng chung, hình cơ bản, texture vẽ bằng canvas, sửa vật liệu của model. |
 | `geometry.js` | Instancing, gộp mesh tĩnh, giải phóng, bounds. |
 | `office.js` | Nạp văn phòng (`.glb` hoặc bản tải theo luồng), điểm neo, khu vực, lưới đi lại. |
-| `stream.js` | Tải theo luồng: mỗi model ở mức chi tiết vừa đủ cho số điểm ảnh nó chiếm. |
+| `stream.js` | Tải theo luồng: mỗi model ở mức chi tiết vừa đủ cho số điểm ảnh nó chiếm. Trong `stream.json`, một model có thể ẩn bớt phần của nó (`hide`, theo tên) và đặt mặt bếp vẽ sẵn (`hob`, hộp trong toạ độ của model). |
+| `hob.js` | Mặt bếp từ kính đen (4 vùng nấu, dải cảm ứng, không logo), thay tấm ảnh bếp gas phẳng của bộ bếp IKEA. |
 | `default-office.js` | Văn phòng dựng từ khối, dùng tạm tới khi model thật tải xong. |
 | `nav.js` | Lưới đi lại 0,2 m, độ cao bề mặt, tìm đường A*. |
 | `seating.js` | Chỗ ngồi: dò tia vào lưng ghế, đo mặt ghế cao bao nhiêu và đệm còn dài bao nhiêu phía trước (ghế sâu như sofa, ghế bành), vật dưới một điểm, chọn chỗ đứng. |
 | `characters.js` | Linh vật: hình dùng chung, dựng từng người, nhãn tên, vòng chọn. |
-| `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật; đo bề ngang thân từ chính model để tính va chạm. |
+| `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật; đo bề ngang thân từ chính model để tính va chạm. Dáng đi riêng từng người phủ lên clip đi chung: lắc người sang chân trụ (xoay quanh đế chân trụ nên chân không trượt), nghiêng, xoắn và nhún ở thân trên, đổi theo cảm xúc. Chuyển clip mềm trong 0,4 giây. |
 | `face.js` | Mặt nhân vật `.glb`: miệng theo chữ đang nói, chớp mắt, ánh nhìn, cảm xúc. |
 | `talk.js` | Ai đang nói với ai: hai người nói chuyện quay mặt vào nhau, trong phòng họp nhìn người đang nói. |
 | `chairs.js` | Ghế xoay có bánh: tay kéo ghế ra rồi ngồi, chống tay vịn đứng dậy, đẩy ghế vào; ghế xoay theo người đang nói chuyện; ghế xoay thẳng dưới người ngồi; hông Minion ép vừa giữa hai tay vịn. |
 | `feelings.js` | Thỉnh thoảng một hành động cảm xúc: vươn vai, ngủ gật, cáu đập bàn (đồ trên bàn nảy lên), giậm chân, thở dài, xoay ghế khi xong việc, nghịch ghế. |
-| `movement.js` | Mỗi người mỗi khung hình: né nhau, giữ khoảng cách, đi, ngồi, gõ phím, ăn mừng. |
-| `errands.js` | Đi đâu đó: về bàn, đi cả nhóm không va nhau, chỗ họp. |
+| `movement.js` | Mỗi người mỗi khung hình: né nhau, giữ khoảng cách, đi, ngồi, gõ phím, ăn mừng. Đi thì tăng tốc vài bước đầu và chậm dần ở nửa mét cuối; quay người theo lò xo tắt dần, quay đón trước góc rẽ. Lách qua người đang đứng mà sau lưng là đồ đạc thì người đứng tránh sang. |
+| `errands.js` | Đi đâu đó: về bàn, đi cả nhóm không va nhau (lịch tính cả lúc tăng tốc, giảm tốc, `walkCurve`), chỗ họp. |
 | `life.js` | Đời sống văn phòng: nhu cầu (năng lượng, căng thẳng, giao tiếp), chọn việc lúc rảnh theo điểm, nghỉ khi căng thẳng, sang bàn bàn bạc, họp nhanh; có việc thì bỏ ngay để làm. |
 | `places.js` | Chỗ nghỉ dạng Smart Object: mỗi chỗ ghi nó dùng để làm gì (cà phê, nghỉ, ăn nhẹ, đọc sách), mỗi lúc một người giữ. |
 | `screens.js` | Màn hình từng người vẽ bằng canvas: chữ đang viết, trang đang đọc, màn hình khoá khi vắng, dải báo đã nộp, lỗi hoặc chờ duyệt. |
@@ -193,6 +194,7 @@ App không giới hạn FPS. Chế độ Tự động bắt đầu ở mức Med
 | Đổi nhân vật Minion (động tác, chiều cao, màu yếm) | `blender/minion_clips.py`, `blender/export_minion.py`, rồi xuất lại `scene/staff.glb` (xem mục Nhân vật `.glb`) |
 | Đổi cách chọn hoạt ảnh cho nhân vật `.glb` | `stage/gltf-characters.js` |
 | Đổi cách gõ phím, cúi, chống xuyên bàn | `stage/reach.js`; kiểu gõ từng người ở `team/life.js` (`TYPING`) |
+| Đổi dáng đi từng người | `team/life.js` (`WALKS`); cách phủ lên clip đi ở `stage/gltf-characters.js` (`gait`) |
 | Đổi cảm xúc (ngủ gật, cáu, vươn vai…) | `stage/feelings.js`; độ hay xảy ra là quy luật "Cảm xúc" trong `team/mechanics.js` |
 | Đổi cách tự học, điểm kinh nghiệm, cấp | `team/growth.js`, `agents/growth.js`; lời nhắc rút kinh nghiệm ở `agents/prompts.js` |
 | Đổi cách kéo ghế, ngồi, đứng dậy, xoay ghế | `stage/chairs.js` |

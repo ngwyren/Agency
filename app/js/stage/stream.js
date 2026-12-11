@@ -6,6 +6,7 @@ import { dpr } from './graphics.js';
 import { SHADOW_LAYER } from './lighting.js';
 import { wake } from './loop.js';
 import { C, prepMaterials, tameMaterials } from './materials.js';
+import { makeHob } from './hob.js';
 import { NAMES, parseGlb } from './office.js';
 import { engine } from './pipeline.js';
 
@@ -48,7 +49,9 @@ function makeStreamer(st, fetchFile, root) {
   group.name = 'STREAM';
   root.add(group);
   for (const [id, info] of Object.entries(st.models)) {
+    // hide: parts of the model not drawn (their names), when something drawn here stands in for them (hob.js)
     const m = { id, info, inst: [], lv: [], failed: [], want: LV.length - 1, shown: -1, vis: 0 };
+    m.hide = typeof info.hide === 'string' ? new RegExp(info.hide) : null;
     models.push(m);
     byId[id] = m;
   }
@@ -59,6 +62,13 @@ function makeStreamer(st, fetchFile, root) {
     const M = new T.Matrix4().fromArray(r.t);
     box.set(new T.Vector3(...m.info.box[0]), new T.Vector3(...m.info.box[1]));
     m.inst.push({ M, s: box.getBoundingSphere(new T.Sphere()).applyMatrix4(M) });
+    if (m.info.hob) {
+      // the kitchen's hob, drawn here in place of the model's own (hob.js)
+      const h = makeHob(m.info.hob);
+      h.matrixAutoUpdate = false;
+      h.matrix.copy(M).multiply(new T.Matrix4().makeTranslation(h.position.x, h.position.y, h.position.z));
+      group.add(h);
+    }
     const d = /^DESK[_\s.-]+(.+)$/i.exec(r.n || ''),
       id = d && NAMES[d[1].replace(/(?:[._]?\d{3}|_\d+)$/, '').toLowerCase()];
     if (id) {
@@ -86,7 +96,9 @@ function makeStreamer(st, fetchFile, root) {
       g.scene.updateMatrixWorld(true);
       const parts = [];
       g.scene.traverse(o => {
-        if (o.isMesh && o.geometry && o.material && !Array.isArray(o.material)) parts.push(o);
+        if (!o.isMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
+        if (m.hide && m.hide.test(o.name)) o.geometry.dispose();
+        else parts.push(o);
       });
       const moved = new Set();
       for (const o of parts) {
