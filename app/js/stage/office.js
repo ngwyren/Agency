@@ -266,33 +266,42 @@ const ZONE_KEY = {
 };
 /* Each person's computer, found from their seat: the monitor that looks at it (stream.json gives every computer model its
    display box and its keys box, in the model's own space, looking along +z). The live picture is laid exactly on that
-   display, 2 mm in front of the glass and leaning back with it. Returns each person's keys: where a typing Minion's hands
+   display, 5 mm in front of the glass and leaning back with it (the boxes can sit a millimetre or two inside a leaning
+   glass, as the Mac Studio's does, and closer than that the glass wins the depth test and the picture is lost). Returns each person's keys: where a typing Minion's hands
    go (reach.js). */
-/* Marks moved since the shell was made (stream.json "marks": name → [x, z] on the floor, still facing the way it did; or
-   name → another mark's name, to take that one's place and facing as the shell had it, as people trading meeting chairs do):
-   the furniture list moves the desks, and the seats and labels that go with them move here. */
+/* Marks moved since the shell was made (stream.json "marks": name → [x, z] on the floor, still facing the way it did, or
+   [x, z, degrees] to face a new way too, 0 along +z and 90 along +x, as a desk turned round; or name → another mark's
+   name, to take that one's place and facing as the shell had it, as people trading meeting chairs do): the furniture list
+   moves the desks, and the seats and labels that go with them move here. */
 function moveMarks(marks, anchors, zones, pois) {
   if (!marks || typeof marks !== 'object') return;
+  // a person's mark by any of their names, as the shell's are read (SEAT_Daniel is Michael's seat)
+  const key = name => {
+    const m = /^(SEAT|STAND|MEET)[_\s.-]+(.+)$/i.exec(name),
+      id = m && NAMES[m[2].toLowerCase()];
+    return id ? m[1].toUpperCase() + '_' + id : name;
+  };
   const was = {};
   for (const k in anchors) was[k] = { x: anchors[k].x, z: anchors[k].z, yaw: anchors[k].yaw };
   for (const [name, at] of Object.entries(marks)) {
     if (typeof at === 'string') {
-      const o = anchors[name],
-        p = was[at];
+      const o = anchors[key(name)],
+        p = was[key(at)];
       if (o && p) Object.assign(o, p.yaw === undefined ? { x: p.x, z: p.z } : p);
       continue;
     }
-    if (!Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite)) continue;
+    if (!Array.isArray(at) || at.length < 2 || at.length > 3 || !at.every(Number.isFinite)) continue;
     const z = /^ZONE[_\s.-]+(.+)$/i.exec(name),
       p = /^POI[_\s.-]+(.+?)(?:\.(\d{3}))?$/i.exec(name); // POI_coffee, POI_coffee.001: the first and second coffee spots
     const o = z
       ? zones.find(q => q.key === (ZONE_KEY[z[1].toLowerCase()] || z[1].toLowerCase()))
       : p
         ? pois.filter(q => q.key.toLowerCase() === p[1].toLowerCase())[p[2] ? +p[2] : 0]
-        : anchors[name];
+        : anchors[key(name)];
     if (!o) continue;
     o.x = at[0];
     o.z = at[1];
+    if (at.length === 3 && !z) o.yaw = (at[2] * Math.PI) / 180;
   }
 }
 /* Parts of the shell changed since it was made, by their node names as Blender wrote them. "shellHide": taken away, such
@@ -364,7 +373,7 @@ function fitScreens(screens, st, anchors) {
       [b[0], a[1], b[2]],
       [b[0], b[1], a[2]],
       [a[0], b[1], a[2]],
-    ].map(([x, y, z]) => new T.Vector3(x, y, z + 0.002).applyMatrix4(M));
+    ].map(([x, y, z]) => new T.Vector3(x, y, z + 0.005).applyMatrix4(M));
     const face = new T.Vector3().crossVectors(P[1].clone().sub(P[0]), P[2].clone().sub(P[0])).dot(n) > 0; // wound to face the viewer
     m.updateWorldMatrix(true, false);
     const toLocal = m.matrixWorld.clone().invert(),

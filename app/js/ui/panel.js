@@ -534,6 +534,7 @@ function renderTeamPanel() {
         h('span', { class: 'chip', 'data-st': A[t.id].st, text: ST[A[t.id].st] }),
       ),
       h('p', { text: t.does + (t.id !== 'Michael' ? ` Đã nộp ${dn[t.id] || 0} kết quả.` : '') }),
+      t.persona ? h('p', { class: 'persona', text: `Tính cách: ${t.persona} Bàn làm việc: ${t.desk}` }) : null,
       growthBlock(t.id),
       h(
         'div',

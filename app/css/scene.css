@@ -214,6 +214,11 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.info .persona,
+.acard .persona {
+  font-style: italic;
+  color: var(--ink-3);
+}
 .info .tail {
   font-size: 13px;
   color: var(--ink-3);

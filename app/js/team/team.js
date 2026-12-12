@@ -1,4 +1,5 @@
-/* Who is in the team: Michael and the six staff, you, and the words for each state. */
+/* Who is in the team: Michael and the six staff, you, and the words for each state. persona: what each is like (as their
+   walk and typing show it: life.js WALKS, TYPING); desk: how their desk is dressed for it (scene/stream.json). */
 
 const TEAM = [
   {
@@ -10,6 +11,8 @@ const TEAM = [
     long: false,
     ab: 'Mi',
     does: 'Nhận yêu cầu, lập kế hoạch, giao việc, rà soát kết quả và báo cáo cho bạn.',
+    persona: 'Điềm tĩnh, quyết đoán, chỉn chu; nghĩ trước ba bước rồi mới giao việc.',
+    desk: 'Phòng riêng: lưng tựa tủ sách, cây lớn ở góc.',
   },
   {
     id: 'Tommy',
@@ -20,6 +23,8 @@ const TEAM = [
     long: false,
     ab: 'To',
     does: 'Đánh giá thị trường, đối thủ, kênh phân phối, quy định và thuế nhập khẩu mỹ phẩm.',
+    persona: 'Tò mò, cẩn thận, mê số liệu; chưa đủ nguồn thì chưa kết luận.',
+    desk: 'Chồng tài liệu nghiên cứu và chậu monstera nhỏ.',
   },
   {
     id: 'CJ',
@@ -30,6 +35,8 @@ const TEAM = [
     long: false,
     ab: 'CJ',
     does: 'Chân dung khách hàng, tiêu chí chấm điểm lead, nguồn tìm buyer, hội chợ nên đi.',
+    persona: 'Hăng hái, nhiều năng lượng, kiểu thợ săn; thích chỉ tiêu và tốc độ.',
+    desk: 'Cây nhiệt đới cao, xanh tươi, đứng thẳng như chỉ tiêu.',
   },
   {
     id: 'Niko',
@@ -40,6 +47,8 @@ const TEAM = [
     long: false,
     ab: 'Ni',
     does: 'Email chào hàng, follow-up, trả lời inquiry, tài liệu meeting, brief nội bộ.',
+    persona: 'Thân thiện, khéo lời, sáng tạo; viết thư như đang trò chuyện.',
+    desk: 'Chậu cây lá mềm, bàn thoáng để viết.',
   },
   {
     id: 'Franklin',
@@ -50,6 +59,8 @@ const TEAM = [
     long: false,
     ab: 'Fr',
     does: 'Bảng giá theo MOQ và Incoterms, Proforma Invoice, phương án đàm phán.',
+    persona: 'Chắc chắn, thực tế, tỉ mỉ với từng con số; chậm mà chắc.',
+    desk: 'Cây lưỡi hổ bền bỉ, bàn gọn, không giấy thừa.',
   },
   {
     id: 'Jason',
@@ -60,6 +71,8 @@ const TEAM = [
     long: false,
     ab: 'Ja',
     does: 'Kế hoạch gửi mẫu và shipment, checklist chứng từ, hồ sơ đăng ký mỹ phẩm.',
+    persona: 'Ngăn nắp, cẩn trọng, lúc nào cũng có hồ sơ trong tay.',
+    desk: 'Hai chồng chứng từ hai bên, xếp thẳng hàng.',
   },
   {
     id: 'Trevor',
@@ -70,6 +83,8 @@ const TEAM = [
     long: false,
     ab: 'Tr',
     does: 'Pipeline, lịch follow-up, chăm sóc nhà phân phối, báo cáo định kỳ, khiếu nại.',
+    persona: 'Dễ gần, chu đáo, nhớ từng khách và từng lời hứa.',
+    desk: 'Chậu cây nhỏ và sổ theo dõi khách bên tay.',
   },
 ];
 const YOU = { id: 'You', role: 'Bạn', vi: 'Bàn duyệt của bạn', hue: '#5b6478', hair: '#2a2420', long: false, ab: '' };

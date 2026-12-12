@@ -40,6 +40,7 @@ function renderCard() {
     CE.bar = h('span', { class: 'bar', style: `--c:${t.hue}` }, CE.fill);
     CE.tail = h('p', { class: 'tail' });
     CE.does = h('p', { class: 'line', text: t.does });
+    CE.persona = h('p', { class: 'line persona', text: t.persona || '' });
     CE.doing = h('p', { class: 'line doing' });
     CE.needs = h('div', { class: 'needs', style: `--c:${t.hue}` });
     CE.lv = h('span', { class: 'lv' });
@@ -73,6 +74,7 @@ function renderCard() {
       CE.bar,
       CE.tail,
       CE.does,
+      CE.persona,
       CE.doing,
       CE.needs,
       h(
@@ -119,6 +121,7 @@ function renderCard() {
   CE.lvFill.style.width = Math.round(toNext(g.xp) * 100) + '%';
   const { task, step } = cardStep(id);
   CE.does.hidden = a.st !== 'idle' || !!step;
+  CE.persona.hidden = CE.does.hidden || !t.persona;
   CE.view.hidden = !(step || (id === 'Michael' && task));
   renderLife();
   card.hidden = false;
