@@ -27,6 +27,53 @@ const size = m => {
   const [a, b] = m.info.box;
   return Math.max(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (m.inst.length ? m.inst[0].M.getMaxScaleOnAxis() : 1);
 };
+/* The shadow casters of one model: [geometry, material] pairs. Solid parts (opaque, no cut-out) facing the same way are
+   merged into one geometry holding only positions, drawn with a plain material on that side; the rest stay as they are. */
+const solidShadow = new Map();
+function shadowSets(parts) {
+  const out = [],
+    merge = new Map();
+  for (const o of parts) {
+    const mt = o.material;
+    if (mt.transparent || mt.alphaTest > 0 || mt.alphaMap || !o.geometry.attributes.position) out.push([o.geometry, mt]);
+    else (merge.get(mt.side) || merge.set(mt.side, []).get(mt.side)).push(o.geometry);
+  }
+  for (const [side, gs] of merge) {
+    if (!solidShadow.has(side)) solidShadow.set(side, new T.MeshBasicMaterial({ side }));
+    out.push([gs.length === 1 ? gs[0] : mergePositions(gs), solidShadow.get(side)]);
+  }
+  return out;
+}
+function mergePositions(gs) {
+  let nv = 0,
+    ni = 0;
+  for (const g of gs) {
+    nv += g.attributes.position.count;
+    ni += g.index ? g.index.count : g.attributes.position.count;
+  }
+  const pos = new Float32Array(nv * 3),
+    idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let v = 0,
+    k = 0;
+  for (const g of gs) {
+    const p = g.attributes.position,
+      c = p.count;
+    for (let i = 0; i < c; i++) {
+      pos[(v + i) * 3] = p.getX(i);
+      pos[(v + i) * 3 + 1] = p.getY(i);
+      pos[(v + i) * 3 + 2] = p.getZ(i);
+    }
+    if (g.index) for (let i = 0; i < g.index.count; i++) idx[k++] = g.index.getX(i) + v;
+    else for (let i = 0; i < c; i++) idx[k++] = v + i;
+    v += c;
+  }
+  const out = new T.BufferGeometry();
+  out.setAttribute('position', new T.BufferAttribute(pos, 3));
+  out.setIndex(new T.BufferAttribute(idx, 1));
+  out.userData.finite = true;
+  out.computeBoundingSphere();
+  return out;
+}
 function makeStreamer(st, fetchFile, root) {
   const LV = st.levels,
     group = new T.Group(),
@@ -100,7 +147,8 @@ function makeStreamer(st, fetchFile, root) {
         if (m.hide && m.hide.test(o.name)) o.geometry.dispose();
         else parts.push(o);
       });
-      const moved = new Set();
+      const moved = new Set(),
+        shadowParts = [];
       for (const o of parts) {
         if (!moved.has(o.geometry)) {
           moved.add(o.geometry);
@@ -120,21 +168,24 @@ function makeStreamer(st, fetchFile, root) {
         im.userData = { keep: true, noNav: true, stream: m.id, level: L };
         group.add(im);
         e.meshes.push(im);
-        if (L === LV.length - 1) {
-          // the coarsest level also casts every copy's shadow and gives the walking grid its obstacles
-          const sh = new T.InstancedMesh(o.geometry, o.material, n),
-            casts = !(o.material.transparent && o.material.opacity < 0.9),
-            small = size(m) < SMALL;
-          sh.frustumCulled = false;
-          sh.castShadow = casts && (!small || smallOn);
-          sh.receiveShadow = false;
-          sh.layers.set(SHADOW_LAYER);
-          m.inst.forEach((it, i) => sh.setMatrixAt(i, it.M));
-          sh.instanceMatrix.needsUpdate = true;
-          sh.userData = { keep: true, shadowOf: m.id, smallCaster: casts && small };
-          group.add(sh);
-          e.meshes.push(sh);
-        }
+        if (L === LV.length - 1) shadowParts.push(o);
+      }
+      // the coarsest level also casts every copy's shadow and gives the walking grid its obstacles: the solid parts of a
+      // model as one mesh (a shadow has no colour, so one draw a model, not one a material), the see-through and
+      // cut-out ones (glass, leaves) each on their own with their material
+      for (const [g, mt] of shadowSets(shadowParts)) {
+        const sh = new T.InstancedMesh(g, mt, m.inst.length),
+          casts = !(mt.transparent && mt.opacity < 0.9),
+          small = size(m) < SMALL;
+        sh.frustumCulled = false;
+        sh.castShadow = casts && (!small || smallOn);
+        sh.receiveShadow = false;
+        sh.layers.set(SHADOW_LAYER);
+        m.inst.forEach((it, i) => sh.setMatrixAt(i, it.M));
+        sh.instanceMatrix.needsUpdate = true;
+        sh.userData = { keep: true, shadowOf: m.id, smallCaster: casts && small };
+        group.add(sh);
+        e.meshes.push(sh);
       }
       if (L === LV.length - 1) e.ready = dirty = true;
       else arrived.push([m, L, e]); // drawn once its textures are up (update), which is when the view needs a new pass

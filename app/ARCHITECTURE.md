@@ -155,7 +155,7 @@ Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tả
 6. độ đứng yên cho TRAA (`engine.stillness`);
 7. vẽ (`engine.render()`), đặt nhãn.
 
-App không giới hạn FPS. Chế độ Tự động bắt đầu ở mức Medium, hạ độ phân giải rồi hạ mức khi máy không giữ được khoảng 48 FPS (dưới mức đó, màn hình 60 Hz hiện khung hình lúc nhanh lúc chậm, nhìn thấy giật), và nâng lên High khi máy dư sức. Chỉ mức High mới cho đồ vật nhỏ (dưới 0,6 m) đổ bóng. Vật liệu của hiệu ứng (tài liệu bay, đường chuyển giao) được dùng lại, không tạo mới mỗi lần, để không phải dựng shader giữa chừng. Khi zoom, model chi tiết hơn tải xong thì không vẽ ngay: texture của nó được đưa lên GPU dần, khoảng 4 triệu điểm ảnh mỗi khung hình, rồi mỗi khung hình vẽ thêm tối đa một model. Nếu đưa hết lên một lượt thì một khung hình có thể mất tới 400 ms.
+App không giới hạn FPS. Chế độ Tự động bắt đầu ở mức Medium, hạ độ phân giải rồi hạ mức khi máy không giữ được khoảng 48 FPS (dưới mức đó, màn hình 60 Hz hiện khung hình lúc nhanh lúc chậm, nhìn thấy giật), và nâng lên High khi máy dư sức. Chỉ mức High mới cho đồ vật nhỏ (dưới 0,6 m) đổ bóng. Bóng của mỗi model chỉ tốn một lệnh vẽ: các phần đặc của nó được gộp làm một khối (bóng không có màu nên không cần tách theo vật liệu), chỉ phần trong suốt hay cắt hình (kính, lá cây) là vẽ riêng. Vật liệu của hiệu ứng (tài liệu bay, đường chuyển giao) được dùng lại, không tạo mới mỗi lần, để không phải dựng shader giữa chừng. Khi zoom, model chi tiết hơn tải xong thì không vẽ ngay: texture của nó được đưa lên GPU dần, khoảng 4 triệu điểm ảnh mỗi khung hình, rồi mỗi khung hình vẽ thêm tối đa một model. Nếu đưa hết lên một lượt thì một khung hình có thể mất tới 400 ms.
 
 ## Luật viết code
 
