@@ -21,7 +21,9 @@ const SWIVEL = /embody|office.?chair|executive|task.?chair|swivel/i,
   REACH = 0.75, // metres from the standing spot at which the hand meets the chair and starts pulling it
   UP_S = 0.45, // seconds to push back before standing up, and a little more the further it turns
   TUCK_S = 0.8, // seconds to roll in once seated, likewise
-  WAIT_MS = 3000; // how long someone waits seated for room behind them to get up
+  WAIT_MS = 3000, // how long someone waits seated for room behind them to get up
+  YIELD_MS = 2500, // how long someone about to sit waits for a passer-by to clear the way the chair goes out
+  LOOK = 1.6; // metres of a passer-by's way ahead that count as where they are about to be
 /* Armrests, as measured on the chair models: by bands of height (a share of the chair's height), how far in their inner
    edges come (a share of the chair's half-width), over the depth they span (a share of how far its seat's front edge is
    ahead of its column). Only those a Minion's hips are wider than: it is squeezed in between them when seated
@@ -236,6 +238,51 @@ function letGo(u) {
   if (ch.by && chars[ch.by.id] && ch.by.ch === u) ch.by = null;
   if (away(ch)) loose.add(ch);
 }
+/* Is anyone walking about to go through where the chair goes out to (o: back, F), or where its sitter will stand, in the
+   next LOOK metres of their way? Not those coming to stand there, nor those the sitter is in the way of: waiting would hold
+   up both. */
+function passing(c, ch, o) {
+  const p = at(ch, o.back, { x: 0, z: 0 }),
+    P = c.root.position;
+  for (const id in chars) {
+    const w = chars[id];
+    if (w === c || !w.path || w.w.sit > 0.25 || w.pi >= w.path.length) continue;
+    const wr = w.bodyR || 0.24,
+      rc = ch.side * 0.85 + wr + 0.05,
+      rf = (c.bodyR || 0.24) + wr,
+      rs = rf + 0.1,
+      end = w.path[w.path.length - 1];
+    if (Math.hypot(end.x - p.x, end.z - p.z) < rc || Math.hypot(end.x - o.F.x, end.z - o.F.z) < rf) continue;
+    let hit = false,
+      q = w.root.position,
+      k = w.pi,
+      gone = 0;
+    for (; gone <= LOOK; gone += 0.1) {
+      if (Math.hypot(q.x - P.x, q.z - P.z) < rs) {
+        hit = false; // the sitter stands in their way: going on is the way to let them by
+        break;
+      }
+      if (Math.hypot(q.x - p.x, q.z - p.z) < rc || Math.hypot(q.x - o.F.x, q.z - o.F.z) < rf) hit = true;
+      // 0.1 m on along their way
+      let step = 0.1;
+      while (k < w.path.length && step > 0) {
+        const n = w.path[k],
+          d = Math.hypot(n.x - q.x, n.z - q.z);
+        if (d <= step) {
+          q = n;
+          step -= d;
+          k++;
+        } else {
+          q = { x: q.x + ((n.x - q.x) / d) * step, z: q.z + ((n.z - q.z) / d) * step };
+          step = 0;
+        }
+      }
+      if (step > 0) break; // their way ends here
+    }
+    if (hit) return true;
+  }
+  return false;
+}
 // how far a walker still has to go along their path
 function left(c) {
   let L = 0,
@@ -248,8 +295,8 @@ function left(c) {
   return L;
 }
 
-/* Each person, each frame, before they move: what their chair does, and whether they stay seated a moment longer (true:
-   pushing back before standing up). */
+/* Each person, each frame, before they move: what their chair does, and whether they hold still a moment (true: pushing
+   back before standing up, or letting someone by before pulling the chair out). */
 function chairTick(c, dt, now) {
   if (REDUCE || !G.stream || !G.stream.copies) return false;
   const P = c.root.position;
@@ -287,8 +334,16 @@ function chairTick(c, dt, now) {
         c.ch = null;
         return false;
       }
-      if (c.path) slide(ch, u.b0, u.t0, u.o.back, u.o.turn, clamp((REACH - left(c)) / (REACH - 0.1), 0, 1));
-      else {
+      if (c.path) {
+        // someone about to walk through where the chair goes out to (behind a row of seats): at the chair, before pulling
+        // it out, wait for them to go by first
+        const togo = left(c);
+        if (togo < REACH + 0.15 && Math.abs(ch.back - u.b0) < 0.05 && passing(c, ch, u.o)) {
+          u.held = u.held || now;
+          if (now - u.held < YIELD_MS) return true;
+        } else u.held = 0;
+        slide(ch, u.b0, u.t0, u.o.back, u.o.turn, clamp((REACH - togo) / (REACH - 0.1), 0, 1));
+      } else {
         ch.back = u.o.back;
         ch.turn = u.o.turn;
         u.phase = 'turn'; // there: turn round, back to the chair

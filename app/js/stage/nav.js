@@ -304,6 +304,7 @@ function buildNav(root, bounds, floorY) {
   };
   return {
     path,
+    los,
     free,
     cellOf,
     nearestFree,

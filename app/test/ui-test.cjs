@@ -99,6 +99,16 @@ fs.mkdirSync(OUT, { recursive: true });
 
   /* the rest of the interface */
   await page.click('#p-close');
+  // someone walking by can pass their tag over Tommy's for a moment (the nearer one is on top): wait until his is clear
+  await page
+    .waitForFunction(() => {
+      const tags = [...document.querySelectorAll('.pin .tag')].filter(e => e.offsetParent),
+        t = tags.find(e => e.matches('.pin.agent .tag') && (e.querySelector('b') || {}).textContent === 'Tommy');
+      if (!t) return false;
+      const a = t.getBoundingClientRect();
+      return tags.every(e => { const b = e.getBoundingClientRect(); return e === t || a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top; });
+    }, null, { timeout: 20000 })
+    .catch(() => log("Tommy's tag stayed under another one for 20 s"));
   // force: a name tag breathes with its mascot (a fraction of a pixel every frame), so it is never "stable" to Playwright
   await page.click('.pin.agent:has(.tag b:text-is("Tommy")) .tag', { timeout: 10000, force: true }).catch(e => log('click:', e.message.split('\n')[0]));
   await page.waitForTimeout(1200);

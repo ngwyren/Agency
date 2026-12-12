@@ -94,7 +94,23 @@ function replan(c) {
   c.pi = 0;
   c.prog = null;
 }
+/* Steered off the line (round someone in a doorway), a walker can go by a turn of their way without stepping on it. Once
+   past it (or nearly on it), with the next point in clear sight over roomy floor, that next point is the one to head for:
+   never back to the one behind, into whoever is coming up behind them. */
+function passedBy(c) {
+  const nav = G.nav,
+    P = c.root.position;
+  while (nav && c.pi < c.path.length - 1) {
+    const a = c.path[c.pi],
+      b = c.path[c.pi + 1],
+      past = (P.x - a.x) * (b.x - a.x) + (P.z - a.z) * (b.z - a.z) > 0;
+    if (!(past || Math.hypot(P.x - a.x, P.z - a.z) < 0.25) || !nav.walkable(P.x, P.z) || !nav.los(P, b)) return;
+    c.pi++;
+    c.prog = null;
+  }
+}
 function stepAlong(c, dt, now) {
+  passedBy(c);
   const p = c.path[c.pi],
     P = c.root.position,
     dx = p.x - P.x,
