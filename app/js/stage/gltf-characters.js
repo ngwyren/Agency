@@ -6,7 +6,7 @@
 import { chairHands, chairSqueeze, squeezeFit } from './chairs.js';
 import { chars } from './characters.js';
 import { T } from './core.js';
-import { rigFace, updateFace } from './face.js';
+import { rigFace, unturnHead, updateFace } from './face.js';
 import { feelPose } from './feelings.js';
 import { disposeTree } from './geometry.js';
 import { wake } from './loop.js';
@@ -140,9 +140,22 @@ function gait(c, dt) {
   ge.set(g.lean * walk, g.twist * st * walk * MECH.swing, 0);
   bend.setFromEuler(ge);
   hipsQ.invert().multiply(rootQ); // the person's frame, seen from the hips
+  // kept as the clip left it, to go back before the next frame (unGait): the mixer writes a bone only when the clip's
+  // value changes, so a lift left on would pile up step after step and stretch the body
+  const h = c.gaitHeld || (c.gaitHeld = { p: new T.Vector3(), q: new T.Quaternion(), on: false });
+  h.p.copy(c.spine.position);
+  h.q.copy(c.spine.quaternion);
+  h.on = true;
   c.spine.quaternion.premultiply(bend.premultiply(hipsQ).multiply(hipsQ.invert()));
   m3.setFromMatrix4(m4.copy(hips.matrixWorld).invert());
   c.spine.position.add(lift3.set(0, bob * c.root.scale.y, 0).applyMatrix3(m3));
+}
+function unGait(c) {
+  const h = c.gaitHeld;
+  if (!h || !h.on) return;
+  c.spine.position.copy(h.p);
+  c.spine.quaternion.copy(h.q);
+  h.on = false;
 }
 function glbPose(c, dt, now) {
   const w = c.w,
@@ -166,7 +179,10 @@ function glbPose(c, dt, now) {
   c.model.position.set(0, c.glb.y0 + lower * w.sit, ((c.seatOff || 0) + (c.scoot || 0) * w.type) * w.sit);
   c.body.position.y = (c.glb.sitLift + lower) * w.sit; // the name tag rises (or sinks) with the head
   c.model.rotation.set(0, 0, 0);
+  // back to the clip's pose, last turn first: the face's, then typing's and the feelings', then the walk's
+  unturnHead(c);
   releaseKeys(c);
+  unGait(c);
   c.mixer.update(dt);
   gait(c, dt); // each walks in their own way, over the one walk clip (team/life.js)
   chairSqueeze(c, dt); // squeezed in between a chair's armrests
@@ -212,6 +228,7 @@ function useCharacterModel(id, gltf) {
   c.model = model;
   c.reach = undefined; // the new model's arm bones are found when it first types (reach.js)
   c.feet = undefined; // and its feet when it first walks
+  c.gaitHeld = undefined;
   c.root.add(model);
   c.proc.visible = false;
   c.glb = g;

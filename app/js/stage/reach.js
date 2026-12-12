@@ -12,6 +12,7 @@
    struck, whether they hunch or bow their head, and whether both hands type in turn, in runs with pauses, one finger
    hunting for each key, or with the right hand on the mouse much of the time. */
 import { G, T } from './core.js';
+import { clamp } from '../lib/util.js';
 import { TYPING } from '../team/life.js';
 
 const LEAN = 0.1, // radians, over the spine bones: the least a typist leans in, and the most
@@ -418,7 +419,7 @@ function reachKeys(c, now) {
 
   // lean in over the desk, about the person's right, as far as the arms need and the desk and screen allow; eased
   const need = Math.min(c.leanMax, leanNeeded(rig, k, c.leanMax) + st.hunch), // and a hunch of their own
-    dt = c.leanAt ? Math.min(0.1, (now - c.leanAt) / 1000) : 0;
+    dt = c.leanAt ? clamp((now - c.leanAt) / 1000, 0, 0.1) : 0; // never back in time: a negative step would blow the easing up
   c.leanAt = now;
   const ease = 1 - Math.exp(-dt * 3);
   c.lean = c.lean === undefined ? need : Math.min(c.leanMax, c.lean + (need - c.lean) * ease);
@@ -468,7 +469,7 @@ function reachKeys(c, now) {
   if (rig.tick++ % EVERY) return;
   const hit = contact(rig, k),
     W = Math.max(w, 0.05),
-    since = c.checkAt ? Math.min(0.3, (now - c.checkAt) / 1000) : 0;
+    since = c.checkAt ? clamp((now - c.checkAt) / 1000, 0, 0.3) : 0;
   c.checkAt = now;
   if (hit.lower > 0) {
     // back on the seat as far as the backrest lets, then lean in less (the belly swings forward with the spine)

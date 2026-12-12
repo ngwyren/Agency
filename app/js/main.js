@@ -60,7 +60,7 @@ async function loadManifestScene() {
       if (!st || !Array.isArray(st.levels) || !st.models || typeof st.models !== 'object' || !Array.isArray(st.instances))
         throw new Error('stream.json không đúng dạng');
       const urls = st.urls && typeof st.urls === 'object' ? st.urls : {},
-        okName = f => typeof f === 'string' && /^[\w.-]+\.glb$/i.test(f);
+        okName = f => typeof f === 'string' && /^[\w.-]+\.(glb|jpg)$/i.test(f); // models, and a baked light picture
       const fetchFile = async (f, label) => {
         if (!okName(f)) throw new Error('tên file lạ: ' + String(f).slice(0, 40));
         if (typeof urls[f] === 'string' && BLOB.test(urls[f])) {

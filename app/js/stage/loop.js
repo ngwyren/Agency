@@ -27,7 +27,7 @@ function wake(ms = 1600) {
 }
 function tick(now) {
   raf = requestAnimationFrame(tick);
-  const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
+  const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0.016;
   last = now;
   if (!G.office) return;
   stepFraming(dt);

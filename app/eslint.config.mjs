@@ -6,7 +6,7 @@
    The browser globals the app uses are listed here on purpose: a new global is a decision, not an accident.
    three.js is reached as window.THREE (vendor/ loads it as a plain script before the modules). */
 const BROWSER = ['window', 'document', 'navigator', 'location', 'console', 'performance', 'localStorage', 'matchMedia',
-  'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'fetch', 'Blob', 'AbortController', 'ResizeObserver'];
+  'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'fetch', 'Blob', 'createImageBitmap', 'AbortController', 'ResizeObserver'];
 
 export default [{
   files: ['js/**/*.js'],

@@ -32,6 +32,7 @@ const ALL = [
 ];
 const pick = (process.env.SCENES || '').split(',').filter(Boolean);
 const SCENES = pick.length ? ALL.filter(s => pick.includes(s.name)) : ALL;
+const TALLEST = 1.1;   // a glTF person's head bone over their feet, as a share of their height: 0.91 at most as it should be, 3.5 after one walk across with the stretch bug
 const BLACK_MAX = 3;   // % of the picture that may be near black (good frames: under 0.2 %; the smear: 33 %)
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.cjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
@@ -153,7 +154,8 @@ async function physics(page, fails, notes) {
     const leg = (tag, id) => { const l = d.legs(id); if (l) out.legs.push({ tag, id, ...l }); }, legs = tag => ids.forEach(id => leg(tag, id));
     const merge = (a, b) => !a ? b : { frames: a.frames + b.frames, overlaps: a.overlaps + b.overlaps, minPair: Math.min(a.minPair, b.minPair),
       pair: a.minPair <= b.minPair ? a.pair : b.pair, offGrid: a.offGrid + b.offGrid, offAt: a.offAt.concat(b.offAt).slice(0, 12),
-      walking: a.walking + b.walking, ghosts: a.ghosts + b.ghosts, stillWalking: b.stillWalking };
+      walking: a.walking + b.walking, ghosts: a.ghosts + b.ghosts, stillWalking: b.stillWalking,
+      tallest: Math.max(a.tallest, b.tallest), tall: a.tallest >= b.tallest ? a.tall : b.tall };
     // as api.gather and api.disperse do it: each person sets off at the moment the app plans for them
     const together = (tag, moves, gap) => {
       const plan = d.plan(moves, gap).sort((x, y) => x.t0 - y.t0); let run = null, frames = 0;
@@ -221,12 +223,24 @@ async function physics(page, fails, notes) {
     api.agent('Tommy', { st: 'work', prog: .1 }); out.rules.pop = d.chars.Tommy.pin.el.classList.contains('pop'); api.agent('Tommy', { st: 'idle' });
     return out;
   });
+  // then the frames go on as they are drawn, after the steps the runs above took on their own clock (a step back in time
+  // once blew a typist's lean up to 1e21): every body stays its own height
+  r.live = await page.evaluate(async () => {
+    const d = window.__debug, ids = Object.keys(d.chars); let worst = 0, who = '', f = 0;
+    d.api.wake(4000);
+    await new Promise(done => { const tick = () => { for (const id of ids) { const k = d.headUp(id); if (!(k <= worst)) { worst = k; who = id; } } if (++f < 90) requestAnimationFrame(tick); else done(); }; requestAnimationFrame(tick); });
+    return { worst: +Number(worst).toFixed(3), who };
+  });
+  if (!(r.live.worst <= TALLEST)) fails.push(`live frames: ${r.live.who}'s body drawn out, head at ${r.live.worst} of the height`);
+  else notes.push(`live frames: head at most ${r.live.worst} of the height (${r.live.who || 'no glTF body'})`);
   for (const [tag, s] of Object.entries(r.runs)) {
     if (s.overlaps) fails.push(`physics ${tag}: people inside each other in ${s.overlaps} frame-pairs (closest ${s.minPair} m, ${s.pair})`);
     if (s.offGrid > s.walking * .01) fails.push(`physics ${tag}: ${s.offGrid} of ${s.walking} walking samples inside furniture (${s.offAt.slice(0, 4).join(' ')})`);
     else if (s.offGrid) notes.push(`physics ${tag}: ${s.offGrid} of ${s.walking} walking samples inside furniture (${s.offAt.slice(0, 4).join(' ')})`);
     if (s.stillWalking.length) fails.push(`physics ${tag}: still walking after the run: ${s.stillWalking.join(', ')}`);
-    notes.push(`physics ${tag}: closest ${s.minPair} m (${s.pair}), ${s.ghosts} ghost samples`);
+    // the head bone above the feet, as a share of the height: a turn or lift left on a bone piles up and draws the body out
+    if (s.tallest > TALLEST) fails.push(`physics ${tag}: ${s.tall}'s body drawn out, head at ${s.tallest} of the height`);
+    notes.push(`physics ${tag}: closest ${s.minPair} m (${s.pair}), ${s.ghosts} ghost samples, head at most ${s.tallest} of the height (${s.tall || 'no glTF body'})`);
   }
   for (const [tag, p] of Object.entries(r.plans)) notes.push(`physics ${tag}: set off at ${p}`);
   const badSpots = r.spots.filter(s => !s.arrived || (!s.sat && !s.open));

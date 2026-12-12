@@ -394,7 +394,7 @@ function runHuddle(h, now) {
 // every frame, from the loop
 let lastNow = 0;
 function lifeTick(now) {
-  const dt = Math.min(0.25, lastNow ? (now - lastNow) / 1000 : 0);
+  const dt = lastNow ? clamp((now - lastNow) / 1000, 0, 0.25) : 0;
   lastNow = now;
   if (!G.office) return;
   for (const id of PEOPLE) {

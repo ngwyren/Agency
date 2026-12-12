@@ -8,7 +8,7 @@ let lastPlaced = 0;
 function placePins() {
   // a tag moved aside to clear another glides there (about 0.2 s) instead of jumping a tag's height in one frame
   const now = performance.now(),
-    glide = REDUCE ? 1 : 1 - Math.exp(-Math.min(0.1, (now - lastPlaced) / 1000) * 14);
+    glide = REDUCE ? 1 : 1 - Math.exp(-clamp((now - lastPlaced) / 1000, 0, 0.1) * 14);
   lastPlaced = now;
   const w = canvas.clientWidth,
     hh = canvas.clientHeight,

@@ -2,7 +2,7 @@
 import { chairList, chairsFrame } from './chairs.js';
 import { chars } from './characters.js';
 import { clock, runClockTo } from './clock.js';
-import { G, api, camera, controls, renderer, sun } from './core.js';
+import { G, T, api, camera, controls, renderer, sun } from './core.js';
 import { goHome, goTo, homeOf, meetSpot, plan, seatOf } from './errands.js';
 import { huddleNow, lifeInfo } from './life.js';
 import { setShadowMapSize, shadowFit } from './lighting.js';
@@ -13,6 +13,26 @@ import { feelFrame, feelNow } from './feelings.js';
 import { engine } from './pipeline.js';
 import { places, spareSeats } from './places.js';
 import { fitSpot, rayDist, rayDown, seatAt, seatCache, takeSeat } from './seating.js';
+
+// how far a glTF body reaches up: its head bone above its feet, as a share of the height it is shown at
+const heads = new WeakMap(),
+  hv = new T.Vector3(),
+  rv = new T.Vector3();
+function reachUp(c) {
+  if (!c.model || !c.glb) return 0;
+  let h = heads.get(c.model);
+  if (h === undefined) {
+    h = null;
+    c.model.traverse(o => {
+      if (!h && o.isBone && /Head$/.test(o.name)) h = o;
+    });
+    heads.set(c.model, h);
+  }
+  if (!h) return 0;
+  h.getWorldPosition(hv);
+  c.root.getWorldPosition(rv);
+  return (hv.y - rv.y) / c.glb.height;
+}
 
 /* Test hooks: tests set window.__debug before the page loads (see app/test/); nothing here runs otherwise. */
 function installDebugHooks() {
@@ -92,9 +112,21 @@ function installDebugHooks() {
     // runs the people forward by sec seconds without drawing, and counts what a viewer would see go wrong: two people standing
     // inside each other (closer than 86% of their two body widths, measured from each model), and someone mid-walk
     // inside furniture
+    headUp: id => reachUp(chars[id]),
     sim(sec, dt = 1 / 30) {
       const ids = Object.keys(chars),
-        r = { frames: 0, overlaps: 0, minPair: Infinity, pair: '', offGrid: 0, offAt: [], walking: 0, ghosts: 0 };
+        r = {
+          frames: 0,
+          overlaps: 0,
+          minPair: Infinity,
+          pair: '',
+          offGrid: 0,
+          offAt: [],
+          walking: 0,
+          ghosts: 0,
+          tallest: 0,
+          tall: '',
+        };
       let now = clock();
       for (let f = Math.round(sec / dt); f > 0; f--) {
         now += dt * 1000;
@@ -103,6 +135,13 @@ function installDebugHooks() {
         chairsFrame(dt);
         feelFrame(dt);
         r.frames++;
+        for (const id of ids) {
+          const k = reachUp(chars[id]); // a body that draws out over time (a bone's turn or lift left on, piling up)
+          if (k > r.tallest) {
+            r.tallest = k;
+            r.tall = id;
+          }
+        }
         for (let i = 0; i < ids.length; i++) {
           const a = chars[ids[i]],
             A = a.root.position;
@@ -129,6 +168,7 @@ function installDebugHooks() {
       }
       runClockTo(now);
       r.minPair = +r.minPair.toFixed(3);
+      r.tallest = +r.tallest.toFixed(3);
       r.stillWalking = ids.filter(id => chars[id].path);
       return r;
     },

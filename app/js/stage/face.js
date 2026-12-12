@@ -363,6 +363,8 @@ function updateFace(c, dt, frameNow) {
   if (f.head && (f.headAim.yaw || f.headAim.pitch)) {
     q1.setFromAxisAngle(f.head.ay, f.headAim.yaw);
     q2.setFromAxisAngle(f.head.ax, f.headAim.pitch);
+    f.headWas = (f.headWas || new T.Quaternion()).copy(f.head.b.quaternion); // to go back before the next frame
+    f.headOn = true;
     f.head.b.quaternion.premultiply(q2).premultiply(q1);
   }
   if (f.morph) {
@@ -385,4 +387,13 @@ const speakerNear = (c, now) => {
   return false;
 };
 
-export { rigFace, updateFace };
+/* The head's turn lasts one frame: it goes back to the clip's pose before the mixer runs again, which writes a bone only
+   when the clip's value changes, so a turn left on would pile up (gltf-characters.js calls this first). */
+function unturnHead(c) {
+  const f = c.face;
+  if (!f || !f.headOn) return;
+  f.head.b.quaternion.copy(f.headWas);
+  f.headOn = false;
+}
+
+export { rigFace, unturnHead, updateFace };

@@ -268,6 +268,49 @@ const ZONE_KEY = {
    display box and its keys box, in the model's own space, looking along +z). The live picture is laid exactly on that
    display, 2 mm in front of the glass and leaning back with it. Returns each person's keys: where a typing Minion's hands
    go (reach.js). */
+/* Marks moved since the shell was made (stream.json "marks": name → [x, z] on the floor, still facing the way it did; or
+   name → another mark's name, to take that one's place and facing as the shell had it, as people trading meeting chairs do):
+   the furniture list moves the desks, and the seats and labels that go with them move here. */
+function moveMarks(marks, anchors, zones) {
+  if (!marks || typeof marks !== 'object') return;
+  const was = {};
+  for (const k in anchors) was[k] = { x: anchors[k].x, z: anchors[k].z, yaw: anchors[k].yaw };
+  for (const [name, at] of Object.entries(marks)) {
+    if (typeof at === 'string') {
+      const o = anchors[name],
+        p = was[at];
+      if (o && p) Object.assign(o, p.yaw === undefined ? { x: p.x, z: p.z } : p);
+      continue;
+    }
+    if (!Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite)) continue;
+    const z = /^ZONE[_\s.-]+(.+)$/i.exec(name);
+    const o = z ? zones.find(q => q.key === (ZONE_KEY[z[1].toLowerCase()] || z[1].toLowerCase())) : anchors[name];
+    if (!o) continue;
+    o.x = at[0];
+    o.z = at[1];
+  }
+}
+/* Parts of the shell taken away since it was made (stream.json "shellHide": node names as Blender wrote them), such as a
+   screen divider left standing where a desk island was cleared: out of the scene, so nothing draws them or walks round them. */
+function hideShell(root, names) {
+  if (!Array.isArray(names) || !names.length) return;
+  const gone = new Set(names.filter(n => typeof n === 'string')),
+    drop = [];
+  root.traverse(o => {
+    if (gone.has(String((o.userData && o.userData.name) || o.name))) drop.push(o);
+  });
+  for (const o of drop) o.removeFromParent();
+}
+// a picture file of the streamed office, decoded as the glTF loader decodes the shell's own (no flip, no premultiplying)
+async function lightPicture(streamed) {
+  try {
+    const buf = await streamed.fetchFile(streamed.st.floorLight);
+    return await createImageBitmap(new Blob([buf]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch (e) {
+    console.warn('stream: could not load ' + String(streamed.st.floorLight).slice(0, 60), e);
+    return null;
+  }
+}
 const KB_IN = 0.06; // how far in from the desk's front edge each keyboard set lies (place_keyboards.py: MARGIN)
 function fitScreens(screens, st, anchors) {
   const keys = {},
@@ -510,6 +553,10 @@ async function loadOffice(buf, name, streamed) {
       found.push('MEET_' + id);
     }
   });
+  if (streamed) {
+    moveMarks(streamed.st.marks, anchors, zones);
+    hideShell(root, streamed.st.shellHide);
+  }
   prepMaterials(root);
   root.traverse(o => {
     if (o.isMesh) {
@@ -518,6 +565,8 @@ async function loadOffice(buf, name, streamed) {
       o.receiveShadow = true;
     }
   });
+  // the floor's baked light painted again since the shell was made (stream.json "floorLight": furniture taken away)
+  const floorLight = streamed && streamed.st.floorLight ? await lightPicture(streamed) : null;
   // surfaces with light baked in Blender (BAKED_…): show the baked picture as is, and catch only the moving people's shadows on top
   const baked = [];
   root.traverse(o => {
@@ -528,6 +577,10 @@ async function loadOffice(buf, name, streamed) {
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
     const map = (src && src.map) || null,
       tint = map ? 0xffffff : (src && src.color) || 0xffffff;
+    if (floorLight && map && /floor/i.test(o.name)) {
+      map.image = floorLight; // the same texture (its sampling, its colour space), a new picture
+      map.needsUpdate = true;
+    }
     o.material =
       /floor/i.test(o.name) || /floor/i.test((src && src.name) || '')
         ? // polished floor: the baked light shows as is (emissive), and the surface still reflects (light highlights + SSR)
