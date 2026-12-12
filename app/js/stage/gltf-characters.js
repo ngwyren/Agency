@@ -253,9 +253,9 @@ function useCharacterModel(id, gltf) {
   }
 }
 
-/* The overalls' straps ride the shoulders, not the arms: the model paints some of them onto the upper arm and forearm,
-   so an arm reaching for the keys dragged its strap along and through itself. Their share goes to the shoulder bone on
-   that side, which typing never turns. Once per geometry (clones share it). */
+/* The overalls ride the chest, not the arms: the model paints some of the straps onto the shoulder, upper arm and
+   forearm bones, so an arm reaching for the keys dragged its strap out along itself. That share goes to the top of the
+   spine, which carries the chest. Once per geometry (clones share it). */
 function strapsOnBody(o) {
   const g = o.geometry,
     si = g.attributes.skinIndex,
@@ -263,10 +263,8 @@ function strapsOnBody(o) {
   if (!si || !sw || g.userData.strapsOnBody) return;
   g.userData.strapsOnBody = true;
   const bones = o.skeleton.bones,
-    to = bones.map(b => {
-      const m = /(Left|Right)(Arm|ForeArm|Hand)/.exec(b.name || '');
-      return m ? bones.findIndex(x => new RegExp(m[1] + 'Shoulder$').test(x.name || '')) : -1;
-    });
+    chest = bones.findIndex(b => /Spine2$/.test(b.name || '')),
+    to = bones.map(b => (chest >= 0 && /(Left|Right)(Shoulder|Arm|ForeArm|Hand)/.test(b.name || '') ? chest : -1));
   for (let i = 0; i < si.count; i++)
     for (let k = 0; k < 4; k++) {
       const j = to[si.getComponent(i, k)];

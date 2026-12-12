@@ -130,11 +130,11 @@ const CHAT = {
    mouse   the right hand goes to the mouse a good part of the time, the left types on */
 const TYPING = {
   Michael: { spread: 0.3, rate: 1.3, lift: 0.024, hunch: 0, head: 0.14, way: 'peck', hands: 2 },
-  Tommy: { spread: 0.42, rate: 2.1, lift: 0.012, hunch: 0.03, head: 0.05, way: 'alt' },
-  CJ: { spread: 0.36, rate: 3, lift: 0.016, hunch: 0.08, head: 0.06, way: 'burst' },
+  Tommy: { spread: 0.42, rate: 2.1, lift: 0.012, hunch: 0, head: 0.05, way: 'alt' },
+  CJ: { spread: 0.36, rate: 3, lift: 0.016, hunch: 0, head: 0.06, way: 'burst' },
   Niko: { spread: 0.46, rate: 2.7, lift: 0.009, hunch: 0, head: 0, way: 'alt' },
-  Franklin: { spread: 0.34, rate: 1.1, lift: 0.026, hunch: 0.05, head: 0.18, way: 'peck', hands: 1 },
-  Jason: { spread: 0.4, rate: 1.6, lift: 0.032, hunch: 0.02, head: 0.05, way: 'heavy' },
+  Franklin: { spread: 0.34, rate: 1.1, lift: 0.026, hunch: 0, head: 0.18, way: 'peck', hands: 1 },
+  Jason: { spread: 0.4, rate: 1.6, lift: 0.032, hunch: 0, head: 0.05, way: 'heavy' },
   Trevor: { spread: 0.42, rate: 2.2, lift: 0.013, hunch: 0, head: 0.03, way: 'mouse' },
   You: { spread: 0.42, rate: 2, lift: 0.014, hunch: 0, head: 0.05, way: 'alt' },
 };

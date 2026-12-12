@@ -16,7 +16,7 @@ import { clamp } from '../lib/util.js';
 import { TYPING } from '../team/life.js';
 
 const LEAN = 0.1, // radians, over the spine bones: the least a typist leans in, and the most
-  MAX_LEAN = 0.5,
+  MAX_LEAN = 0.12, // typing is shown, not acted out: sitting up with a slight lean, never folded over the desk
   SPLIT = [0.1, 0.25, 0.65], // how the lean is shared by the spine bones, from the hips up
   SLAB = 0.03, // the desk top's thickness: below it is free room for the knees
   CLEAR = 0.01, // the gap kept between skin and furniture (the probes are a few centimetres apart)
