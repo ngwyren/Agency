@@ -119,11 +119,11 @@ const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.get
   const man = { version: 1, levels: LEVELS, pxMin: PX_MIN, shell: 'shell.glb', models: {}, instances: layout.instances };
   // set by hand in stream.json, kept when it is written again: parts a model does not draw (hide) and the hob drawn in
   // their place (hob, app/js/stage/hob.js)
-  // and, for the whole office, the shell's marks moved since (marks), its parts taken away (shellHide) and its floor's light
-  // painted again (floorLight)
+  // and, for the whole office, the shell's marks moved since (marks), its parts taken away or moved (shellHide, shellMove) and
+  // the light of its floor and walls painted again (floorLight, wallLight: blender/bake_stream_light.py)
   let before = {}, was = {};
   try { was = JSON.parse(fs.readFileSync(path.join(OUT, 'stream.json'), 'utf8')); before = was.models || {}; } catch (_) {}
-  for (const k of ['marks', 'shellHide', 'floorLight']) if (was[k] !== undefined) man[k] = was[k];
+  for (const k of ['marks', 'shellHide', 'shellMove', 'floorLight', 'wallLight']) if (was[k] !== undefined) man[k] = was[k];
   const only = process.env.ONLY ? new Set(process.env.ONLY.split(',')) : null;
   for (const [id, info] of Object.entries(layout.models)) {
     if (only && !only.has(id)) continue;

@@ -271,7 +271,7 @@ const ZONE_KEY = {
 /* Marks moved since the shell was made (stream.json "marks": name → [x, z] on the floor, still facing the way it did; or
    name → another mark's name, to take that one's place and facing as the shell had it, as people trading meeting chairs do):
    the furniture list moves the desks, and the seats and labels that go with them move here. */
-function moveMarks(marks, anchors, zones) {
+function moveMarks(marks, anchors, zones, pois) {
   if (!marks || typeof marks !== 'object') return;
   const was = {};
   for (const k in anchors) was[k] = { x: anchors[k].x, z: anchors[k].z, yaw: anchors[k].yaw };
@@ -283,31 +283,46 @@ function moveMarks(marks, anchors, zones) {
       continue;
     }
     if (!Array.isArray(at) || at.length !== 2 || !at.every(Number.isFinite)) continue;
-    const z = /^ZONE[_\s.-]+(.+)$/i.exec(name);
-    const o = z ? zones.find(q => q.key === (ZONE_KEY[z[1].toLowerCase()] || z[1].toLowerCase())) : anchors[name];
+    const z = /^ZONE[_\s.-]+(.+)$/i.exec(name),
+      p = /^POI[_\s.-]+(.+?)(?:\.(\d{3}))?$/i.exec(name); // POI_coffee, POI_coffee.001: the first and second coffee spots
+    const o = z
+      ? zones.find(q => q.key === (ZONE_KEY[z[1].toLowerCase()] || z[1].toLowerCase()))
+      : p
+        ? pois.filter(q => q.key.toLowerCase() === p[1].toLowerCase())[p[2] ? +p[2] : 0]
+        : anchors[name];
     if (!o) continue;
     o.x = at[0];
     o.z = at[1];
   }
 }
-/* Parts of the shell taken away since it was made (stream.json "shellHide": node names as Blender wrote them), such as a
-   screen divider left standing where a desk island was cleared: out of the scene, so nothing draws them or walks round them. */
-function hideShell(root, names) {
-  if (!Array.isArray(names) || !names.length) return;
-  const gone = new Set(names.filter(n => typeof n === 'string')),
+/* Parts of the shell changed since it was made, by their node names as Blender wrote them. "shellHide": taken away, such
+   as a screen divider left standing where a desk island was cleared (out of the scene, so nothing draws them or walks round
+   them). "shellMove": name → [dx, dz] metres along the floor, such as the divider of a desk island that moved. */
+function fixShell(root, hide, move) {
+  const gone = new Set(Array.isArray(hide) ? hide.filter(n => typeof n === 'string') : []),
+    by = move && typeof move === 'object' ? move : {},
     drop = [];
   root.traverse(o => {
-    if (gone.has(String((o.userData && o.userData.name) || o.name))) drop.push(o);
+    const name = String((o.userData && o.userData.name) || o.name),
+      d = by[name];
+    if (gone.has(name)) drop.push(o);
+    else if (Array.isArray(d) && d.length === 2 && d.every(Number.isFinite)) {
+      const k = o.parent ? o.parent.getWorldScale(new T.Vector3()).x || 1 : 1; // shell parts hang from the unrotated root
+      o.position.x += d[0] / k;
+      o.position.z += d[1] / k;
+      o.updateMatrixWorld(true);
+    }
   });
   for (const o of drop) o.removeFromParent();
 }
 // a picture file of the streamed office, decoded as the glTF loader decodes the shell's own (no flip, no premultiplying)
-async function lightPicture(streamed) {
+async function lightPicture(streamed, file) {
+  if (!streamed || !file) return null;
   try {
-    const buf = await streamed.fetchFile(streamed.st.floorLight);
+    const buf = await streamed.fetchFile(file);
     return await createImageBitmap(new Blob([buf]), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   } catch (e) {
-    console.warn('stream: could not load ' + String(streamed.st.floorLight).slice(0, 60), e);
+    console.warn('stream: could not load ' + String(file).slice(0, 60), e);
     return null;
   }
 }
@@ -554,8 +569,8 @@ async function loadOffice(buf, name, streamed) {
     }
   });
   if (streamed) {
-    moveMarks(streamed.st.marks, anchors, zones);
-    hideShell(root, streamed.st.shellHide);
+    moveMarks(streamed.st.marks, anchors, zones, pois);
+    fixShell(root, streamed.st.shellHide, streamed.st.shellMove);
   }
   prepMaterials(root);
   root.traverse(o => {
@@ -565,8 +580,12 @@ async function loadOffice(buf, name, streamed) {
       o.receiveShadow = true;
     }
   });
-  // the floor's baked light painted again since the shell was made (stream.json "floorLight": furniture taken away)
-  const floorLight = streamed && streamed.st.floorLight ? await lightPicture(streamed) : null;
+  // the floor's and walls' baked light made again since the shell was made, for furniture moved or taken away
+  // (stream.json "floorLight", "wallLight": picture files of the same size and layout as the shell's own)
+  const [floorLight, wallLight] = await Promise.all([
+    lightPicture(streamed, streamed && streamed.st.floorLight),
+    lightPicture(streamed, streamed && streamed.st.wallLight),
+  ]);
   // surfaces with light baked in Blender (BAKED_…): show the baked picture as is, and catch only the moving people's shadows on top
   const baked = [];
   root.traverse(o => {
@@ -577,8 +596,9 @@ async function loadOffice(buf, name, streamed) {
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
     const map = (src && src.map) || null,
       tint = map ? 0xffffff : (src && src.color) || 0xffffff;
-    if (floorLight && map && /floor/i.test(o.name)) {
-      map.image = floorLight; // the same texture (its sampling, its colour space), a new picture
+    const again = /floor/i.test(o.name) ? floorLight : /wall/i.test(o.name) ? wallLight : null;
+    if (again && map) {
+      map.image = again; // the same texture (its sampling, its colour space), a new picture
       map.needsUpdate = true;
     }
     o.material =
