@@ -218,6 +218,7 @@ function useCharacterModel(id, gltf) {
       const mm = o.material.clone();
       mm.color = new T.Color(WHO[id].hue);
       o.material = mm;
+      if (o.isSkinnedMesh) strapsOnBody(o);
     }
   });
   if (c.model) {
@@ -250,6 +251,28 @@ function useCharacterModel(id, gltf) {
     c.mixer = null;
     c.actions = null;
   }
+}
+
+/* The overalls' straps ride the shoulders, not the arms: the model paints some of them onto the upper arm and forearm,
+   so an arm reaching for the keys dragged its strap along and through itself. Their share goes to the shoulder bone on
+   that side, which typing never turns. Once per geometry (clones share it). */
+function strapsOnBody(o) {
+  const g = o.geometry,
+    si = g.attributes.skinIndex,
+    sw = g.attributes.skinWeight;
+  if (!si || !sw || g.userData.strapsOnBody) return;
+  g.userData.strapsOnBody = true;
+  const bones = o.skeleton.bones,
+    to = bones.map(b => {
+      const m = /(Left|Right)(Arm|ForeArm|Hand)/.exec(b.name || '');
+      return m ? bones.findIndex(x => new RegExp(m[1] + 'Shoulder$').test(x.name || '')) : -1;
+    });
+  for (let i = 0; i < si.count; i++)
+    for (let k = 0; k < 4; k++) {
+      const j = to[si.getComponent(i, k)];
+      if (j >= 0 && sw.getComponent(i, k) > 0) si.setComponent(i, k, j);
+    }
+  si.needsUpdate = true;
 }
 
 /* A clip whose first key is not at 0 holds that pose until it is: once a loop, a visible hitch (Blender's exporter starts at

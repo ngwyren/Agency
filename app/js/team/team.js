@@ -24,7 +24,7 @@ const TEAM = [
     ab: 'To',
     does: 'Đánh giá thị trường, đối thủ, kênh phân phối, quy định và thuế nhập khẩu mỹ phẩm.',
     persona: 'Tò mò, cẩn thận, mê số liệu; chưa đủ nguồn thì chưa kết luận.',
-    desk: 'Chồng tài liệu nghiên cứu và chậu monstera nhỏ.',
+    desk: 'iPad trên giá đỡ để lướt dữ liệu thị trường, chồng tài liệu nghiên cứu và chậu monstera nhỏ.',
   },
   {
     id: 'CJ',
@@ -36,7 +36,7 @@ const TEAM = [
     ab: 'CJ',
     does: 'Chân dung khách hàng, tiêu chí chấm điểm lead, nguồn tìm buyer, hội chợ nên đi.',
     persona: 'Hăng hái, nhiều năng lượng, kiểu thợ săn; thích chỉ tiêu và tốc độ.',
-    desk: 'Cây nhiệt đới cao, xanh tươi, đứng thẳng như chỉ tiêu.',
+    desk: 'Bình nước thể thao luôn đầy, bàn trống để chạy việc, cây nhiệt đới cao đứng thẳng như chỉ tiêu.',
   },
   {
     id: 'Niko',
@@ -48,7 +48,7 @@ const TEAM = [
     ab: 'Ni',
     does: 'Email chào hàng, follow-up, trả lời inquiry, tài liệu meeting, brief nội bộ.',
     persona: 'Thân thiện, khéo lời, sáng tạo; viết thư như đang trò chuyện.',
-    desk: 'Chậu cây lá mềm, bàn thoáng để viết.',
+    desk: 'Đèn LED để bàn, sổ ghi chép với cây bút, chậu cây lá mềm; bàn thoáng để viết.',
   },
   {
     id: 'Franklin',
@@ -60,7 +60,7 @@ const TEAM = [
     ab: 'Fr',
     does: 'Bảng giá theo MOQ và Incoterms, Proforma Invoice, phương án đàm phán.',
     persona: 'Chắc chắn, thực tế, tỉ mỉ với từng con số; chậm mà chắc.',
-    desk: 'Cây lưỡi hổ bền bỉ, bàn gọn, không giấy thừa.',
+    desk: 'Máy tính Casio, cây lưỡi hổ bền bỉ; bàn gọn, không giấy thừa.',
   },
   {
     id: 'Jason',
@@ -72,7 +72,7 @@ const TEAM = [
     ab: 'Ja',
     does: 'Kế hoạch gửi mẫu và shipment, checklist chứng từ, hồ sơ đăng ký mỹ phẩm.',
     persona: 'Ngăn nắp, cẩn trọng, lúc nào cũng có hồ sơ trong tay.',
-    desk: 'Hai chồng chứng từ hai bên, xếp thẳng hàng.',
+    desk: 'Khay hồ sơ lưới đen, chứng từ xếp thẳng hàng; bàn gần máy in.',
   },
   {
     id: 'Trevor',
@@ -84,7 +84,7 @@ const TEAM = [
     ab: 'Tr',
     does: 'Pipeline, lịch follow-up, chăm sóc nhà phân phối, báo cáo định kỳ, khiếu nại.',
     persona: 'Dễ gần, chu đáo, nhớ từng khách và từng lời hứa.',
-    desk: 'Chậu cây nhỏ và sổ theo dõi khách bên tay.',
+    desk: 'Điện thoại bàn, đế sạc không dây, sổ theo dõi khách và chậu cây nhỏ.',
   },
 ];
 const YOU = { id: 'You', role: 'Bạn', vi: 'Bàn duyệt của bạn', hue: '#5b6478', hair: '#2a2420', long: false, ab: '' };
