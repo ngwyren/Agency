@@ -202,7 +202,6 @@ function useCharacterModel(id, gltf) {
   const face = rigFace(model, meta.face);
   model.traverse(o => {
     if (!o.isMesh) return;
-    if (o.isSkinnedMesh) armsOffBody(o);
     o.castShadow = !(o.material && o.material.transparent); // a clear lens casts no shadow
     o.receiveShadow = true;
     o.frustumCulled = false;
@@ -245,58 +244,6 @@ function useCharacterModel(id, gltf) {
     c.mixer = null;
     c.actions = null;
   }
-}
-
-/* The body is painted partly onto the arm bones round the armpits, so an arm raised to the keys pulled the side of the
-   belly (skin and overalls alike) after it into a fold. A vertex held only a little by its arm stays with the body: that
-   share of the arm goes to the shoulder on the same side, fading in so the arm's own tube keeps its weights. The same
-   rule for every mesh, so the overalls stay on the skin under them. Once per geometry (clones share it). */
-const ARM_KEEP = [0.3, 0.8]; // an arm's total share of a vertex: below the first it stays with the body, above the second with the arm
-function armsOffBody(o) {
-  const g = o.geometry,
-    si = g.attributes.skinIndex,
-    sw = g.attributes.skinWeight;
-  if (!si || !sw || !o.skeleton || g.userData.armsOffBody) return;
-  g.userData.armsOffBody = true;
-  const bones = o.skeleton.bones,
-    side = bones.map(b => (/(Left|Right)(Arm|ForeArm|Hand)/.exec(b.name || '') || [])[1]),
-    to = { Left: -1, Right: -1 };
-  for (const s of ['Left', 'Right']) to[s] = bones.findIndex(b => new RegExp(s + 'Shoulder$').test(b.name || ''));
-  const w = [0, 0, 0, 0];
-  for (let i = 0; i < si.count; i++) {
-    let arm = 0,
-      who = null;
-    for (let k = 0; k < 4; k++) {
-      w[k] = sw.getComponent(i, k);
-      const s = side[si.getComponent(i, k)];
-      if (s && w[k] > 0) {
-        arm += w[k];
-        who = s;
-      }
-    }
-    if (!who || to[who] < 0 || arm >= ARM_KEEP[1]) continue;
-    const x = Math.min(1, Math.max(0, (arm - ARM_KEEP[0]) / (ARM_KEEP[1] - ARM_KEEP[0]))),
-      keep = x * x * (3 - 2 * x);
-    let moved = 0;
-    for (let k = 0; k < 4; k++)
-      if (side[si.getComponent(i, k)]) {
-        moved += w[k] * (1 - keep);
-        w[k] *= keep;
-      }
-    // into the shoulder's slot if it has one, else an empty slot (an arm's, if it gave all), else the body bone holding most
-    let slot = -1;
-    for (let k = 0; k < 4 && slot < 0; k++) if (si.getComponent(i, k) === to[who]) slot = k;
-    for (let k = 0; k < 4 && slot < 0; k++) if (w[k] < 1e-4) slot = k;
-    if (slot >= 0 && si.getComponent(i, slot) !== to[who]) {
-      si.setComponent(i, slot, to[who]);
-      w[slot] = 0;
-    }
-    if (slot < 0) for (let k = 0; k < 4; k++) if (!side[si.getComponent(i, k)] && (slot < 0 || w[k] > w[slot])) slot = k;
-    if (slot < 0) continue;
-    w[slot] += moved;
-    for (let k = 0; k < 4; k++) sw.setComponent(i, k, w[k]);
-  }
-  si.needsUpdate = sw.needsUpdate = true;
 }
 
 /* The overalls follow the skin under them, as the model paints them, except that a few strap vertices are painted onto

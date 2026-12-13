@@ -340,8 +340,10 @@ function feelPose(c, now) {
             : a.phase === 'jerk'
               ? 1 - ease(s / 0.12) * 1.25 + 0.25 * ease((s - 0.15) / 0.4)
               : 0;
-    bend(rig.neck, R, -0.62 * down);
-    bend(rig.spine, R, -0.14 * Math.max(0, down));
+    // a nod: a Minion has no neck (its head is its body), so most of it is the spine bowing and only a little the neck,
+    // which folded the top of the body into creases when it took the whole nod
+    bend(rig.neck, R, -0.24 * down);
+    bend(rig.spine, R, -0.22 * Math.max(0, down));
   } else if (a.name === 'angry') {
     const k = G.keys && G.keys[c.id];
     // fists up, down on the desk, up, down, rest there, then off

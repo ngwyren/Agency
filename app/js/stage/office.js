@@ -68,6 +68,8 @@ function kitchenWalls(root, stream) {
     m = mat(0xf1f2f4, { roughness: 0.92 });
   root.updateMatrixWorld(true);
   world.updateMatrixWorld(true);
+  const WB = new T.Box3(); // the room's own walls (the shell's baked walls)
+  root.traverse(o => o.isMesh && /^BAKED_.*wall/i.test(o.name) && WB.expandByObject(o));
   const has = (x, z, dx, dz) => {
     rcO.set(x, y0 + hgt - 0.25, z);
     rc.set(rcO, rcD.set(dx, 0, dz));
@@ -88,7 +90,10 @@ function kitchenWalls(root, stream) {
       [z0 - B.min.z, 'z', B.min.z, -1],
     ];
     for (const [gap, ax, at, sg] of sides) {
-      if (gap > 0.8 || (ax === 'x' ? has(cx, cz, sg, 0) : has(cx, cz, 0, sg))) continue;
+      // looked for from the kitchen's own side, not its middle: a long kitchen's middle is too far from the wall it stands at
+      // (turned into a corner, a ray from its middle fell short of the window wall and put a wall outside the glass)
+      const face = (sg > 0 ? (ax === 'x' ? x1 : z1) : ax === 'x' ? x0 : z0) - sg * 0.05;
+      if (gap > 0.8 || (ax === 'x' ? has(face, cz, sg, 0) : has(cx, face, 0, sg))) continue;
       // along the edge: from the floor's corner nearest the kitchen to 0.6 m past its far end
       const lo = ax === 'x' ? z0 : x0,
         hi = ax === 'x' ? z1 : x1,
@@ -97,7 +102,10 @@ function kitchenWalls(root, stream) {
       const a = lo - bl < bh - hi ? bl : Math.max(bl, lo - 0.6),
         e = lo - bl < bh - hi ? Math.min(bh, hi + 0.6) : bh,
         L = e - a,
-        th = 0.12;
+        // as thick as the gap between the floor's edge and where the room's own walls end, so its top meets theirs
+        // flush at the corner (0.12 m where they run to the edge)
+        end = WB.isEmpty() ? at : ax === 'x' ? (sg > 0 ? WB.max.x : WB.min.x) : sg > 0 ? WB.max.z : WB.min.z,
+        th = clamp(Math.abs(at - end), 0.12, 0.4);
       const w = new T.Mesh(new T.BoxGeometry(ax === 'x' ? th : L, hgt, ax === 'x' ? L : th).translate(0, hgt / 2, 0), m);
       const along = (a + e) / 2,
         across = at - (sg * th) / 2;
