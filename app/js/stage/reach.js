@@ -17,6 +17,8 @@ import { TYPING } from '../team/life.js';
 
 const LEAN = 0.1, // radians, over the spine bones: the least a typist leans in, and the most
   MAX_LEAN = 0.12, // typing is shown, not acted out: sitting up with a slight lean, never folded over the desk
+  HAND_TO = 0.35, // a hand only goes part way to a chair it holds: a gesture, the arm never turned far from its pose
+  TAP = 0.22, // radians: how far a forearm lifts at the elbow on each keystroke
   SPLIT = [0.1, 0.25, 0.65], // how the lean is shared by the spine bones, from the hips up
   SLAB = 0.03, // the desk top's thickness: below it is free room for the knees
   CLEAR = 0.01, // the gap kept between skin and furniture (the probes are a few centimetres apart)
@@ -213,16 +215,13 @@ function reachArm([arm, fore, hand], tgt, out, w, wing = 0, tuck = 0, back = out
   aim(fore, ha, target, w);
 }
 
-const front = new T.Vector3(),
-  out = new T.Vector3(),
-  back = new T.Vector3(),
+const out = new T.Vector3(),
   pivot = new T.Vector3(),
   arm0 = new T.Vector3(),
   sp = [new T.Vector3(), new T.Vector3()],
   aims = [new T.Vector3(), new T.Vector3()],
   p = new T.Vector3(),
-  rel = new T.Vector3(),
-  tip = new T.Vector3();
+  rel = new T.Vector3();
 // where hand i (0 left, 1 right) goes: the wrist on the keyboard's front lip, the fingers on the keys; `spread`: each hand's
 // distance from the keys' middle, as a share of their width (a Minion's arms are at its sides)
 function wristSpot(k, i, v, spread = 0.42) {
@@ -231,51 +230,6 @@ function wristSpot(k, i, v, spread = 0.42) {
     .addScaledVector(k.r, (i ? 1 : -1) * k.w * spread)
     .addScaledVector(k.f, -0.01)
     .addScaledVector(UP, 0.025);
-}
-// a number from 0 to 1 that stays the same for the same n (which key a pecking finger goes to next)
-const hash = n => {
-  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
-/* This frame's spot for hand i in person c's way of typing (TYPING), and how steeply its fingers point down. */
-function typeSpot(c, k, st, i, t, v) {
-  const ph = t * st.rate * Math.PI * 2 + c.seed * 5 + i * Math.PI;
-  if (st.way === 'mouse' && i === 1 && c.mouseW > 0.01) {
-    // on the mouse: the wrist just behind it, moving it a little now and then
-    v.copy(k.mouse)
-      .addScaledVector(k.f, -0.045 + 0.008 * Math.sin(t * 1.3 + c.seed))
-      .addScaledVector(k.r, 0.012 * Math.sin(t * 0.9 + c.seed * 2))
-      .addScaledVector(UP, 0.03);
-    wristSpot(k, i, tip, st.spread).addScaledVector(UP, Math.max(0, Math.sin(ph)) * st.lift); // where it types
-    v.lerp(tip, 1 - c.mouseW);
-    return 0.34;
-  }
-  if (st.way === 'peck' && (i === 1 || st.hands === 2)) {
-    // one finger: lifted while it moves to the next key, down on it at the end of each stroke
-    const n = Math.floor(ph / (Math.PI * 2)),
-      fr = ph / (Math.PI * 2) - n,
-      key = j => [(hash(j * 2 + i + c.seed) - 0.5) * 0.7, 0.02 + hash(j * 3 + 7 + i) * 0.07],
-      [x0, z0] = key(n - 1),
-      [x1, z1] = key(n),
-      m = Math.min(1, fr / 0.6),
-      e = m * m * (3 - 2 * m);
-    v.copy(k.front)
-      .addScaledVector(k.r, (x0 + (x1 - x0) * e) * k.w + (i ? 1 : -1) * k.w * 0.08)
-      .addScaledVector(k.f, z0 + (z1 - z0) * e - 0.03)
-      .addScaledVector(UP, 0.03 + Math.sin(Math.PI * Math.min(1, fr / 0.85)) * st.lift);
-    return 0.6;
-  }
-  if (st.way === 'peck') {
-    // the hand not typing rests on the desk beside the keys
-    wristSpot(k, i, v, st.spread * 1.35).addScaledVector(k.f, -0.02);
-    return 0.2;
-  }
-  let up = Math.max(0, Math.sin(ph));
-  if (st.way === 'heavy') up = Math.sqrt(up); // up high and long, down fast
-  if (st.way === 'burst') up *= Math.min(1, Math.max(0, Math.sin(t * 2.1 + c.seed * 3) * 2 + 1.5)); // runs, then a pause
-  if (st.way === 'mouse' && c.mouseW > 0.5) up *= 0.5; // the other hand alone, slower
-  wristSpot(k, i, v, st.spread).addScaledVector(UP, up * st.lift);
-  return 0.34;
 }
 /* The least lean that brings both wrists within reach (a short-armed Minion leans more), from the pose before leaning:
    the shoulders swing forward about the chest, where most of the bend is. */
@@ -437,32 +391,16 @@ function reachKeys(c, now) {
   // bent mostly at the chest, so the belly (level with the desk top) stays back from the edge while the shoulders come in
   rig.spine.forEach((s, i) => turnWorld(s, qLean.setFromAxisAngle(k.r, -c.lean * SPLIT[SPLIT.length - rig.spine.length + i]), w));
   if (st.head) rig.neck.forEach(b => turnWorld(b, qLean.setFromAxisAngle(k.r, -st.head / rig.neck.length), w)); // eyes on the keys
+  /* The arms keep the model's own seated pose and only tap: each forearm lifts a little at the elbow in that person's
+     rhythm (TYPING), the two hands in turn. Typing is shown, not acted out: an arm turned far from the pose it was painted
+     in (reached out to the keys round a round belly) dragged the skin and overalls of the side after it and broke them. */
   for (const [i, arm] of [rig.L, rig.R].entries()) {
-    const down = typeSpot(c, k, st, i, t, front);
-    front.addScaledVector(UP, c.lift[i]);
-    // a belly in the way of a short arm: the hand goes out to the keys straight ahead of its shoulder, not round to the
-    // middle of the keyboard through the body
-    arm[0].getWorldPosition(sh);
-    const wide = rel.subVectors(sh, front).dot(k.r) * c.wing[i];
-    if (i ? wide > 0 : wide < 0) front.addScaledVector(k.r, wide);
-    // out of reach: the hand stops short at the same height (on the desk's edge or just before it), not lower
-    arm[0].getWorldPosition(sh);
-    const R = rig.len[i] * 0.97,
-      dy = front.y - sh.y;
-    if (front.distanceTo(sh) > R && Math.abs(dy) < R) {
-      dir
-        .subVectors(front, sh)
-        .setY(0)
-        .setLength(Math.sqrt(R * R - dy * dy));
-      front.set(sh.x + dir.x, front.y, sh.z + dir.z);
-    }
-    reachArm(arm, front, out.copy(k.r).multiplyScalar(i ? 1 : -1), w, c.wing[i], c.tuck[i], back.copy(k.f).negate());
-    // the hand flat over the keys, the fingers forward and a little down, not straight down into the desk
-    if (arm[3]) {
-      arm[2].getWorldPosition(ha);
-      arm[3].getWorldPosition(el);
-      aim(arm[2], el, tip.copy(ha).addScaledVector(k.f, 0.94).addScaledVector(UP, -down), w);
-    }
+    const ph = t * st.rate * Math.PI * 2 + (c.seed || 0) * 5 + i * Math.PI;
+    let up = Math.max(0, Math.sin(ph));
+    if (st.way === 'heavy') up = Math.sqrt(up);
+    if (st.way === 'burst') up *= Math.min(1, Math.max(0, Math.sin(t * 2.1 + (c.seed || 0) * 3) * 2 + 1.5));
+    if (st.way === 'peck' && i === 0 && st.hands !== 2) up *= 0.2; // the hand not pecking mostly rests
+    turnWorld(arm[1], qLean.setFromAxisAngle(k.r, -TAP * up), w);
   }
   /* what this pose runs into sets the limits for the next frame, at once when something goes through and slowly back
      once there is room: the seat's limit for the belly, the lean's for the shoulders and face, the lift for each hand */
@@ -519,7 +457,7 @@ function handTo(c, i, at, w) {
   if (!rig) return;
   const yaw = c.root.rotation.y;
   out.set(-Math.cos(yaw), 0, Math.sin(yaw)).multiplyScalar(i ? 1 : -1); // that hand's side
-  reachArm(i ? rig.R : rig.L, at, out, Math.min(1, w));
+  reachArm(i ? rig.R : rig.L, at, out, Math.min(HAND_TO, w));
 }
 
 export { handTo, holdPose, reachKeys, releaseKeys, turnWorld };

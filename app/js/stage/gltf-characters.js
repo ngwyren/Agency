@@ -65,9 +65,10 @@ function clipFor(c) {
 }
 /* How each walks, laid over the shared walk clip (WALKS, team/life.js). Read from the feet as the clip moves them: the
    one lower is the one stood on (stance, −1 left … +1 right). The whole body rocks over that foot, turned about the
-   sole so it stays planted (the waddle); above the hips the body leans, turns with the step and bobs once a step, or
-   twice when springy, so the feet are left as the clip plants them. A mood shows in it too: tired drags and droops,
-   happy bounces, angry leans in and stomps. */
+   sole so it stays planted (the waddle); above the hips the body leans and turns with the step, so the feet are left as
+   the clip plants them. No bone is moved apart from its parent (a bob lifted the spine off the hips and stretched the
+   waist into a fold): the clip's own bounce is the bounce. A mood shows in it too: tired drags and droops,
+   happy swings, angry leans in and stomps; a walk style's bounce and double no longer apply here. */
 const MOODS = {
   tired: { bounce: 0.3, double: 0, sway: 1.4, lean: 0.08, twist: 0.5 },
   sleepy: { bounce: 0.3, double: 0, sway: 1.5, lean: 0.1, twist: 0.5 },
@@ -79,13 +80,10 @@ const GAIT_KEYS = ['bounce', 'double', 'sway', 'lean', 'twist'],
   foot = [new T.Vector3(), new T.Vector3()],
   pivot = new T.Vector3(),
   turned = new T.Vector3(),
-  lift3 = new T.Vector3(),
   hipsQ = new T.Quaternion(),
   rootQ = new T.Quaternion(),
   bend = new T.Quaternion(),
-  ge = new T.Euler(),
-  m3 = new T.Matrix3(),
-  m4 = new T.Matrix4();
+  ge = new T.Euler();
 function gait(c, dt) {
   const walk = c.w.walk;
   if (c.feet === undefined) {
@@ -123,8 +121,6 @@ function gait(c, dt) {
   c.stance += (raw - c.stance) * (1 - Math.exp(-dt * 16));
   const st = c.stance,
     side = Math.sign(foot[1].x - foot[0].x) || -1,
-    a = Math.abs(st),
-    bob = g.bounce * MECH.bounce * ((1 - g.double) * a + g.double * (2 * a - 1) ** 2) * walk,
     roll = -g.sway * st * side * walk * MECH.swing;
   // rocked over the standing foot: turned about its sole, which stays where it is (none of it left as st crosses 0)
   c.model.rotation.set(0, 0, roll);
@@ -141,19 +137,15 @@ function gait(c, dt) {
   bend.setFromEuler(ge);
   hipsQ.invert().multiply(rootQ); // the person's frame, seen from the hips
   // kept as the clip left it, to go back before the next frame (unGait): the mixer writes a bone only when the clip's
-  // value changes, so a lift left on would pile up step after step and stretch the body
-  const h = c.gaitHeld || (c.gaitHeld = { p: new T.Vector3(), q: new T.Quaternion(), on: false });
-  h.p.copy(c.spine.position);
+  // value changes, so a turn left on would pile up step after step
+  const h = c.gaitHeld || (c.gaitHeld = { q: new T.Quaternion(), on: false });
   h.q.copy(c.spine.quaternion);
   h.on = true;
   c.spine.quaternion.premultiply(bend.premultiply(hipsQ).multiply(hipsQ.invert()));
-  m3.setFromMatrix4(m4.copy(hips.matrixWorld).invert());
-  c.spine.position.add(lift3.set(0, bob * c.root.scale.y, 0).applyMatrix3(m3));
 }
 function unGait(c) {
   const h = c.gaitHeld;
   if (!h || !h.on) return;
-  c.spine.position.copy(h.p);
   c.spine.quaternion.copy(h.q);
   h.on = false;
 }
@@ -210,6 +202,7 @@ function useCharacterModel(id, gltf) {
   const face = rigFace(model, meta.face);
   model.traverse(o => {
     if (!o.isMesh) return;
+    if (o.isSkinnedMesh) armsOffBody(o);
     o.castShadow = !(o.material && o.material.transparent); // a clear lens casts no shadow
     o.receiveShadow = true;
     o.frustumCulled = false;
@@ -228,6 +221,7 @@ function useCharacterModel(id, gltf) {
   if (c.top0 === undefined) c.top0 = c.top;
   c.model = model;
   c.reach = undefined; // the new model's arm bones are found when it first types (reach.js)
+  c.squeeze = undefined; // and its skin's width when it first sits between armrests (chairs.js)
   c.feet = undefined; // and its feet when it first walks
   c.gaitHeld = undefined;
   c.root.add(model);
@@ -253,9 +247,61 @@ function useCharacterModel(id, gltf) {
   }
 }
 
-/* The overalls ride the chest, not the arms: the model paints some of the straps onto the shoulder, upper arm and
-   forearm bones, so an arm reaching for the keys dragged its strap out along itself. That share goes to the top of the
-   spine, which carries the chest. Once per geometry (clones share it). */
+/* The body is painted partly onto the arm bones round the armpits, so an arm raised to the keys pulled the side of the
+   belly (skin and overalls alike) after it into a fold. A vertex held only a little by its arm stays with the body: that
+   share of the arm goes to the shoulder on the same side, fading in so the arm's own tube keeps its weights. The same
+   rule for every mesh, so the overalls stay on the skin under them. Once per geometry (clones share it). */
+const ARM_KEEP = [0.3, 0.8]; // an arm's total share of a vertex: below the first it stays with the body, above the second with the arm
+function armsOffBody(o) {
+  const g = o.geometry,
+    si = g.attributes.skinIndex,
+    sw = g.attributes.skinWeight;
+  if (!si || !sw || !o.skeleton || g.userData.armsOffBody) return;
+  g.userData.armsOffBody = true;
+  const bones = o.skeleton.bones,
+    side = bones.map(b => (/(Left|Right)(Arm|ForeArm|Hand)/.exec(b.name || '') || [])[1]),
+    to = { Left: -1, Right: -1 };
+  for (const s of ['Left', 'Right']) to[s] = bones.findIndex(b => new RegExp(s + 'Shoulder$').test(b.name || ''));
+  const w = [0, 0, 0, 0];
+  for (let i = 0; i < si.count; i++) {
+    let arm = 0,
+      who = null;
+    for (let k = 0; k < 4; k++) {
+      w[k] = sw.getComponent(i, k);
+      const s = side[si.getComponent(i, k)];
+      if (s && w[k] > 0) {
+        arm += w[k];
+        who = s;
+      }
+    }
+    if (!who || to[who] < 0 || arm >= ARM_KEEP[1]) continue;
+    const x = Math.min(1, Math.max(0, (arm - ARM_KEEP[0]) / (ARM_KEEP[1] - ARM_KEEP[0]))),
+      keep = x * x * (3 - 2 * x);
+    let moved = 0;
+    for (let k = 0; k < 4; k++)
+      if (side[si.getComponent(i, k)]) {
+        moved += w[k] * (1 - keep);
+        w[k] *= keep;
+      }
+    // into the shoulder's slot if it has one, else an empty slot (an arm's, if it gave all), else the body bone holding most
+    let slot = -1;
+    for (let k = 0; k < 4 && slot < 0; k++) if (si.getComponent(i, k) === to[who]) slot = k;
+    for (let k = 0; k < 4 && slot < 0; k++) if (w[k] < 1e-4) slot = k;
+    if (slot >= 0 && si.getComponent(i, slot) !== to[who]) {
+      si.setComponent(i, slot, to[who]);
+      w[slot] = 0;
+    }
+    if (slot < 0) for (let k = 0; k < 4; k++) if (!side[si.getComponent(i, k)] && (slot < 0 || w[k] > w[slot])) slot = k;
+    if (slot < 0) continue;
+    w[slot] += moved;
+    for (let k = 0; k < 4; k++) sw.setComponent(i, k, w[k]);
+  }
+  si.needsUpdate = sw.needsUpdate = true;
+}
+
+/* The overalls follow the skin under them, as the model paints them, except that a few strap vertices are painted onto
+   the forearm and hand: an arm reaching for the keys tore those out of the strap into a spike. Their share goes to the
+   upper arm on that side, as the skin there has it. Once per geometry (clones share it). */
 function strapsOnBody(o) {
   const g = o.geometry,
     si = g.attributes.skinIndex,
@@ -263,8 +309,10 @@ function strapsOnBody(o) {
   if (!si || !sw || g.userData.strapsOnBody) return;
   g.userData.strapsOnBody = true;
   const bones = o.skeleton.bones,
-    chest = bones.findIndex(b => /Spine2$/.test(b.name || '')),
-    to = bones.map(b => (chest >= 0 && /(Left|Right)(Shoulder|Arm|ForeArm|Hand)/.test(b.name || '') ? chest : -1));
+    to = bones.map(b => {
+      const m = /(Left|Right)(ForeArm|Hand)/.exec(b.name || '');
+      return m ? bones.findIndex(x => new RegExp(m[1] + 'Arm$').test(x.name || '')) : -1;
+    });
   for (let i = 0; i < si.count; i++)
     for (let k = 0; k < 4; k++) {
       const j = to[si.getComponent(i, k)];
