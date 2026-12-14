@@ -611,9 +611,13 @@ async function loadOffice(buf, name, streamed) {
   });
   for (const o of baked) {
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
-    const map = (src && src.map) || null,
-      tint = map ? 0xffffff : (src && src.color) || 0xffffff;
     const again = /floor/i.test(o.name) ? floorLight : /wall/i.test(o.name) ? wallLight : null;
+    // stream.json "lightScale": the light was baked that many times dimmer, so an 8-bit picture holds sun and shade apart
+    // instead of clipping both to white; multiplied back here, and the tone curve rolls the brightest off softly
+    const map = (src && src.map) || null,
+      tint = new T.Color(map ? 0xffffff : (src && src.color) || 0xffffff).multiplyScalar(
+        (again && streamed && streamed.st.lightScale) || 1,
+      );
     if (again && map) {
       map.image = again; // the same texture (its sampling, its colour space), a new picture
       map.needsUpdate = true;

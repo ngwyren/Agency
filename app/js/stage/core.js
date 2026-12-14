@@ -60,8 +60,10 @@ function createRenderer() {
 
 const scene = new T.Scene();
 const camera = new T.OrthographicCamera(-10, 10, 10, -10, -400, 400);
-const hemi = new T.HemisphereLight(0xffffff, 0xd4dae6, 1.45);
-const sun = new T.DirectionalLight(0xffffff, 2.35);
+// a warm sun and a faintly cool sky, the same pair the floor and wall light was baked with (bake_stream_light.py --sun/--sky),
+// so the furniture sits in the same light as the room around it
+const hemi = new T.HemisphereLight(0xf0f4ff, 0xd4dae6, 1.45);
+const sun = new T.DirectionalLight(0xfff0dc, 2.35);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004;

@@ -4,7 +4,7 @@ their UVs). The app lays the pictures over the shell's (stream.json "floorLight"
 
 Run (scene = the app's scene folder, with stream.json and stream/):
   blender -b --factory-startup --disable-autoexec -P bake_stream_light.py -- <scene> <out dir> [--px 2048] [--samples 96]
-  [--level 1] [--only floor|walls]
+  [--level 1] [--only floor|walls] [--sky strength[,r,g,b]] [--sun strength[,r,g,b]] [--scale k]
 Writes <out>/floor_light.jpg (2048 x 1499) and <out>/walls_light.jpg (2048 x 2048), the sizes of the shell's own pictures.
 """
 import bpy, json, math, os, re, sys
@@ -70,8 +70,16 @@ print('placed', len(st['instances']), 'copies of', len(lib), 'models')
 S.render.engine = 'CYCLES'; S.cycles.device = 'CPU'; S.cycles.samples = SAMPLES
 S.render.use_simplify = True; S.cycles.texture_limit_render = '1024'
 w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True
-w.node_tree.nodes['Background'].inputs[0].default_value = (.95, .95, .96, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 1.2
-sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = 3.2; sun.data.angle = .2
+# --sky / --sun: strength and colour ("strength" or "strength,r,g,b" in linear light); the defaults are the original look
+def light(k, d):
+    v = [float(x) for x in opt(k, d).split(',')]
+    return v[0], (v[1:4] if len(v) >= 4 else [1, 1, 1])
+SKY, SKYC = light('--sky', '1.2,.95,.95,.96'); SUN, SUNC = light('--sun', '3.2')
+# --scale k: bake the light k times dimmer, and the app (stream.json "lightScale") multiplies it back. An 8-bit picture stops
+# at 1: at full strength two thirds of the floor came out pure white, sun patch and shade alike, and the room looked flat.
+SCALE = float(opt('--scale', 1)); SKY /= SCALE; SUN /= SCALE
+w.node_tree.nodes['Background'].inputs[0].default_value = (*SKYC, 1); w.node_tree.nodes['Background'].inputs[1].default_value = SKY
+sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = SUN; sun.data.color = SUNC; sun.data.angle = .2
 sun.rotation_euler = (math.radians(50), 0, math.radians(-35)); S.collection.objects.link(sun)
 S.view_settings.view_transform = 'AgX'
 
