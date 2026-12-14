@@ -6,7 +6,7 @@ import { setShadowMapSize } from './lighting.js';
 
 /* DMC Render: the app's own frame graph on WebGPU (WebGL 2 when WebGPU is missing):
    prepass:  normals + motion + depth
-   GTAO:     ground-truth ambient occlusion at half resolution, fed into the lighting (ambient light only, like a game engine)
+   GTAO:     ground-truth ambient occlusion at half resolution, laid over the lit image as contact shadow
    main:     the lit scene, plus metalness/roughness for reflections
    SSR:      screen-space reflections on glossy surfaces (floor, glass, metal)
    TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
@@ -68,9 +68,15 @@ function makeEngine() {
     .add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(-1, 1)))).r)
     .add(aoTex.sample(F.screenUV.add(px)).r)
     .mul(0.25);
-  // contact shadows: the baked floor and walls are unlit, so the live AO is also multiplied over the final image (gently)
-  const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, 0.5)), color.a),
-    ssr = ssrPass.rgb;
+  // Reflections only where they read as reflections: metal (the poured floor is 0.3 metal) and near-mirror surfaces (glass,
+  // black gloss). On satin paint and stone (the kitchen fronts at roughness 0.32, the marble at 0.22) the traced image,
+  // blurred by roughness and traced at half resolution, came out as grey smears; those keep the environment's light.
+  const ssrMask = F.max(F.smoothstep(0.15, 0.25, mr.r), F.float(1).sub(F.smoothstep(0.08, 0.16, mr.g)));
+  // contact shadows: AO is multiplied over the lit image (the baked floor and walls are unlit, so this is how it reaches
+  // them). It is not fed into the materials' lighting: there it also occludes the environment's reflection, and on the
+  // satin white kitchen doors GTAO's slight slope across flat faces became dark X-shaped blotches.
+  const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, 0.6)), color.a),
+    ssr = ssrPass.rgb.mul(ssrMask);
   // the level comes from the graphics settings (gfx above); a slow machine steps down a level only after resolution
   let level =
     window.__debug && window.__debug.level != null ? ((gfx.mode = 'fixed'), clamp(window.__debug.level | 0, 0, 2)) : gfxStart();
@@ -117,7 +123,6 @@ function makeEngine() {
     ssrPass.resolutionScale = ultra ? 1 : 0.5;
     ssrPass.quality.value = ultra ? 0.8 : 0.5;
     setShadowMapSize(ultra ? 4096 : 2048);
-    main.contextNode = level >= 1 ? F.builtinAOContext(aoTerm) : null;
     // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
     // jittered and never averaged, so the office's outline used to crawl (the shading audit's flicker map lit it up red)
     const o = outputs[level]();
