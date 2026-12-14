@@ -107,7 +107,10 @@ function makeEngine() {
   /* colour grade, in linear light before the tone curve (white balance and saturation belong there): a touch warmer and a
      touch richer, since AgX greys colours out a little, and a hint more contrast. No noise, a few instructions a pixel. */
   const grade = c => (F.cdl ? F.cdl(F.vec4(c, 1), F.vec3(1.02, 1, 0.975), F.vec3(0), F.vec3(1.04), F.float(1.1)).rgb : c);
-  const glow = () => FX.bloom(finite(color, 16), 0.14, 0.3, 1.05); // 16: a lone glint glows, it does not flood the screen
+  // Only real glints glow: lit white walls, floor and doors reach 1.1-1.5 here (baked light plus sun), so the old threshold of
+  // 1.05 made the whole room glow and High looked hazy next to Medium (the darkest 2 % of a kitchen close-up rose from 67 to
+  // 118 of 255). 16: a lone glint glows, it does not flood the screen.
+  const glow = () => FX.bloom(finite(color, 16), 0.14, 0.3, 1.5);
   let traa = null,
     resetIn = 0; // kept so its history can be dropped (see resetHistory)
   const beauty = finite(F.vec4(shaded.rgb.add(ssr), color.a));
