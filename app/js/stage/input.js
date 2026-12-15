@@ -1,4 +1,4 @@
-/* Mouse, touchpad and keys: picking people, hover, pinch and two-finger pan, keyboard moves. */
+/* Mouse, touchpad and keys: picking people, hover, pinch to zoom, two fingers to turn the view, keyboard moves. */
 import { $ } from '../lib/dom.js';
 import { clamp } from '../lib/util.js';
 import { focusOn, resetView, rotateView, zoomBy } from './camera.js';
@@ -29,10 +29,12 @@ function pick(ev) {
    wheelDelta in whole 120s that is not the touchpad's -3 ratio (macOS gives a mouse wheel fine, fractional deltaY, which
    alone would read as a touchpad and move the office instead). */
 let zGoal = 0,
-  zRaf = 0;
+  zRaf = 0,
+  zLive = false; // false once a pinch or a swipe has taken over: the easing ends where it is
 const zAt = [0, 0];
 function zoomStep() {
   zRaf = 0;
+  if (!zLive) return;
   const z = camera.zoom + (zGoal - camera.zoom) * 0.3,
     done = Math.abs(zGoal - z) < zGoal * 0.002;
   zoomAt(zAt[0], zAt[1], done ? zGoal : z);
@@ -41,15 +43,20 @@ function zoomStep() {
   if (!done) zRaf = requestAnimationFrame(zoomStep);
 }
 function wheelZoom(cx, cy, notches) {
-  zGoal = clamp((zRaf ? zGoal : camera.zoom) * Math.pow(1.18, -notches), controls.minZoom, controls.maxZoom);
+  zGoal = clamp((zRaf && zLive ? zGoal : camera.zoom) * Math.pow(1.18, -notches), controls.minZoom, controls.maxZoom);
+  zLive = true;
   zAt[0] = cx;
   zAt[1] = cy;
   if (!zRaf) zRaf = requestAnimationFrame(zoomStep);
 }
-/* touchpad: two fingers move the office and a pinch zooms at the cursor, as in a map; a mouse wheel still zooms. A pinch
-   comes as a wheel event with ctrlKey set (Chrome, Edge, Firefox) or as gesture events (Safari). Two-finger scrolling is told
-   from a wheel by its feel: sideways movement, fine or fractional steps, or the -3 ratio Chrome and Safari give a touchpad;
-   once seen, the rest of that swipe counts too. Caught before MapControls (capture on the parent), which would zoom. */
+/* touchpad, as on a MacBook: a pinch zooms at the cursor, two fingers sliding turn the view (sideways) and tilt it (up and
+   down), and moving the office is the left-button drag MapControls already does: on macOS that is a click-and-drag, or three
+   fingers once "Three-finger drag" is on in the system's trackpad settings (a page is never told about three fingers, the
+   system turns them into that drag); Shift with two fingers moves it too. A mouse wheel still zooms. A pinch comes as a
+   wheel event with ctrlKey set (Chrome, Edge, Firefox) or as gesture events (Safari, which also reports the twist of the
+   two fingers). Two-finger sliding is told from a wheel by its feel: sideways movement, fine or fractional steps, or the -3
+   ratio Chrome and Safari give a touchpad; once seen, the rest of that swipe counts too. Caught before MapControls (capture
+   on the parent), which would zoom. */
 const padRay = new T.Raycaster(),
   floorAt = (cx, cy, out) => {
     const r = canvas.getBoundingClientRect();
@@ -87,11 +94,31 @@ function padPan(dx, dy) {
   camera.position.x += mx;
   camera.position.z += mz;
 }
+/* Turn the view about the point it looks at: dx sideways, dy up and down, in the pixels the fingers slid, kept between the
+   same tilts as the mouse. At half the speed of a right-button drag: a swipe across a trackpad reports far more pixels than a
+   hand moves a mouse (and coasts on after the fingers lift), so one swipe turns the office about a quarter round, not over. */
+const PAD_TURN = 0.5,
+  orb = new T.Spherical(),
+  orbOff = new T.Vector3();
+function padOrbit(dx, dy) {
+  const k = ((2 * Math.PI) / Math.max(1, canvas.clientHeight)) * controls.rotateSpeed * PAD_TURN;
+  orb.setFromVector3(orbOff.copy(camera.position).sub(controls.target));
+  orb.theta += dx * k;
+  orb.phi = clamp(orb.phi + dy * k, controls.minPolarAngle, controls.maxPolarAngle);
+  camera.position.copy(controls.target).add(orbOff.setFromSpherical(orb));
+  camera.lookAt(controls.target);
+}
 let padUntil = 0,
-  gestZ = 1;
+  gestZ = 1,
+  gestR = 0, // Safari's twist so far, in degrees, and whether this gesture has turned into one
+  gestTurn = false;
 const takeOver = () => {
   G.follow = null;
   tweens.length = 0;
+};
+// a wheel's zoom still easing in would pull against the pinch or the swipe that follows it: it stops where it is
+const stopWheelZoom = () => {
+  zLive = false;
 };
 canvas.parentElement.addEventListener(
   'wheel',
@@ -104,6 +131,7 @@ canvas.parentElement.addEventListener(
       e.preventDefault();
       e.stopImmediatePropagation();
       takeOver();
+      stopWheelZoom();
       zoomAt(e.clientX, e.clientY, camera.zoom * Math.exp(-clamp(e.deltaY * px, -50, 50) * 0.01));
       controls.dispatchEvent({ type: 'change' });
       wake();
@@ -135,7 +163,12 @@ canvas.parentElement.addEventListener(
     e.preventDefault();
     e.stopImmediatePropagation();
     takeOver();
-    padPan(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, e.shiftKey && !e.deltaX ? 0 : e.deltaY);
+    stopWheelZoom();
+    // fingers sliding right give a negative deltaX (the page would scroll with them): the view turns the way a drag would
+    const sx = clamp(e.deltaX * px, -120, 120),
+      sy = clamp(e.deltaY * px, -120, 120);
+    if (e.shiftKey) padPan(sx, sy);
+    else padOrbit(sx, sy);
     controls.dispatchEvent({ type: 'change' });
     wake();
   },
@@ -144,11 +177,27 @@ canvas.parentElement.addEventListener(
 canvas.addEventListener('gesturestart', e => {
   e.preventDefault();
   gestZ = camera.zoom;
+  gestR = 0;
+  gestTurn = false;
   takeOver();
-}); // Safari's pinch
+  stopWheelZoom();
+}); // Safari's pinch and twist
 canvas.addEventListener('gesturechange', e => {
   e.preventDefault();
   zoomAt(e.clientX, e.clientY, gestZ * e.scale);
+  // the twist (degrees, clockwise positive) turns the view with the fingers, once past the few degrees any pinch wobbles by
+  const rot = e.rotation || 0;
+  if (!gestTurn && Math.abs(rot) > 6) {
+    gestTurn = true;
+    gestR = rot;
+  }
+  if (gestTurn) {
+    orb.setFromVector3(orbOff.copy(camera.position).sub(controls.target));
+    orb.theta += ((rot - gestR) * Math.PI) / 180;
+    gestR = rot;
+    camera.position.copy(controls.target).add(orbOff.setFromSpherical(orb));
+    camera.lookAt(controls.target);
+  }
   controls.dispatchEvent({ type: 'change' });
   wake();
 });

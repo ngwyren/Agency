@@ -220,9 +220,11 @@ function openHelp() {
   const rows = [
     ['Kéo chuột trái', 'Di chuyển văn phòng'],
     ['Nhấn giữ chuột giữa (hoặc chuột phải, Shift) + kéo', 'Xoay góc nhìn'],
-    ['Lăn chuột giữa, hoặc chụm hai ngón', 'Phóng to, thu nhỏ'],
+    ['Lăn chuột giữa', 'Phóng to, thu nhỏ'],
     ['Bấm đúp chuột phải', 'Về góc nhìn ban đầu'],
-    ['Vuốt hai ngón trên touchpad', 'Di chuyển văn phòng'],
+    ['Touchpad: chụm hai ngón ra, vào', 'Phóng to, thu nhỏ'],
+    ['Touchpad: vuốt hai ngón', 'Xoay góc nhìn'],
+    ['Touchpad: kéo ba ngón, hoặc Shift + vuốt hai ngón', 'Di chuyển văn phòng'],
     ['W A S D hoặc phím mũi tên', 'Di chuyển'],
     ['Q và E', 'Xoay 45 độ'],
     ['Bấm vào một người', 'Xem họ đang làm gì, giao việc riêng'],
@@ -238,6 +240,9 @@ function openHelp() {
       { class: 'kbd' },
       rows.flatMap(([a, b]) => [h('b', { text: a }), h('span', { text: b })]),
     ),
+    h('p', {
+      text: 'Kéo ba ngón trên MacBook cần bật một lần trong macOS: Cài đặt hệ thống → Trợ năng → Điều khiển con trỏ → Tùy chọn bàn di chuột → Kiểu kéo: Kéo bằng ba ngón. Chưa bật thì nhấn giữ bàn di chuột rồi kéo, hoặc giữ Shift và vuốt hai ngón.',
+    }),
     h('p', { text: 'Trên điện thoại: một ngón để kéo, hai ngón để phóng to và xoay.' }),
   );
 }

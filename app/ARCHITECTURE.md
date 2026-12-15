@@ -87,7 +87,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `pipeline.js` | DMC Render: prepass → GTAO → pass chính → SSR → TRAA → bloom → SMAA → chỉnh màu. |
 | `graphics.js` | Mức đồ hoạ Low/Medium/High, độ phân giải, chế độ Tự động giữ FPS. |
 | `lighting.js` | Mặt trời, đèn phụ, bóng mềm (khung bóng theo màn hình), ánh sáng môi trường. |
-| `materials.js` | Vật liệu dùng chung, hình cơ bản, texture vẽ bằng canvas, sửa vật liệu của model. |
+| `materials.js` | Vật liệu dùng chung, hình cơ bản, texture vẽ bằng canvas, sửa vật liệu của model. `prepMaterials` cũng bật lọc bất đẳng hướng 8× cho mọi texture của model và vỏ phòng (hầu hết bề mặt được nhìn nghiêng: mặt bàn, thảm, đá, ảnh ánh sáng sàn), đặt trước lần vẽ đầu tiên của texture. |
 | `geometry.js` | Instancing, gộp mesh tĩnh, giải phóng, bounds. |
 | `office.js` | Nạp văn phòng (`.glb` hoặc bản tải theo luồng), điểm neo, khu vực, lưới đi lại. Khi bố trí lại đồ đạc mà không dựng lại vỏ phòng, `stream.json` ghi thêm: `marks` (điểm neo dời chỗ: tên → [x, z], giữ hướng; tên → [x, z, độ] để quay luôn hướng ngồi, 0 là hướng +z, 90 là hướng +x, vd. bàn Giám đốc xoay một góc vuông; hoặc tên → tên điểm neo khác để lấy chỗ và hướng của điểm đó, vd. đổi ghế họp để người tới trước ngồi ghế sâu, không ai phải chen qua lưng người đã ngồi; tên có thể là `SEAT_…`, `MEET_…`, `ZONE_…` hay `POI_…`, `POI_x.001` là chỗ thứ hai cùng loại; tên người đọc qua bảng `NAMES` như khi đọc vỏ phòng, nên `SEAT_Daniel` là chỗ của Michael), `shellHide` (phần vỏ phòng bỏ đi, theo tên trong Blender), `shellMove` (phần vỏ phòng dời đi: tên → [dx, dz] mét, vd. vách giữa dãy bàn khi dời cả dãy) và `floorLight`, `wallLight` (ảnh ánh sáng sàn, tường vẽ lại cho cách bày mới, cùng cỡ và cùng UV với ảnh trong vỏ phòng; `blender/bake_stream_light.py` dựng lại phòng từ `stream.json`, đồ đạc ở mức LOD 1, rồi bake bằng Cycles với đúng đèn của `build_office_plan.py`; `--sky`, `--sun` đổi cường độ và màu trời, nắng, `--scale k` bake tối đi k lần để ảnh 8 bit không bị cháy trắng, và `lightScale` trong `stream.json` nhân lại khi hiển thị. Bản hiện tại: `--scale 4 --sky 0.6,.85,.9,1.0 --sun 6,1.0,.9,.75`, `lightScale` 2.4; đèn của app trong `core.js` cùng tông nắng ấm, trời hơi lạnh). `blender/stream_lods.cjs` giữ nguyên các mục này khi tạo lại manifest. |
 | `stream.js` | Tải theo luồng: mỗi model ở mức chi tiết vừa đủ cho số điểm ảnh nó chiếm. Trong `stream.json`, một model có thể ẩn bớt phần của nó (`hide`, theo tên) và đặt mặt bếp vẽ sẵn (`hob`, hộp trong toạ độ của model). |
@@ -110,7 +110,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
 | `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
 | `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. |
-| `input.js` | Chuột, touchpad, phím: chọn người, hover, chụm, vuốt. |
+| `input.js` | Chuột, touchpad, phím: chọn người, hover. Touchpad kiểu MacBook: chụm hai ngón phóng to tại con trỏ, vuốt hai ngón xoay và nghiêng góc nhìn, Shift + hai ngón di chuyển; kéo ba ngón là thao tác kéo chuột trái của macOS (bật "Kéo bằng ba ngón" trong Trợ năng), trang web không nhận được sự kiện ba ngón. Safari báo thêm góc vặn hai ngón (`gesturechange.rotation`). |
 | `mechanics.js` | Áp dụng, lưu, đặt lại quy luật; tốc độ đi của từng người (`paceOf`), không nhanh hơn nhịp bước của clip đi bộ cho phép. |
 | `clock.js` | Đồng hồ của nhân vật (test cho chạy nhanh hơn). |
 | `debug.js` | Móc cho các bài test (`window.__debug`). |
@@ -298,8 +298,9 @@ sh app/vendor/build/build.sh three.js
 | `cd app && npx eslint@9 js` | Tên chưa khai báo, gán vào import, biến thừa, đọc trước khi khai báo | vài giây |
 | `cd app && npx prettier@3 --check "js/**/*.js" "css/*.css"` | Định dạng | vài giây |
 | `node app/test/ui-test.cjs` | Cả quy trình trên giao diện, dùng Claude giả (`mock-runtime.js`): giao việc, họp, làm, duyệt, sửa, giao thẳng, thẻ, tab, phím, tải lại | 3–6 phút |
+| `node app/test/input-test.cjs` | Touchpad và chuột bằng sự kiện giả lập: chụm phóng to tại con trỏ, hai ngón xoay và nghiêng trong giới hạn, Shift + hai ngón và kéo chuột trái di chuyển, bánh xe chuột, sự kiện gesture của Safari | 1–2 phút |
 | `node app/test/shadow-test.cjs` | Khung bóng phủ hết màn hình ở mọi góc, khi zoom và kéo; kéo camera thì bóng không trườn | 3–5 phút |
 | `node app/test/engine-test.cjs` | 3 mức đồ hoạ × 2 độ phân giải, NaN, vùng đen, vật lý, quy luật, chỗ nghỉ | 15–25 phút |
 | `node app/test/shading-audit.cjs` | Nhấp nháy, độ hạt khi camera đứng yên | khoảng 40 phút |
 
-Sửa code thì ít nhất chạy `structure-test` và `eslint`. Sửa giao diện hay quy trình thì chạy thêm `ui-test`. Sửa phần 3D thì chạy `engine-test`. Sửa bóng hay khử răng cưa thì chạy `shadow-test` và `shading-audit`. Ba bài test 3D cần Playwright và bộ văn phòng tải theo luồng (xem README).
+Sửa code thì ít nhất chạy `structure-test` và `eslint`. Sửa giao diện hay quy trình thì chạy thêm `ui-test`. Sửa chuột, touchpad hay phím điều khiển góc nhìn thì chạy `input-test`. Sửa phần 3D thì chạy `engine-test`. Sửa bóng hay khử răng cưa thì chạy `shadow-test` và `shading-audit`. Ba bài test 3D cần Playwright và bộ văn phòng tải theo luồng (xem README).

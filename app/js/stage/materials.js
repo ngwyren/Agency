@@ -168,8 +168,22 @@ function hitBox(parent, list, id, x, z, w, d, hh = 1.7) {
   list.push(o);
   return o;
 }
+/* Nearly every texture here is seen at a slant (desk tops, rugs, stone, book spines, the light baked onto the floor): plain
+   mip-mapping then picks a mip small enough for the squashed direction and blurs the other one with it. 8x anisotropic
+   filtering keeps the grain sharp along the view, for a few more texture reads on slanted pixels only. Set before a
+   texture's first draw (the sampler is made from it then). */
+const TEX_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap'],
+  ANISO = 8;
+function sharpTextures(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material))
+      if (m) for (const k of TEX_SLOTS) if (m[k] && m[k].isTexture && m[k].anisotropy < ANISO) m[k].anisotropy = ANISO;
+  });
+}
 // refractive glass, cut-outs and mirror-like tops, fixed the same way for a whole office file and for each streamed model
 function prepMaterials(root) {
+  sharpTextures(root);
   // refractive glass (transmission) samples what is behind it, and here that is the see-through canvas, so it shows as a black disc:
   // render glass as plain see-through glass instead, and anything else marked refractive (plant stems) as solid
   root.traverse(o => {
