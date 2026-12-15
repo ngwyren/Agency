@@ -39,7 +39,28 @@ const gfx = {
   fastN: 0,
   climbedAt: 0,
   blocked: {},
+  work: 0, // ms of the processor's own work in a frame (script and handing the frame to the GPU), smoothed
+  screen: 0, // ms between two refreshes of this screen, once known
+  cap: 0, // a frame time that lower graphics did not shorten (see gfxStep): the frames are held back by something else
+  held: 0, // the frame time at the last step down
+  noGain: 0, // steps down in a row that left the frame time as it was
+  from: -1, // the step that row began on
+  cut: false, // Auto itself turned the shadows off during that row
 };
+/* The screen's refresh interval: the shortest steady gap between animation frames seen so far (the middle one of five in a
+   row, so a lone short gap after a long frame does not count). Read on every animation frame, drawn or not: before the office
+   has loaded the page has nothing to draw, and its frames come exactly as fast as the screen refreshes. */
+const beat = new Float32Array(5),
+  beatSorted = new Float32Array(5);
+let beatN = 0;
+function gfxBeat(dt) {
+  if (!(dt > 2 && dt < 100)) return;
+  beat[beatN++ % 5] = dt;
+  if (beatN < 5) return;
+  beatSorted.set(beat);
+  beatSorted.sort();
+  if (!gfx.screen || beatSorted[2] < gfx.screen) gfx.screen = beatSorted[2];
+}
 const pixelsFor = (tier, share) => {
   const pr = Math.min(DPR_CAP, Math.min(DPR_CAP, 1.5) * share);
   return tier >= 1 ? Math.max(Math.min(1, DPR_CAP), pr) : Math.max(0.6, pr);
@@ -75,7 +96,8 @@ const gfxCalm = (ms = 2500) => {
   gfx.calm = Math.max(gfx.calm, performance.now() + ms);
   gfx.slowN = gfx.fastN = 0;
 }; // loads and shader compiles stall the page: not the GPU's fault
-function gfxWatch(ft, now) {
+function gfxWatch(ft, now, work) {
+  if (work < 250) gfx.work += (work - gfx.work) * (gfx.work ? 0.08 : 1);
   if (ft > 250) {
     if (!gfx.long) {
       gfx.long = true;
@@ -88,21 +110,37 @@ function gfxWatch(ft, now) {
   gfx.jit += (Math.abs(ft - gfx.avg) - gfx.jit) * 0.08;
   gfx.fps = 1000 / gfx.avg;
   if (gfx.mode !== 'auto' || engine === null || now < gfx.calm) return;
-  // a browser saving battery holds a dead-steady 30 fps (Low Power Mode, battery saver): that is a cap, not a slow GPU;
-  // a screen refreshing at 48, 45 or 40 Hz holds its frame time just as steadily (frames that miss a 60 Hz refresh alternate
-  // 17 and 33 ms instead): that is the screen, not a slow GPU
-  let capped = gfx.jit < 2 && Math.abs(gfx.avg - 33.3) < 2.5;
-  for (const p of SCREEN_MS) capped = capped || (gfx.jit < 2 && Math.abs(gfx.avg - p) < 0.8);
+  /* Slow frames that come dead steady are not always a slow GPU. Lower graphics would cost picture and win nothing when:
+     - the frames come as fast as this page has ever seen them come (gfx.screen): a browser saving battery holds 30 a second
+       (Low Power Mode, battery saver), a 40 to 50 Hz screen holds its own rate;
+     - lower graphics were tried and changed nothing (gfx.cap, set in gfxStep).
+     A screen known to refresh faster that shows a steady 30 or 40 a second is something else: a GPU that misses every other
+     refresh, and it must step down. (Any steady 30 or 40 used to count as a cap, whatever the screen: a laptop that could
+     not hold a step it had climbed to then stayed on that step at 30 frames a second.) */
+  const steady = gfx.jit < 2;
+  if (gfx.cap && gfx.avg < gfx.cap * 0.8) gfx.cap = 0; // the frames come faster again: what held them back is gone
+  let capped;
+  if (gfx.cap) capped = gfx.avg < gfx.cap + 2.5;
+  else if (gfx.screen) capped = steady && gfx.avg < gfx.screen + 1.5;
+  else {
+    // the screen's rate is not known yet: take the usual caps for one (30 a second, and 48, 45 and 40 Hz screens)
+    capped = steady && Math.abs(gfx.avg - 33.3) < 2.5;
+    for (const p of SCREEN_MS) capped = capped || (steady && Math.abs(gfx.avg - p) < 0.8);
+  }
   if (gfx.avg > 21 && !capped) {
     gfx.fastN = 0;
     if (++gfx.slowN > 30) gfxStep(1, now);
   } // under ~48 fps for half a second: step down. (It was 40: between 40 and 60 a 60 Hz screen shows frames for one
   // refresh and then two, unevenly, and that reads as stutter, not as a lower frame rate)
-  else if (gfx.avg < 18.5) {
-    gfx.slowN = 0;
-    if (++gfx.fastN > 360) gfxStep(-1, now);
-  } // a steady 60 for ~6 s: try one step up
-  else gfx.slowN = gfx.fastN = 0;
+  else {
+    gfx.held = gfx.noGain = 0; // the frames are fine, or held: a later step down starts a new row
+    gfx.cut = false;
+    if (gfx.avg < 18.5) {
+      gfx.slowN = 0;
+      if (++gfx.fastN > 360) gfxStep(-1, now);
+    } // a steady 60 for ~6 s: try one step up
+    else gfx.slowN = gfx.fastN = 0;
+  }
 }
 function gfxStep(dir, now) {
   const to = gfx.step + dir;
@@ -110,10 +148,37 @@ function gfxStep(dir, now) {
     gfx.fastN = 0;
     return;
   }
+  if (dir > 0) {
+    /* Did the last step down change anything? Three in a row that left the frame time as it was (dead steady, and within
+       2.5 ms: a screen shows a frame for a whole number of refreshes, 8 ms apart at the least) cut the GPU's work to less
+       than half (see LADDER), so a GPU missing every other refresh would have caught up. It did not: the frames are held
+       back by something lower graphics cannot fix (a frame-rate cap that began mid-visit, or the processor). Take the
+       picture back to where the row began, and stay there until the frames come faster. */
+    const same = gfx.jit < 2 && Math.abs(gfx.avg - gfx.held) < 2.5;
+    gfx.noGain = same ? gfx.noGain + 1 : 0;
+    if (!same) {
+      gfx.from = gfx.step;
+      gfx.cut = false;
+    }
+    gfx.held = gfx.avg;
+    if (gfx.noGain >= 3) {
+      gfx.cap = gfx.avg;
+      gfx.held = gfx.noGain = 0;
+      if (gfx.cut) setShadows(true);
+      gfx.cut = false;
+      if (gfx.from !== gfx.step) {
+        gfx.step = gfx.from;
+        gfxApply(LADDER[gfx.step][0], LADDER[gfx.step][1]);
+      }
+      gfx.slowN = 0;
+      return;
+    }
+  }
   if (dir > 0 && to >= LADDER.length) {
     // already at the bottom: shadows are the last thing to go
     if (renderer.shadowMap.enabled) {
       setShadows(false);
+      gfx.cut = true;
       toast('Máy hơi chậm, mình tắt bóng đổ để văn phòng chạy mượt hơn. Bật lại trong Cảnh 3D.', 5000);
     }
     gfx.slowN = 0;
@@ -129,6 +194,8 @@ function gfxStep(dir, now) {
 function setGfx(mode) {
   gfx.mode = mode;
   gfx.blocked = {};
+  gfx.cap = gfx.held = gfx.noGain = 0;
+  gfx.cut = false;
   try {
     localStorage.setItem('dmc-gfx', mode);
   } catch (e) {}
@@ -136,4 +203,4 @@ function setGfx(mode) {
   wake(2500);
 }
 
-export { DPR_CAP, dpr, gfx, gfxCalm, gfxStart, gfxWatch, initGraphics, setGfx };
+export { DPR_CAP, dpr, gfx, gfxBeat, gfxCalm, gfxStart, gfxWatch, initGraphics, setGfx };

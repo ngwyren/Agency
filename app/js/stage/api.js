@@ -38,6 +38,10 @@ const stageInfo = () => ({
     tier: engine ? engine.level : engine === false ? -1 : null,
     res: Math.round((dpr / DPR_CAP) * 100),
     fps: Math.round(gfx.fps),
+    cpu: Math.round(gfx.work), // ms of processor work a frame
+    hz: gfx.screen ? Math.round(1000 / gfx.screen) : 0, // the screen's refresh rate, 0 until known
+    held: gfx.cap ? Math.round(1000 / gfx.cap) : 0, // frames a second that lower graphics did not raise (Auto), else 0
+    backend: api.backend || '',
   },
   stream: G.stream ? G.stream.stats() : null,
 });

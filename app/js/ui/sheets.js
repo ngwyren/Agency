@@ -50,11 +50,12 @@ function openScene() {
   });
   const TIER = { 2: 'High', 1: 'Medium', 0: 'Low', '-1': 'Cơ bản (máy chưa chạy được hiệu ứng)' },
     g = ok && info.gfx;
-  const LVL = { high: 2, medium: 1, low: 0 }; // before one is picked (Auto), the menu shows the level running now
+  const LVL = { high: 2, medium: 1, low: 0 };
   const gsel = h(
     'select',
     { id: 'gfx' },
     [
+      ['auto', 'Tự động (giữ cho mượt)'],
       ['high', 'High'],
       ['medium', 'Medium'],
       ['low', 'Low'],
@@ -62,7 +63,7 @@ function openScene() {
       h('option', {
         value: v,
         text: t,
-        selected: g && (g.mode === v || ((g.mode === 'auto' || g.mode === 'fixed') && LVL[v] === Math.max(0, g.tier))),
+        selected: g && (g.mode === v || (g.mode === 'fixed' && LVL[v] === Math.max(0, g.tier))),
       }),
     ),
   );
@@ -83,7 +84,13 @@ function openScene() {
             text:
               g.tier == null
                 ? 'Đang khởi động…'
-                : `Đang chạy: ${TIER[g.tier]}, ${g.res}% độ phân giải, khoảng ${g.fps} khung hình/giây`,
+                : `Đang chạy: ${TIER[g.tier]}, ${g.res}% độ phân giải, khoảng ${g.fps} khung hình/giây` +
+                  (g.hz ? ` (màn hình ${g.hz} Hz)` : '') +
+                  `. Bộ xử lý mất khoảng ${g.cpu} ms cho mỗi khung hình` +
+                  (g.backend ? `, vẽ bằng ${g.backend}.` : '.') +
+                  (g.held
+                    ? ` Có thứ khác đang giữ ở ${g.held} khung hình/giây (trình duyệt tiết kiệm pin, hoặc bộ xử lý): hạ đồ hoạ không nhanh hơn, nên mình giữ nguyên chất lượng.`
+                    : ''),
           }),
         )
       : null,

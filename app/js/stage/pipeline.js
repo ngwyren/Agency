@@ -1,13 +1,13 @@
-/* DMC Render, the frame graph on the GPU: prepass, GTAO, lit pass, SSR, TRAA, glow, SMAA, colour grade. */
+/* DMC Render, the frame graph on the GPU: one scene pass, GTAO, SSR, TRAA, glow, SMAA, colour grade. */
 import { clamp } from '../lib/util.js';
 import { T, camera, renderer, scene } from './core.js';
 import { gfx, gfxStart } from './graphics.js';
 import { setShadowMapSize } from './lighting.js';
 
 /* DMC Render: the app's own frame graph on WebGPU (WebGL 2 when WebGPU is missing):
-   prepass:  normals + motion + depth
+   main:     the scene, drawn once: the lit image, plus normals, motion, metalness/roughness and depth for the effects
+             (on Low, the lit image alone)
    GTAO:     ground-truth ambient occlusion at half resolution, laid over the lit image as contact shadow
-   main:     the lit scene, plus metalness/roughness for reflections
    SSR:      screen-space reflections on glossy surfaces (floor, glass, metal)
    TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
    Neutral tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for
@@ -18,38 +18,57 @@ function makeEngine() {
   const F = T.TSL,
     FX = T.FX;
   const rp = new (T.RenderPipeline || T.PostProcessing)(renderer);
-  const pre = F.pass(scene, camera);
-  pre.transparent = false; // glass stays out of depth/normals, so AO and reflections read the table behind it, not the pane
-  pre.setMRT(F.mrt({ output: F.packNormalToRGB(F.normalView), velocity: F.velocity }));
-  pre.getTexture('output').type = T.UnsignedByteType;
-  const preDepth = pre.getTextureNode('depth'),
-    preVel = pre.getTextureNode('velocity');
-  const preNormal = F.sample(uv => F.unpackRGBToNormal(pre.getTextureNode('output').sample(uv)));
+  /* One pass draws the lit picture and, beside it, everything the effects read: normals, motion, metalness/roughness and
+     depth. (A pass of its own used to draw normals, motion and depth first, so every object was handed to the GPU twice a
+     frame; that hand-over, not the pixels, is most of a frame's cost on the processor.)
+     Glass stays out of normals and motion, as it stays out of depth (see-through materials do not write depth), so AO and
+     reflections read the table behind a pane, not the pane: a see-through material writes zero alpha to those two targets,
+     and they blend the way the material does, which then keeps what was drawn behind it. */
+  const solidOnly = v => F.Fn(b => (b.material && b.material.transparent ? F.vec4(0) : v))();
+  const main = F.pass(scene, camera);
+  const targets = F.mrt({
+    output: F.output,
+    normal: solidOnly(F.vec4(F.packNormalToRGB(F.normalView), 1)),
+    velocity: solidOnly(F.vec4(F.velocity, 0, 1)),
+    metalrough: F.vec2(F.metalness, F.roughness),
+  });
+  targets.setBlendMode('normal', targets.getBlendMode('output'));
+  targets.setBlendMode('velocity', targets.getBlendMode('output'));
+  main.setMRT(targets);
+  main.getTexture('normal').type = T.UnsignedByteType;
+  main.getTexture('metalrough').type = T.UnsignedByteType;
+  const preDepth = main.getTextureNode('depth'),
+    preVel = main.getTextureNode('velocity');
+  const preNormal = F.sample(uv => F.unpackRGBToNormal(main.getTextureNode('normal').sample(uv)));
   const aoPass = FX.ao(preDepth, preNormal, camera);
   aoPass.resolutionScale = 0.5;
   aoPass.samples.value = 16;
   aoPass.radius.value = 0.55;
   aoPass.thickness && (aoPass.thickness.value = 1);
-  const main = F.pass(scene, camera);
-  main.setMRT(F.mrt({ output: F.output, metalrough: F.vec2(F.metalness, F.roughness) }));
-  main.getTexture('metalrough').type = T.UnsignedByteType;
   const color = main.getTextureNode('output'),
     mr = main.getTextureNode('metalrough');
-  // the room is drawn over a see-through canvas. Whichever effect asks for this pass first renders it, and SMAA (Low) first
-  // resets the renderer to an opaque black clear: the room would then sit on black. So this pass always clears to transparent.
-  const mainUpdate = main.updateBefore,
-    keepRGB = new T.Color();
-  main.updateBefore = function (frame) {
-    const r = frame.renderer,
-      a = r.getClearAlpha();
-    r.getClearColor(keepRGB);
-    r.setClearColor(0x000000, 0);
-    try {
-      return mainUpdate.call(this, frame);
-    } finally {
-      r.setClearColor(keepRGB, a);
-    }
-  };
+  /* Low reads none of that, so it has a pass of its own that draws the lit picture and nothing else. On the shared pass
+     every object would still carry normals and motion on Low, and motion is what costs the processor most per object
+     (three.js then refreshes every object's data every frame): Low is where the slowest machines end up. */
+  const plain = F.pass(scene, camera),
+    plainColor = plain.getTextureNode('output');
+  // the room is drawn over a see-through canvas. Whichever effect asks for a scene pass first renders it, and SMAA (Low) first
+  // resets the renderer to an opaque black clear: the room would then sit on black. So both always clear to transparent.
+  const keepRGB = new T.Color();
+  for (const p of [main, plain]) {
+    const update = p.updateBefore;
+    p.updateBefore = function (frame) {
+      const r = frame.renderer,
+        a = r.getClearAlpha();
+      r.getClearColor(keepRGB);
+      r.setClearColor(0x000000, 0);
+      try {
+        return update.call(this, frame);
+      } finally {
+        r.setClearColor(keepRGB, a);
+      }
+    };
+  }
   const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
   ssrPass.quality.value = 0.5;
   ssrPass.maxDistance.value = 6;
@@ -118,7 +137,7 @@ function makeEngine() {
     // (RCAS sharpening after TRAA was tried here: the shading audit measured more grain and flicker on High, so no)
     2: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))).add(glow()),
     1: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))),
-    0: () => ((traa = null), FX.smaa(color)),
+    0: () => ((traa = null), FX.smaa(plainColor)),
   };
   function build() {
     const ultra = level >= 2;
@@ -129,8 +148,9 @@ function makeEngine() {
     // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
     // jittered and never averaged, so the office's outline used to crawl (the shading audit's flicker map lit it up red)
     const o = outputs[level]();
-    rp.outputNode = F.vec4(grade(o.rgb), traa ? traa.a : color.a);
+    rp.outputNode = F.vec4(grade(o.rgb), traa ? traa.a : plainColor.a);
     rp.needsUpdate = true;
+    (level ? plain : main).renderTarget.dispose(); // the scene pass this level does not draw gives its GPU memory back
   }
   build();
   return {
@@ -160,7 +180,7 @@ function makeEngine() {
       resetIn = Math.max(resetIn, frames + 1);
     },
     get mainTarget() {
-      return main.renderTarget;
+      return (level ? main : plain).renderTarget;
     },
     get traa() {
       return traa;

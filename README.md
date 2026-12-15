@@ -83,7 +83,7 @@ Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
 - **Medium:** AO và SSR nửa độ phân giải, bóng 2K, không bloom.
 - **Low:** chỉ SMAA.
 
-Chưa chọn thì app bắt đầu ở High (WebGPU) hoặc Medium (WebGL 2). Máy chậm thì app hạ độ phân giải trước, rồi mới hạ mức. Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
+Menu còn có **Tự động**, là lựa chọn mặc định: app bắt đầu ở Medium, leo lên High khi máy giữ được 60 khung hình/giây, và khi máy chậm thì hạ độ phân giải trước, rồi mới hạ mức. Chọn một mức cố định thì app giữ mức đó; chọn lại Tự động để app tự cân. Dòng dưới menu cho biết mức đang chạy, độ phân giải, số khung hình/giây, tần số màn hình, số mili giây bộ xử lý dùng cho mỗi khung hình, và đang vẽ bằng WebGPU hay WebGL 2. Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
 
 Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người một màu: thân tròn, mắt to viền kim loại, quần yếm.
 
@@ -135,6 +135,17 @@ Kiểm tra giao diện: `node app/test/ui-test.cjs` (3–6 phút).
 Kiểm tra bóng: `node app/test/shadow-test.cjs` (3–5 phút).
 - Khung bóng phải phủ hết phần văn phòng trên màn hình ở 40 góc camera ngẫu nhiên, ngay khung hình camera vừa di chuyển và cả khi đã dừng, kể cả lúc đang zoom.
 - Khi kéo camera đúng một số điểm ảnh nguyên, bóng phải dời đúng chừng đó điểm ảnh, không trườn, không rung.
+
+Kiểm tra chế độ đồ hoạ Tự động: `node app/test/auto-test.cjs` (dưới 1 phút).
+- Mỗi trường hợp là một máy giả định: thời gian khung hình của nó ở từng bậc đồ hoạ. Test đưa các khung hình đó cho app rồi xem Tự động dừng ở bậc nào.
+- Máy giữ được 60 FPS thì leo lên bậc cao nhất. Bậc vừa leo lên mà chỉ còn 30 FPS (màn hình 60 Hz) hay 40 FPS (màn hình 120 Hz) thì quay xuống và không thử lại.
+- Trình duyệt giới hạn 30 FPS từ đầu, hoặc màn hình 40 Hz: giữ nguyên hình. Giới hạn bật giữa chừng: thử hạ ba bậc, thấy không nhanh hơn thì trả hình về như cũ.
+- Test này chỉ kiểm tra cách quyết định, không đo tốc độ của máy thật.
+
+Kiểm tra WebGPU: `node app/test/webgpu-test.cjs` (3–4 phút).
+- Các test khác chạy trên WebGL 2 (đường dự phòng); bài này chạy app trên backend WebGPU thật, là thứ Chrome, Edge và Safari hiện nay dùng.
+- Trình duyệt headless mất thiết bị WebGPU ngay khi hiện khung hình lên canvas, nên test cho three.js vẽ vào một texture thường và chép khung hình ra từ đó.
+- Ở cả 3 mức đồ hoạ, rồi từ Low quay lại Medium: backend đúng là WebGPU, console không có lỗi hay cảnh báo (WebGPU báo pipeline sai ở đó), khung hình không trống và không đen.
 
 Kiểm tra engine: `node app/test/engine-test.cjs`. Test cần Playwright và bộ văn phòng tải theo luồng (xem phần Blender bên dưới).
 - **Đồ hoạ:** chạy 3 mức đồ hoạ ở 2 độ phân giải. Kiểm tra vùng đen và lỗi script; đếm các điểm ảnh lỗi (NaN, hoặc sáng quá dải half-float) trong lượt vẽ chính và chỉ ra chúng nằm trên đồ vật nào. Ở Medium và High còn bơm NaN vào lịch sử TRAA và kiểm tra nó tự sạch.

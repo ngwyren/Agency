@@ -4,7 +4,7 @@ import { layoutView, stepFraming } from './camera.js';
 import { chars, hoverRing, ring } from './characters.js';
 import { G, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
 import { animateColumns, fx, tweens } from './effects.js';
-import { gfxCalm, gfxWatch } from './graphics.js';
+import { gfxBeat, gfxCalm, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
 import { fitShadow, shadowFit } from './lighting.js';
 import { chairsFrame } from './chairs.js';
@@ -27,7 +27,9 @@ function wake(ms = 1600) {
 }
 function tick(now) {
   raf = requestAnimationFrame(tick);
-  const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0.016;
+  if (last) gfxBeat(now - last);
+  const dt = last ? clamp((now - last) / 1000, 0, 0.1) : 0.016,
+    began = performance.now();
   last = now;
   if (!G.office) return;
   stepFraming(dt);
@@ -115,7 +117,8 @@ function tick(now) {
   }
   placePins();
   if (api.onFrame) api.onFrame();
-  if (wasBusy) gfxWatch(ft, now); // back-to-back frames say how fast the machine is (the first after a hidden tab does not)
+  // back-to-back frames say how fast the machine is (the first after a hidden tab does not)
+  if (wasBusy) gfxWatch(ft, now, performance.now() - began);
   wasBusy = true;
 }
 function resize() {
