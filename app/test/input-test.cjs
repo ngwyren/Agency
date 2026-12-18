@@ -171,7 +171,8 @@ const APP = path.join(__dirname, '..');
   await settle(600);
   a = await view();
   await wheel({ ...at, deltaY: -100, wheelDeltaY: 120 }, 2);
-  await settle(900);
+  // the zoom eases in a step per animation frame, and a frame takes most of a second here: wait for the steps, not the clock
+  await page.waitForFunction(z => window.__debug.camera().zoom > z, a.zoom * 1.2, { timeout: 15000 }).catch(() => {});
   b = await view();
   check(
     'a mouse wheel zooms',

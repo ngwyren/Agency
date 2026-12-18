@@ -213,28 +213,37 @@ function prepMaterials(root) {
 }
 // mirror-like dark or metal tops reflect the bright studio probe as hard white blobs: give every opaque surface at least a satin finish
 // (dark is measured on the colour times its texture, since BlenderKit models keep the colour in the map)
-const texLum = new WeakMap(),
+const texLum = new WeakMap(), // by picture (texture.source): a texture and its clones show the same one
   lumCanvas = document.createElement('canvas');
 lumCanvas.width = lumCanvas.height = 8;
-const lumOf = t => {
-  if (!t || !t.image || !t.image.width) return 1;
-  if (texLum.has(t)) return texLum.get(t);
-  let v = 1;
+// how bright a picture is overall (1: white): drawn 8 pixels across, and those averaged
+const lumOfPicture = im => {
   try {
     const x = lumCanvas.getContext('2d', { willReadFrequently: true });
     x.clearRect(0, 0, 8, 8);
-    x.drawImage(t.image, 0, 0, 8, 8);
+    x.drawImage(im, 0, 0, 8, 8);
     const d = x.getImageData(0, 0, 8, 8).data,
       lin = u => ((u /= 255) <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4);
     let s = 0;
     for (let i = 0; i < d.length; i += 4) s += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
-    v = s / 64;
+    return s / 64;
   } catch (e) {
-    v = 1;
+    return 1;
   }
-  texLum.set(t, v);
+};
+const lumOf = t => {
+  if (!t) return 1;
+  if (texLum.has(t.source)) return texLum.get(t.source); // asked first: a streamed picture is let go once the GPU has it (stream.js)
+  if (!t.image || !t.image.width) return 1;
+  const v = lumOfPicture(t.image);
+  texLum.set(t.source, v);
   return v;
 };
+// a texture's brightness taken ahead of time from a small copy of its picture (office.js has one made away from the main
+// thread, so the full picture need not be drawn and read back here)
+function lumFrom(t, small) {
+  texLum.set(t.source, lumOfPicture(small));
+}
 function tameMaterials(root, skip) {
   const tamed = new Set();
   root.traverse(o => {
@@ -278,6 +287,7 @@ export {
   cyl,
   grp,
   hitBox,
+  lumFrom,
   mat,
   plant,
   prepMaterials,

@@ -148,6 +148,12 @@ Kiểm tra tia dò: `node app/test/rays-test.cjs` (khoảng 1 phút).
 - Test bắn hơn 12.000 tia vào văn phòng thật bằng cả hai cách và đòi kết quả giống hệt: cùng vật, cùng khoảng cách.
 - Test cũng kiểm tra danh sách ghế trống không bị tính lại trong lúc đồ đạc chi tiết hơn đang tải (lỗi từng làm app khựng từng giây khi zoom).
 
+Kiểm tra tải đồ đạc khi zoom: `node app/test/stream-test.cjs` (khoảng 2 phút).
+- Zoom vào thì đồ đạc cần mức chi tiết hơn, và dựng một mức tốn thời gian của luồng chính. App chỉ tải file trong lúc góc nhìn di chuyển, đợi góc nhìn đứng yên rồi mới dựng, từng việc một (ở 60 khung hình/giây là mỗi khung hình một việc).
+- Test dùng đồng hồ riêng (16 ms mỗi khung hình) nên không phụ thuộc tốc độ máy chạy test. Nó chụm một lần, chụm quá một mức, và di chuyển lâu, rồi đếm: trong lúc di chuyển không ảnh nào được giải nén, không texture nào lên GPU; đứng yên thì mọi thứ tới nơi.
+- Test cũng kiểm tra ảnh đã giải nén được đóng lại sau khi GPU nhận, để không giữ hai bản trong bộ nhớ.
+- Test không đo được độ mượt trên máy thật.
+
 Kiểm tra WebGPU: `node app/test/webgpu-test.cjs` (3–4 phút).
 - Các test khác chạy trên WebGL 2 (đường dự phòng); bài này chạy app trên backend WebGPU thật, là thứ Chrome, Edge và Safari hiện nay dùng.
 - Trình duyệt headless mất thiết bị WebGPU ngay khi hiện khung hình lên canvas, nên test cho three.js vẽ vào một texture thường và chép khung hình ra từ đó.

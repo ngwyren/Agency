@@ -12,7 +12,7 @@ import { boundsOf, disposeTree, mergeStatic, skinned, unquantize } from './geome
 import { gfxCalm } from './graphics.js';
 import { fitLights, lookFor } from './lighting.js';
 import { wake } from './loop.js';
-import { bakedFloor, mat, prepMaterials, shadowCatcher, tameMaterials } from './materials.js';
+import { bakedFloor, lumFrom, mat, prepMaterials, shadowCatcher, tameMaterials } from './materials.js';
 import { buildNav } from './nav.js';
 import { inbox } from './particles.js';
 import { placeZoneTags } from './pins.js';
@@ -209,17 +209,76 @@ function useOffice(built) {
 function useDefaultOffice() {
   useOffice(buildDefault());
 }
-function parseGlb(buf) {
+/* A model's pictures. three's loader hands them to <img> elements, and those are unpacked on the main thread, the first
+   time a picture is measured or sent to the GPU: a sharper level of furniture brings tens of megapixels at once, and the
+   view froze while they were unpacked. With `bitmaps`, each picture packed in the file is unpacked away from the main
+   thread instead (createImageBitmap, with the options three's own loader uses, so the texels are the file's own). Asked
+   for only where no picture carries a colour profile (the streamed furniture, all WebP): a bitmap made this way ignores
+   one, an <img> on WebGPU does not. It stays an <img> where bitmaps come out premultiplied (Safari before 17, Firefox
+   before 98, as in three), and for a picture that cannot be unpacked this way.
+   A surface's colour picture is also asked how bright it is overall (materials.js: dark tops get a satin finish). That
+   used to draw the whole picture small and read it back, on the main thread; here a copy 8 pixels across is made beside
+   the full one, also away from the main thread, premultiplied as an <img> is, so the answer comes out the same.
+   `raw` leaves the meshes as the file packs them: the caller calls unquantize itself, when it suits the frame. */
+const UA = navigator.userAgent || '',
+  SAFARI = /^((?!chrome|android).)*safari/i.test(UA) ? +(/Version\/(\d+)/.exec(UA) || [0, 0])[1] : 99,
+  FIREFOX = +(/Firefox\/(\d+)/.exec(UA) || [0, 999])[1],
+  BITMAPS = typeof createImageBitmap === 'function' && SAFARI >= 17 && FIREFOX >= 98;
+function parseGlb(buf, { bitmaps = false, raw = false } = {}) {
   const loader = new T.GLTFLoader();
   loader.register(parser => {
     const tl = new T.TextureLoader(parser.options.manager);
     tl.setCrossOrigin(parser.options.crossOrigin);
     parser.textureLoader = tl;
+    if (bitmaps && BITMAPS) {
+      const viaImg = parser.loadImageSource.bind(parser),
+        json = parser.json,
+        colours = new Set(); // the pictures that colour a surface
+      for (const m of json.materials || []) {
+        const ref = m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture,
+          tex = ref && (json.textures || [])[ref.index],
+          webp = tex && tex.extensions && tex.extensions.EXT_texture_webp;
+        if (tex) colours.add(webp ? webp.source : tex.source);
+      }
+      parser.loadImageSource = (i, ldr) => {
+        const def = json.images[i];
+        if (parser.sourceCache[i] !== undefined || def.bufferView === undefined) return viaImg(i, ldr); // a second use: a clone
+        const made = parser
+          .getDependency('bufferView', def.bufferView)
+          .then(bytes => {
+            const blob = new Blob([bytes], { type: def.mimeType }),
+              small = { resizeWidth: 8, resizeHeight: 8, resizeQuality: 'medium', colorSpaceConversion: 'none' };
+            return Promise.all([
+              createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }),
+              colours.has(i) ? createImageBitmap(blob, small).catch(() => null) : null,
+            ]);
+          })
+          .then(
+            ([bitmap, small]) => {
+              const t = new T.Texture(bitmap);
+              t.needsUpdate = true;
+              if (def.extras && typeof def.extras === 'object') Object.assign(t.userData, def.extras);
+              t.userData.mimeType = def.mimeType;
+              if (small) {
+                lumFrom(t, small);
+                small.close();
+              }
+              return t;
+            },
+            () => {
+              delete parser.sourceCache[i];
+              return viaImg(i, ldr);
+            },
+          );
+        parser.sourceCache[i] = made;
+        return made;
+      };
+    }
     return { name: 'dmc_image_textures' };
   });
   if (T.MeshoptDecoder) loader.setMeshoptDecoder(T.MeshoptDecoder); // offices exported with meshopt compression (about half the size)
   return new Promise((res, rej) => loader.parse(buf, '', res, rej)).then(g => {
-    if (g.scene) unquantize(g.scene);
+    if (g.scene && !raw) unquantize(g.scene);
     return g;
   });
 }

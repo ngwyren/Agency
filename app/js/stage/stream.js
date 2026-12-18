@@ -1,7 +1,7 @@
 /* The streamed office: each model at the detail a screen pixel can show, loaded and freed on demand. */
 import { $ } from '../lib/dom.js';
 import { G, T, camera, renderer } from './core.js';
-import { disposeTree, finiteGeometry, texturesOf } from './geometry.js';
+import { disposeTree, finiteGeometry, texturesOf, unquantize } from './geometry.js';
 import { dpr } from './graphics.js';
 import { SHADOW_LAYER } from './lighting.js';
 import { wake } from './loop.js';
@@ -16,6 +16,23 @@ import { engine } from './pipeline.js';
    coarsest level whose error is under half a device pixel is drawn, so the picture matches the original; only the copies
    on screen are drawn, all copies of a model in one draw per material (instancing). A finer level loads when you zoom in,
    and levels no view needs are let go when GPU memory runs short. Shadows and the walking grid use level 3. */
+/* A finer level costs the main thread time: its meshes are unpacked, its materials fixed, its pictures sent to the GPU.
+   Done in the middle of a pinch, that is the stutter of zooming in: a zoom passes a level's threshold for every model in
+   view at once (level 1 is 71 megapixels of pictures). So that work waits for the view to hold still (REST ms with the
+   picture sliding under SLIP pixels a frame; the files are fetched meanwhile), and then goes one piece every PIECE ms:
+   one a frame at 60 frames a second, a few a frame on a machine whose frames are long anyway. A move longer than LONG ms
+   (following someone across the office) lets one piece through every TRICKLE ms. Nothing is skipped: what the resting
+   view shows is the same, the detail arrives a moment after the fingers stop. */
+const REST = 150,
+  SLIP = 0.75,
+  LONG = 1500,
+  TRICKLE = 300,
+  PIECE = 1000 / 60;
+// a decoded picture let go: the GPU has its own copy by then, or it will never be drawn (an <img> has nothing to close)
+const shut = t => {
+  const im = t.image;
+  if (im && typeof im.close === 'function') im.close();
+};
 /* Small things (a phone, headphones, a monitor: under SMALL metres across) cast shadows on High only. They are a third of
    the office's triangles (thirteen iMacs alone, 290 thousand), and a shadow map draws every caster again; on Medium and Low
    ambient occlusion still darkens where they stand. */
@@ -90,9 +107,16 @@ function makeStreamer(st, fetchFile, root) {
     key = '',
     gpu = 0,
     standing = 0,
-    smallOn = smallWanted();
+    smallOn = smallWanted(),
+    movedAt = -1e9, // when the view last moved (update)
+    moveFrom = -1e9, // when that move began
+    workAt = -1e9, // when a piece of work last went through
+    seenAt = 0, // when update last ran
+    waiting = false; // the view is moving: finer levels are on hold
   const inflight = new Set(), // files being fetched and parsed right now (stats().pending)
     arrived = [], // finer levels loaded but not drawn yet
+    starting = [], // finer levels whose file is here, waiting for a turn to be unpacked (see REST)
+    ending = [], // and those unpacked, waiting for a turn to be made ready to draw
     moved = new Set(); // models with a copy moved since the last pass (a chair rolled or turned: chairs.js)
   group.name = 'STREAM';
   root.add(group);
@@ -131,14 +155,36 @@ function makeStreamer(st, fetchFile, root) {
       hits.push(h);
     }
   }
+  // a turn on the main thread: given out by update while the view holds still
+  const turn = line => new Promise(res => line.push(res));
   async function load(m, L) {
-    const e = (m.lv[L] = { ready: false, meshes: [], used: performance.now(), gpu: m.info.vram[L] || 0 });
+    const e = (m.lv[L] = { ready: false, meshes: [], used: performance.now(), gpu: m.info.vram[L] || 0 }),
+      fine = L !== LV.length - 1; // the coarsest level builds the office at the start: nothing to wait for
     try {
-      const g = await parseGlb(await fetchFile(m.info.files[L]));
-      if (stopped || m.lv[L] !== e) {
+      const buf = await fetchFile(m.info.files[L]);
+      if (fine) {
+        await turn(starting);
+        if (stopped || m.lv[L] !== e) return;
+        if (L !== m.want || !m.vis) {
+          m.lv[L] = null; // the zoom went on past this level meanwhile, or the model left the view: not unpacked at all
+          return;
+        }
+      }
+      const g = await parseGlb(buf, { bitmaps: true, raw: fine });
+      // every picture the file brought (taken before a material drops one it has no use for)
+      const pictures = new Set();
+      g.scene.traverse(o => {
+        if (o.isMesh) for (const mt of [].concat(o.material)) if (mt) for (const t of texturesOf(mt)) pictures.add(t);
+      });
+      if (fine) await turn(ending);
+      const gone = stopped || m.lv[L] !== e;
+      if (gone || (fine && (L !== m.want || !m.vis))) {
+        if (!gone) m.lv[L] = null; // the view went elsewhere while the file was read: asked for again when one needs it
         disposeTree(g.scene);
+        pictures.forEach(shut);
         return;
       }
+      if (fine) unquantize(g.scene);
       prepMaterials(g.scene);
       tameMaterials(g.scene);
       g.scene.updateMatrixWorld(true);
@@ -188,7 +234,23 @@ function makeStreamer(st, fetchFile, root) {
         group.add(sh);
         e.meshes.push(sh);
       }
-      if (L === LV.length - 1) {
+      /* A decoded picture is as large again in memory as on the GPU, so each is let go as soon as every texture showing
+         it has been sent up (three calls onUpdate then), and at once when no part drawn here uses it. The page is opened
+         again if the GPU loses them (core.js), so they are never sent a second time. */
+      const used = levelTextures(e),
+        own = (e.own = new Set([...pictures].map(t => t.source))), // the file's pictures: only those are this level's to let go
+        left = new Map();
+      for (const t of used) if (own.has(t.source)) left.set(t.source, (left.get(t.source) || 0) + 1);
+      for (const t of pictures) if (!left.has(t.source)) shut(t);
+      for (const t of used)
+        if (left.has(t.source))
+          t.onUpdate = () => {
+            t.onUpdate = null;
+            const n = left.get(t.source) - 1;
+            left.set(t.source, n);
+            if (!n) shut(t);
+          };
+      if (!fine) {
         e.ready = dirty = true;
         standing++;
       } else arrived.push([m, L, e]); // drawn once its textures are up (update), which is when the view needs a new pass
@@ -228,7 +290,10 @@ function makeStreamer(st, fetchFile, root) {
       const mt = im.material;
       if (seen.has(mt)) continue;
       seen.add(mt);
-      for (const t of texturesOf(mt)) t.dispose();
+      for (const t of texturesOf(mt)) {
+        t.dispose();
+        if (e.own && e.own.has(t.source)) shut(t);
+      }
       mt.dispose();
     }
   }
@@ -237,7 +302,8 @@ function makeStreamer(st, fetchFile, root) {
       queue.sort((a, b) => b.p - a.p);
       const q = queue.shift(),
         m = q.m;
-      if (m.lv[q.L] || (q.L !== m.want && q.L !== LV.length - 1) || stopped) continue; // no longer wanted, or already there
+      // already there, or a finer level no longer wanted or whose model left the view
+      if (m.lv[q.L] || (q.L !== LV.length - 1 && (q.L !== m.want || !m.vis)) || stopped) continue;
       const file = m.info.files[q.L];
       running++;
       inflight.add(file);
@@ -255,39 +321,92 @@ function makeStreamer(st, fetchFile, root) {
     }
   }; // a failed file is tried again after 30 s
   const fr = new T.Frustum(),
-    pv = new T.Matrix4();
+    pv = new T.Matrix4(),
+    pvWas = new T.Matrix4(),
+    mid = new T.Vector3(),
+    ray = new T.Vector3(),
+    at = new T.Vector3(),
+    viewSize = new T.Vector2();
+  let pvKnown = false;
+  // how far the picture slid since the last frame, in CSS pixels: three points of the floor in view (the middle of the
+  // screen, and half a screen from it along x and along z), each where it was drawn then and where it is drawn now
+  function slide() {
+    pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    let far = 0;
+    if (pvKnown) {
+      mid.set(0, 0, -1).unproject(camera);
+      ray.set(0, 0, 1).unproject(camera).sub(mid);
+      if (Math.abs(ray.y) > 1e-6) mid.addScaledVector(ray, (G.floorY - mid.y) / ray.y);
+      const half = (camera.right - camera.left) / (2 * Math.max(0.01, camera.zoom));
+      renderer.getSize(viewSize);
+      for (let i = 0; i < 3; i++) {
+        const x = mid.x + (i === 1 ? half : 0),
+          z = mid.z + (i === 2 ? half : 0);
+        at.set(x, mid.y, z).applyMatrix4(pv);
+        const nx = at.x,
+          ny = at.y;
+        at.set(x, mid.y, z).applyMatrix4(pvWas);
+        far = Math.max(far, Math.hypot((nx - at.x) * viewSize.x, (ny - at.y) * viewSize.y) / 2);
+      }
+    }
+    pvWas.copy(pv);
+    pvKnown = true;
+    return far;
+  }
   function update(now) {
     if (stopped) return false;
-    /* A level's first draw uploads its textures and vertices and builds its shaders: several models arriving together cost
-       a frame of 50-400 ms (mostly the textures), a visible hitch while zooming. So their textures go up a few a frame, and
-       a level is drawn once all of its are there, one level a frame; until then the nearest level already drawn stands in. */
-    let i = 0;
-    for (let px = 0, shown = false; i < arrived.length; ) {
-      const [m, L, e] = arrived[i];
-      if (m.lv[L] !== e) {
-        arrived.splice(i, 1); // let go meanwhile
-        continue;
-      }
-      if ((m.want != null && L < m.want) || m.vis === 0) {
-        i++; // finer than this view needs now (zoomed back out), or off screen: sent up only once wanted, else let go when short
-        continue;
-      }
-      if (!e.tex) e.tex = levelTextures(e);
-      while (e.tex.length && px < TEX_PIXELS) {
-        const t = e.tex.pop(),
-          im = t.image;
-        try {
-          renderer.initTexture(t);
-        } catch (err) {
-          console.warn('stream: texture upload deferred to the first draw', err);
-        }
-        px += im && im.width ? im.width * im.height : 1e6;
-      }
-      if (e.tex.length || shown) break;
-      e.ready = shown = dirty = true;
-      arrived.splice(i, 1);
+    if (slide() > SLIP) {
+      if (now - movedAt >= REST) moveFrom = now;
+      movedAt = now;
     }
-    if (i < arrived.length) wake(); // stopped at a level still going up
+    const still = now - movedAt >= REST,
+      go = still || (now - moveFrom > LONG && now - workAt >= TRICKLE),
+      turns = still ? Math.min(6, Math.max(1, Math.round((now - seenAt) / PIECE))) : 1;
+    seenAt = now;
+    waiting = !go;
+    if (go) {
+      let worked = false;
+      for (let k = 0; k < turns; k++) {
+        const next = ending.shift() || starting.shift(); // a level unpacked or made ready, those nearly done first
+        if (!next) break;
+        next();
+        worked = true;
+      }
+      /* A level's first draw uploads its textures and vertices and builds its shaders: several models arriving together
+         cost a frame of 50-400 ms (mostly the textures), a visible hitch. So their textures go up a few a frame, and a
+         level is drawn once all of its are there, one level a frame; until then the nearest level already drawn stands in. */
+      for (let px = 0, shown = false; arrived.length; ) {
+        const [m, L, e] = arrived[0];
+        if (m.lv[L] !== e) {
+          arrived.shift(); // let go meanwhile
+          continue;
+        }
+        if (L < m.want || m.vis === 0) {
+          // finer than this view needs now (zoomed back out), or off screen, before it was ever drawn: let go at once,
+          // for its decoded pictures take as much memory as they would on the GPU. A view that needs it asks again
+          drop(m, L);
+          arrived.shift();
+          continue;
+        }
+        if (!e.tex) e.tex = levelTextures(e);
+        while (e.tex.length && px < TEX_PIXELS) {
+          const t = e.tex.pop(),
+            im = t.image;
+          px += im && im.width ? im.width * im.height : 1e6; // counted first: the picture is let go once it is up
+          try {
+            renderer.initTexture(t);
+          } catch (err) {
+            console.warn('stream: texture upload deferred to the first draw', err);
+          }
+          worked = true;
+        }
+        if (e.tex.length || shown) break;
+        e.ready = shown = dirty = worked = true;
+        arrived.shift();
+      }
+      if (worked) workAt = now;
+    }
+    if (arrived.length || starting.length || ending.length) wake(); // more to do: a level still going up, or on hold
     const ps = G.unit / Math.max(0.01, camera.zoom) / dpr; // metres of floor per device pixel (orthographic: the same everywhere)
     if (smallWanted() !== smallOn) {
       smallOn = !smallOn; // the graphics level changed: small things' shadows on or off
@@ -303,7 +422,7 @@ function makeStreamer(st, fetchFile, root) {
     const err = ps * (engine && engine.level < 1 ? 1 : 0.5); // allowed error: half a pixel (a whole one on Low)
     let want = LV.length - 1;
     while (want > 0 && LV[want] > err) want--;
-    fr.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    fr.setFromProjectionMatrix(pv);
     for (const m of todo) {
       const vis = m.inst.filter(i => fr.intersectsSphere(i.s));
       m.want = want;
@@ -369,6 +488,7 @@ function makeStreamer(st, fetchFile, root) {
       stopped = true;
       queue.length = 0;
       arrived.length = 0;
+      for (const go of starting.splice(0).concat(ending.splice(0))) go(); // those on hold see `stopped` and let go
     },
     // the copies of the models whose name passes `test`: which (model id, index), where (a copy of its matrix) and their box
     copies(test) {
@@ -415,8 +535,9 @@ function makeStreamer(st, fetchFile, root) {
     // how many models have their stand-ins so far: what rays meet (seating.js). It only grows, as the furniture arrives
     standing: () => standing,
     // furniture is arriving right now: a file being fetched or read, or a level waiting for its textures to go up. Frames
-    // stall meanwhile (graphics.js does not hold them against the machine)
-    busy: () => running > 0 || arrived.some(([m, L]) => !(m.want != null && L < m.want) && m.vis !== 0),
+    // stall meanwhile (graphics.js does not hold them against the machine). Not while it is all on hold for a moving view:
+    // those frames are the machine's own
+    busy: () => !waiting && (running > 0 || arrived.some(([m, L]) => L >= m.want && m.vis !== 0)),
     stats() {
       const lv = LV.map(() => 0);
       let drawn = 0,
@@ -435,8 +556,9 @@ function makeStreamer(st, fetchFile, root) {
         drawnTris: drawn,
         fullLoaded: full,
         gpuMB: Math.round(gpu / 1e6),
-        loading: running + queue.length + arrived.filter(([m, L]) => !(m.want != null && L < m.want) && m.vis !== 0).length, // not those set aside
+        loading: running + queue.length + arrived.filter(([m, L]) => L >= m.want && m.vis !== 0).length, // not those about to be let go
         pending: [...inflight],
+        held: starting.length + ending.length, // of those: waiting for the view to hold still, or for their turn
       };
     },
   };
