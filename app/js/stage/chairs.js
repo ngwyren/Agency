@@ -1,20 +1,25 @@
-/* Swivel chairs on castors (the desk, meeting and reception chairs) carry whoever sits on them, and move only with someone
-   on them or a hand on them:
+/* Chairs that move. Swivel chairs on castors (the desk, meeting and reception chairs) carry whoever sits on them, and move
+   only with someone on them or a hand on them:
      sitting down  near the chair a hand goes to the armrest nearest and pulls it out and round toward them; they step in
                    front of it, turn their back to it, sit, and roll in to the desk with it;
      getting up    hands on the armrests, they push back and turn toward the way out, stand up clear of the desk, and push
                    the chair back in with a hand as they step off;
-     talking       the chair turns its sitter toward whoever they talk with (talk.js), rolled back a little to clear the desk.
+     talking       the chair turns its sitter toward whoever they talk with (talk.js), rolled back a little to clear the desk;
+     at the desk   it stays rolled back by as much as its sitter's belly would otherwise be in the desk (keep: seatfit.js
+                   measures it).
    Where a chair goes out to is chosen among a few pulls and turns: the one facing the person (or the way out) best whose
-   standing spot and chair stay clear of the furniture, the walls and the people about. None clear: straight in and up. */
+   standing spot and chair stay clear of the furniture, the walls and the people about. None clear: straight in and up.
+   A dining chair stands on legs: it is pulled out and pushed in the same way (never far round), stays as far out from the
+   table as its sitter needs, and does not turn under them. */
 import { REDUCE, clamp } from '../lib/util.js';
 import { chars } from './characters.js';
-import { clock } from './clock.js';
 import { G, T } from './core.js';
 import { handTo } from './reach.js';
 import { partnerOf } from './talk.js';
 
-const SWIVEL = /embody|office.?chair|executive|task.?chair|swivel/i,
+const SWIVEL = /embody|office.?chair|executive.?chair|task.?chair|swivel/i,
+  LEGGED = /dchair|dining.?chair|wood.?frame.?chair/i, // chairs on legs at a table: moved by hand as well
+  ASKEW = 0.7, // radians a chair on legs may be turned out by
   // radians the chair may be turned out by: up to all the way round (from behind, in a tight row: spun round to sit)
   TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3, Math.PI],
   PULLS = [0.25, 0.32, 0.4, 0.5], // metres it may be pulled back by
@@ -25,24 +30,10 @@ const SWIVEL = /embody|office.?chair|executive|task.?chair|swivel/i,
   WAIT_MS = 3000, // how long someone waits seated for room behind them to get up
   YIELD_MS = 2500, // how long someone about to sit waits for a passer-by to clear the way the chair goes out
   LOOK = 1.6; // metres of a passer-by's way ahead that count as where they are about to be
-/* Armrests, as measured on the chair models: by bands of height (a share of the chair's height), how far in their inner
-   edges come (a share of the chair's half-width), over the depth they span (a share of how far its seat's front edge is
-   ahead of its column). Only those a Minion's hips are wider than: it is squeezed in between them when seated
-   (chairSqueeze), never through them. The Embody's pads are narrower apart than their supports below. */
-const ARMS = [
-    {
-      re: /embody/i,
-      bands: [
-        [0.53, 0.617, 0.8],
-        [0.617, 0.67, 0.625],
-      ],
-      z: [-0.25, 0.55],
-    },
-  ],
-  SQUEEZE = 0.88, // the narrowest it is drawn, as a share of its width: a token, never a visible pinch
-  ROOM = 0.012; // metres kept between skin and armrest
+const SEATED = new Set(['sit', 'tuck', 'sat', 'up', 'rise']); // the phases in which the chair has its sitter on it
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)),
-  ease = k => k * k * (3 - 2 * k);
+  ease = k => k * k * (3 - 2 * k),
+  keepOf = c => clamp(c.keep || 0, 0, 0.25); // how far their chair stays out from the desk (seatfit.js)
 /* The chair from (b0, t0) to (b1, t1), k of the way: rolled back before it turns on the way out, turned straight before it
    rolls in on the way home, so its corners never swing into the desk. */
 function slide(ch, b0, t0, b1, t1, k) {
@@ -67,7 +58,7 @@ function chairList() {
   listFor = s;
   loose.clear();
   list = s
-    .copies(k => SWIVEL.test(k))
+    .copies(k => SWIVEL.test(k) || LEGGED.test(k))
     .map(cp => {
       const e = cp.M.elements,
         sc = new T.Vector3().setFromMatrixScale(cp.M),
@@ -75,7 +66,6 @@ function chairList() {
       return {
         id: cp.id,
         i: cp.i,
-        arms: ARMS.find(a => a.re.test(cp.key)) || null,
         p0: new T.Vector3().setFromMatrixPosition(cp.M),
         rot0: cp.M.clone().setPosition(0, 0, 0),
         yaw0: Math.atan2(e[8], e[10]),
@@ -83,6 +73,7 @@ function chairList() {
         side: ((b[0] - a[0]) / 2) * sc.x, // half its width
         front: b[2] * sc.z, // its seat's front edge, ahead of its column
         h: (b[1] - a[1]) * sc.y,
+        legs: !SWIVEL.test(cp.key), // it does not turn under its sitter
         back: 0,
         turn: 0,
         by: null,
@@ -122,6 +113,13 @@ function chairAt(x, z) {
     }
   }
   return best;
+}
+/* The swivel chair under someone: the one they are sitting down onto, seated on or getting up from; or, sat down the old
+   way (no room to pull it out), the one at their seat. null: none (on their feet, or on a seat that is no swivel chair). */
+function chairUnder(c) {
+  const u = c.ch;
+  if (u) return SEATED.has(u.phase) ? u.ch : null;
+  return c.seat && (c.w.sit > 0.01 || c.tw.sit > 0.5) && G.stream && G.stream.copies ? chairAt(c.seat.x, c.seat.z) : null;
 }
 // how far in front of the chair's column a person stands to sit down on it: its seat's edge and their back clear
 const standOff = (c, ch) => ch.front * 0.92 + (c.bodyR || 0.24) + 0.03;
@@ -177,13 +175,13 @@ const BUSY = new Set(['in', 'up', 'rise']);
    seat or the sitter's knees, whichever way they face; null when there is none. */
 function roomToSpin(c, backs = [0.28, 0.38]) {
   const u = c.ch;
-  if (!u || u.phase !== 'sat' || !G.stream || !G.stream.boxes) return null;
+  if (!u || u.phase !== 'sat' || u.ch.legs || !G.stream || !G.stream.boxes) return null;
   const ch = u.ch,
     boxes = G.stream.boxes(),
     r = Math.max(ch.side, (c.seatOff || 0) + (c.bodyR || 0.24)) + 0.04,
     p = { x: 0, z: 0 };
   for (const back of backs) {
-    at(ch, back, p);
+    at(ch, back + keepOf(c), p); // (a feeling's roll is on top of how far the chair stays out: swivel)
     if (clear(p.x, p.z, r, 0.05, 1.0, boxes, ch, c)) return back;
   }
   return null;
@@ -198,6 +196,7 @@ function outPose(c, ch, want, firm) {
   let best = null;
   for (const turn of TURNS)
     for (const back of PULLS) {
+      if (ch.legs && Math.abs(turn) > ASKEW) continue;
       at(ch, back, p);
       const fy = ch.ys + turn,
         F = { x: p.x + Math.sin(fy) * s, z: p.z + Math.cos(fy) * s };
@@ -316,7 +315,8 @@ function chairTick(c, dt, now) {
         loose.delete(ch);
         ch.by = c;
         ch.ys = c.tyaw; // square under them
-        ch.turn = ch.back = 0;
+        ch.turn = 0;
+        ch.back = keepOf(c);
         show(ch);
         u = c.ch = { ch, phase: 'sat' };
       }
@@ -378,7 +378,7 @@ function chairTick(c, dt, now) {
         }
       } else if (u.phase === 'tuck') {
         const k = clamp((now - u.at) / 1000 / (TUCK_S + Math.abs(u.t0) * 0.25), 0, 1);
-        slide(ch, u.b0, u.t0, 0, 0, k);
+        slide(ch, u.b0, u.t0, keepOf(c), 0, k);
         if (k >= 1) u.phase = 'sat';
         show(ch);
       } else swivel(c, ch, dt);
@@ -495,19 +495,23 @@ function leave(c, u, now) {
     k: 0,
   });
 }
-// seated: turned toward whoever they talk with, rolled back a little to clear the desk; square to the desk to type
+/* Seated: turned toward whoever they talk with, rolled back a little to clear the desk; square to the desk to type, as near
+   it as their belly lets (keep). */
 function swivel(c, ch, dt) {
-  const fw = c.chairWant; // a feeling moving the chair (feelings.js): a spin, a fidget, a shove
+  const fw = c.chairWant, // a feeling moving the chair (feelings.js): a spin, a fidget, a shove
+    keep = keepOf(c);
   if (fw) {
-    if (Math.abs(fw.turn - ch.turn) > 1e-4 || Math.abs(fw.back - ch.back) > 1e-4) {
-      ch.turn = fw.turn;
-      ch.back = Math.max(0, fw.back);
+    const back = keep + Math.max(0, fw.back);
+    const turn = ch.legs ? 0 : fw.turn;
+    if (Math.abs(turn - ch.turn) > 1e-4 || Math.abs(back - ch.back) > 1e-4) {
+      ch.turn = turn;
+      ch.back = back;
       show(ch);
     }
     return;
   }
   ch.turn = wrap(ch.turn); // a whole turn round ends where it began
-  const o = c.w.type < 0.1 && c.w.sit > 0.9 ? partnerOf(c) : null;
+  const o = c.w.type < 0.1 && c.w.sit > 0.9 && !ch.legs ? partnerOf(c) : null;
   let tt = 0;
   if (o) {
     const p = at(ch, 0),
@@ -537,7 +541,7 @@ function swivel(c, ch, dt) {
       if (!f) tt = 0;
     }
   }
-  const tb = Math.min(0.18, Math.abs(tt) * 0.09),
+  const tb = Math.max(keep, Math.min(0.18, Math.abs(tt) * 0.09)),
     k = 1 - Math.exp(-dt * 3),
     step = 1.6 * dt; // radians a second at most
   const t1 = ch.turn + clamp((tt - ch.turn) * k, -step, step),
@@ -628,101 +632,4 @@ function chairsFrame(dt) {
   }
 }
 
-/* Seated between armrests narrower than its hips, a Minion is drawn a little narrower: the whole body at once, across, so
-   nothing folds (scaling the hips one way and the chest the other used to crease the belly where they meet). Just enough
-   to clear the armrests by ROOM, never under SQUEEZE (past that the armrest may touch: it is a token squeeze, not a fit),
-   eased in as it sits and out as it gets up. Measured on the pose as it is finally drawn (squeezeFit, last:
-   gltf-characters.js) on a few hundred points of the skin of its hips, belly and sides: every other frame as it sits down
-   or gets up, eight times a second once it is settled. */
-const SEATED = new Set(['sit', 'tuck', 'sat', 'up', 'rise']);
-function rigSqueeze(model) {
-  let hips = null;
-  model.traverse(o => {
-    if (o.isBone && !hips && /Hips$/.test(o.name)) hips = o;
-  });
-  if (!hips) return null;
-  model.updateWorldMatrix(true, true);
-  const pts = [],
-    p = new T.Vector3(),
-    inv = model.matrixWorld.clone().invert();
-  model.traverse(o => {
-    if (!o.isSkinnedMesh || !o.visible) return;
-    const A = o.geometry.attributes.position,
-      SI = o.geometry.attributes.skinIndex,
-      SW = o.geometry.attributes.skinWeight;
-    if (!SI || !SW) return;
-    for (let j = 0; j < A.count; j++) {
-      let bi = 0,
-        bw = -1;
-      for (let q = 0; q < 4; q++) {
-        const w = SW.getComponent(j, q);
-        if (w > bw) [bw, bi] = [w, SI.getComponent(j, q)];
-      }
-      if (!/(Hips|Spine|Spine1|Spine2|Shoulder|UpLeg)$/.test(o.skeleton.bones[bi].name)) continue;
-      p.fromBufferAttribute(A, j).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
-      pts.push({ o, j, key: Math.floor(p.x / 0.025) + ',' + Math.floor(p.y / 0.025) + ',' + Math.floor(p.z / 0.025) });
-    }
-  });
-  const seen = new Map();
-  for (const q of pts) if (!seen.has(q.key)) seen.set(q.key, q);
-  return { model, base: model.scale.x, hips, probes: [...seen.values()], s: 1, want: 1, tick: 0, due: 0 };
-}
-const sv = new T.Vector3(),
-  hv0 = new T.Vector3();
-// how narrow (a share of its width) c must be to clear the armrests of chair ch, measured unsqueezed
-function fit(c, sq, ch) {
-  sq.model.scale.x = sq.base;
-  c.model.updateWorldMatrix(true, true);
-  const yaw = ch.ys + ch.turn,
-    rx = Math.cos(yaw),
-    rz = -Math.sin(yaw),
-    fx = Math.sin(yaw),
-    fz = Math.cos(yaw),
-    o = at(ch),
-    a = ch.arms;
-  sq.hips.getWorldPosition(hv0);
-  const hx = (hv0.x - o.x) * rx + (hv0.z - o.z) * rz;
-  let s = 1;
-  for (const q of sq.probes) {
-    q.o.getVertexPosition(q.j, sv).applyMatrix4(q.o.matrixWorld);
-    const y = (sv.y - ch.p0.y) / ch.h,
-      band = a.bands.find(b => y >= b[0] && y < b[1]);
-    if (!band) continue;
-    const lim = ch.side * band[2] - ROOM,
-      dx = sv.x - o.x,
-      dz = sv.z - o.z,
-      z = dx * fx + dz * fz;
-    if (z < ch.front * a.z[0] || z > ch.front * a.z[1]) continue;
-    const off = dx * rx + dz * rz - hx; // from the body's middle, across
-    if (off > 1e-3) s = Math.min(s, (lim - hx) / off);
-    else if (off < -1e-3) s = Math.min(s, (lim + hx) / -off);
-  }
-  return clamp(s, SQUEEZE, 1);
-}
-function chairSqueeze(c, dt) {
-  if (!c.model) return;
-  if (c.squeeze === undefined) c.squeeze = rigSqueeze(c.model);
-  const sq = c.squeeze;
-  if (!sq) return;
-  const u = c.ch,
-    ch = u && u.ch;
-  if (!(ch && ch.arms && SEATED.has(u.phase) && c.w.sit > 0.15)) sq.want = 1;
-  if (sq.want === 1 && sq.s === 1) return;
-  sq.s += (sq.want - sq.s) * (1 - Math.exp(-dt * (sq.want < sq.s ? 12 : 5))); // in quickly, out slowly
-  if (sq.want === 1 && sq.s > 0.999) sq.s = 1;
-  sq.model.scale.x = sq.base * sq.s;
-}
-function squeezeFit(c) {
-  const sq = c.squeeze,
-    u = c.ch,
-    ch = u && u.ch;
-  if (!sq || !(ch && ch.arms && SEATED.has(u.phase) && c.w.sit > 0.15)) return;
-  // every other frame while sitting down or getting up; once settled the pose hardly changes, so eight times a second
-  const now = clock();
-  if (u.phase === 'sat' ? now < sq.due : sq.tick++ % 2) return;
-  sq.due = now + 120;
-  sq.want = fit(c, sq, ch);
-  sq.model.scale.x = sq.base * sq.s; // back as it is drawn
-}
-
-export { atRest, chairHands, chairList, chairPlace, chairSqueeze, chairTick, chairsFrame, clearOfChairs, roomToSpin, squeezeFit };
+export { atRest, chairHands, chairList, chairPlace, chairTick, chairUnder, chairsFrame, clearOfChairs, roomToSpin };

@@ -386,8 +386,10 @@ function reachKeys(c, now) {
     const s = arm0.subVectors(sp[i], pivot).applyAxisAngle(k.r, -need).add(pivot);
     short = Math.max(short, s.distanceTo(aims[i]) - rig.len[i] * 0.97);
   }
-  const s0 = c.scoot || 0;
-  c.scoot = Math.min(c.scootMax, s0 + (Math.min(SCOOT[1], Math.max(0, s0 + short)) - s0) * ease);
+  const s0 = c.scoot || 0,
+    cap = c.scootCap === undefined ? SCOOT[1] : c.scootCap, // the room the desk leaves, as their seat's fit measured it (seatfit.js)
+    to = Math.min(SCOOT[1], cap, c.scootMax, Math.max(0, s0 + short));
+  c.scoot = s0 + (to - s0) * (to < s0 ? 1 - Math.exp(-dt * 8) : ease); // back from the desk briskly, never in one step
   // bent mostly at the chest, so the belly (level with the desk top) stays back from the edge while the shoulders come in
   rig.spine.forEach((s, i) => turnWorld(s, qLean.setFromAxisAngle(k.r, -c.lean * SPLIT[SPLIT.length - rig.spine.length + i]), w));
   if (st.head) rig.neck.forEach(b => turnWorld(b, qLean.setFromAxisAngle(k.r, -st.head / rig.neck.length), w)); // eyes on the keys
@@ -402,19 +404,21 @@ function reachKeys(c, now) {
     if (st.way === 'peck' && i === 0 && st.hands !== 2) up *= 0.2; // the hand not pecking mostly rests
     turnWorld(arm[1], qLean.setFromAxisAngle(k.r, -TAP * up), w);
   }
-  /* what this pose runs into sets the limits for the next frame, at once when something goes through and slowly back
-     once there is room: the seat's limit for the belly, the lean's for the shoulders and face, the lift for each hand */
+  /* what this pose runs into sets the limits for the next frames, at once when something goes through and slowly back
+     once there is room: the seat's limit for the belly (the body eases to it), the lean's for the shoulders and face,
+     the lift for each hand */
   if (rig.tick++ % EVERY) return;
   const hit = contact(rig, k),
     W = Math.max(w, 0.05),
     since = c.checkAt ? clamp((now - c.checkAt) / 1000, 0, 0.3) : 0;
   c.checkAt = now;
   if (hit.lower > 0) {
-    // back on the seat as far as the backrest lets, then lean in less (the belly swings forward with the spine)
-    const s = c.scoot - hit.lower / W;
-    c.scootMax = Math.max(SCOOT[0], s);
-    if (s < SCOOT[0]) c.leanMax = Math.max(0, Math.min(c.leanMax, c.lean - Math.min(0.1, (SCOOT[0] - s) / 0.12) - 0.01));
-    c.scoot = Math.min(c.scoot, c.scootMax);
+    // back on the seat as far as the backrest lets (not at all on a chair that rolls back from its desk instead:
+    // seatfit.js), then lean in less (the belly swings forward with the spine)
+    const s = c.scoot - hit.lower / W,
+      back = c.scootCap === undefined ? SCOOT[0] : 0;
+    c.scootMax = Math.max(back, s);
+    if (s < back) c.leanMax = Math.max(0, Math.min(c.leanMax, c.lean - Math.min(0.1, (back - s) / 0.12) - 0.01));
   } else if (hit.lower < -BAND) c.scootMax = Math.min(SCOOT[1], c.scootMax + 0.03 * since);
   // about 0.3 m from the pivot to the shoulders; a step at most 0.1 rad a frame, so a deep hit is not overdone
   if (hit.upper > 0) c.leanMax = Math.max(0, Math.min(c.leanMax, c.lean - Math.min(0.1, hit.upper / 0.3) - 0.01));

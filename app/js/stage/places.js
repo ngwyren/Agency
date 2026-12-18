@@ -10,6 +10,7 @@ import { NOT_FOR_BREAKS, PLACE_KINDS } from '../team/life.js';
    way each faces is found with rays against the furniture's stand-ins, so the list is worked out again as those arrive and
    then kept: finer furniture loading later (every zoom asks for some) changes nothing a ray meets. It used to be worked
    out on every call for as long as anything was loading, which stopped the office for a second at a time. */
+const SEAT = /chair|sofa|stool|bench|armchair|couch/i; // furniture to sit on
 let seatsFor = null,
   seatsAt = -1,
   seatsList = [];
@@ -22,8 +23,15 @@ function spareSeats() {
       .filter(([k]) => /^(SEAT|MEET|STAND)_/.test(k))
       .map(([, a]) => a),
     out = [];
+  // the way each piece faces: its own +z
+  const facing = new Map(
+    (G.stream.copies ? G.stream.copies(k => SEAT.test(k)) : []).map(cp => [
+      cp.id + '#' + cp.i,
+      Math.atan2(cp.M.elements[8], cp.M.elements[10]),
+    ]),
+  );
   for (const b of G.stream.boxes()) {
-    if (!/chair|sofa|stool|bench|armchair|couch/i.test(b.key)) continue;
+    if (!SEAT.test(b.key)) continue;
     const cx = (b.min[0] + b.max[0]) / 2,
       cz = (b.min[2] + b.max[2]) / 2,
       wx = b.max[0] - b.min[0],
@@ -31,7 +39,13 @@ function spareSeats() {
     const spots = Math.max(wx, wz) > 1.6 ? [-0.45, 0.45].map(o => (wx > wz ? [cx + o, cz] : [cx, cz + o])) : [[cx, cz]];
     for (const [x, z] of spots) {
       if (taken.some(a => Math.hypot(a.x - x, a.z - z) < 0.45)) continue;
-      out.push({ key: 'seat:' + b.key, x, z, yaw: seatYaw(x, z, Math.atan2(G.center.x - x, G.center.z - z)), sit: true });
+      out.push({
+        key: 'seat:' + b.key,
+        x,
+        z,
+        yaw: seatYaw(x, z, Math.atan2(G.center.x - x, G.center.z - z), facing.get(b.model + '#' + b.i)),
+        sit: true,
+      });
     }
   }
   seatsFor = G.stream;

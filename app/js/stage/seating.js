@@ -86,6 +86,8 @@ function takeSeat(c, d) {
   c.seatOff = s ? s.off : 0;
   c.seatTop = s ? s.top : null;
   c.seatDeep = !!(s && s.deep);
+  // where that is: for fitting the body to the seat (seatfit.js), and for taking it again should the body change
+  c.seat = s ? { x: d.x, z: d.z, yaw: d.yaw || 0, sit: true, key: d.x.toFixed(2) + ',' + d.z.toFixed(2) } : null;
 }
 function arrive(c) {
   const done = c.onArrive,
@@ -109,17 +111,24 @@ function arrive(c) {
 /* a standing spot must be floor. One that lands on a chair, a stool or a sofa (a top 0.3 to 0.62 m up) becomes a seat:
    sit there, facing away from the backrest. One inside anything else (a table, a cabinet) moves to the nearest free floor.
    So nobody ever stands inside a chair, and any chair a walk ends at gets sat on. */
-function seatYaw(x, z, pref) {
-  // the way to face on a seat: the backrest nearest behind (none found: as asked)
-  const y0 = G.floorY;
+function seatYaw(x, z, pref, own) {
+  /* The way to face on a seat: the way the seat itself faces (own: a piece of furniture's front is its own +z), where a
+     backrest is behind that way; else the backrest nearest behind, of sixteen ways round (none found: as asked). The
+     nearest alone can be an armrest: on a wide low armchair that sat people sideways. */
+  const y0 = G.floorY,
+    behind = yaw => {
+      const fx = Math.sin(yaw),
+        fz = Math.cos(yaw);
+      let back = Infinity;
+      for (const hh of [0.72, 0.88]) back = Math.min(back, rayDist(x + fx * 0.05, y0 + hh, z + fz * 0.05, -fx, -fz, 0.8));
+      return back;
+    };
+  if (own != null && behind(own) < 0.6) return own;
   let best = pref || 0,
     bestBack = 0.55;
   for (let k = 0; k < 16; k++) {
     const yaw = (k / 16) * Math.PI * 2,
-      fx = Math.sin(yaw),
-      fz = Math.cos(yaw);
-    let back = Infinity;
-    for (const hh of [0.72, 0.88]) back = Math.min(back, rayDist(x + fx * 0.05, y0 + hh, z + fz * 0.05, -fx, -fz, 0.8));
+      back = behind(yaw);
     if (back < bestBack - 0.02) {
       bestBack = back;
       best = yaw;
@@ -139,4 +148,4 @@ function fitSpot(d) {
   return { ...d, x: p.x, z: p.z, yaw: Math.atan2(d.x - p.x, d.z - p.z) };
 }
 
-export { arrive, fitSpot, rayDist, rayDown, rc, rcD, rcO, real, seatAt, seatCache, seatYaw, takeSeat };
+export { arrive, fitSpot, rayDist, rayDown, rc, rcD, rcO, real, realMesh, seatAt, seatCache, seatYaw, takeSeat };

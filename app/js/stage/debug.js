@@ -102,6 +102,26 @@ function installDebugHooks() {
         mood: chars[id].feelMood || null,
         slump: chars[id].feel.slump,
       },
+    // how someone's body is fitted to the seat they are on (seatfit.js): raised, moved forward, legs lifted, drawn narrower,
+    // the chair kept out from the desk; and what the last look at the pose found (metres in: negative is room left)
+    fitOf: id => {
+      const c = chars[id],
+        f = c && c.fit;
+      return f
+        ? {
+            up: f.up,
+            fwd: f.fwd,
+            side: f.side,
+            leg: f.leg.slice(),
+            tuck: f.tuck.slice(),
+            keep: f.keep,
+            cap: f.cap,
+            scoot: c.scoot || 0,
+            s: c.fitRig ? c.fitRig.s : 1,
+            seen: f.seen || null,
+          }
+        : null;
+    },
     chairOf: id => {
       const u = chars[id] && chars[id].ch;
       return u && { phase: u.phase, chair: u.ch.id + '#' + u.ch.i, back: u.ch.back, turn: u.ch.turn, F: u.o && u.o.F };

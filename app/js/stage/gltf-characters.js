@@ -3,7 +3,7 @@
    m/s), how far sitting raises its head (sitLift, metres), the seat height its sitting clips are made for (seat, metres) and
    how its face moves (face: see face.js):
    blender/export_minion.py writes all of them. How wide a person is, for keeping people apart, is measured off the model. */
-import { chairHands, chairSqueeze, squeezeFit } from './chairs.js';
+import { chairHands } from './chairs.js';
 import { chars } from './characters.js';
 import { T } from './core.js';
 import { rigFace, unturnHead, updateFace } from './face.js';
@@ -13,6 +13,8 @@ import { wake } from './loop.js';
 import { parseGlb } from './office.js';
 import { MECH } from './mechanics.js';
 import { reachKeys, releaseKeys } from './reach.js';
+import { fitEase, fitPose, fitSeat, unFit } from './seatfit.js';
+import { takeSeat } from './seating.js';
 import { clamp } from '../lib/util.js';
 import { S } from '../state.js';
 import { skillOf } from '../team/growth.js';
@@ -165,23 +167,30 @@ function glbPose(c, dt, now) {
   }
   if (A.walk) A.walk.timeScale = clamp((c.speed * c.go) / c.glb.walkSpeed, 0.5, 4); // the feet keep up with the walk (paceOf keeps it in reach)
   if (A.type) A.type.timeScale = 1 + 0.35 * skillOf(S.growth[c.id]); // practised hands type quicker (team/growth.js)
-  // down onto a low seat or up onto a high one: the sitting clip is made for one seat height (seat), this seat's is seatTop
-  const lower = c.seatTop != null && c.glb.seat ? clamp(c.seatTop - c.glb.seat, -0.3, 0.2) : 0;
+  // down onto a low seat or up onto a high one: the sitting clip is made for one seat height (seat), this seat's is seatTop;
+  // and from there as the body itself was measured to need on this seat (seatfit.js): onto the cushion, clear of the backrest
+  const lower = c.seatTop != null && c.glb.seat ? clamp(c.seatTop - c.glb.seat, -0.3, 0.2) : 0,
+    fit = fitEase(c, dt);
   // forward on the seat, clear of the backrest, and further while typing if the arms are short (reach.js)
-  c.model.position.set(0, c.glb.y0 + lower * w.sit, ((c.seatOff || 0) + (c.scoot || 0) * w.type) * w.sit);
-  c.body.position.y = (c.glb.sitLift + lower) * w.sit; // the name tag rises (or sinks) with the head
+  c.model.position.set(
+    fit.side * w.sit,
+    c.glb.y0 + (lower + fit.up) * w.sit,
+    ((c.seatOff || 0) + fit.fwd + (c.scoot || 0) * w.type) * w.sit,
+  );
+  c.body.position.y = (c.glb.sitLift + lower + fit.up) * w.sit; // the name tag rises (or sinks) with the head
   c.model.rotation.set(0, 0, 0);
-  // back to the clip's pose, last turn first: the face's, then typing's and the feelings', then the walk's
+  // back to the clip's pose, last turn first: the face's, then typing's and the feelings', then the seat's and the walk's
   unturnHead(c);
   releaseKeys(c);
+  unFit(c);
   unGait(c);
   c.mixer.update(dt);
   gait(c, dt); // each walks in their own way, over the one walk clip (team/life.js)
-  chairSqueeze(c, dt); // squeezed in between a chair's armrests
+  fitPose(c); // squeezed in between a chair's armrests, boots lifted onto its cushion
   reachKeys(c, now); // typing: lean in, hands on the keys
   chairHands(c, now); // a hand on the chair while it is pulled out or pushed in (chairs.js)
   feelPose(c, now); // a slump, a stretch, a nod, fists on the desk (feelings.js)
-  squeezeFit(c); // how much squeezing the pose as drawn needs, for the next frame (chairs.js)
+  fitSeat(c, now); // how the pose as drawn meets the seat, for the next frames
   updateFace(c, dt, now);
 }
 function useCharacterModel(id, gltf) {
@@ -220,7 +229,9 @@ function useCharacterModel(id, gltf) {
   if (c.top0 === undefined) c.top0 = c.top;
   c.model = model;
   c.reach = undefined; // the new model's arm bones are found when it first types (reach.js)
-  c.squeeze = undefined; // and its skin's width when it first sits between armrests (chairs.js)
+  c.fitRig = undefined; // and its skin against the seat when it first sits (seatfit.js)
+  c.fits = undefined;
+  c.fit = null;
   c.feet = undefined; // and its feet when it first walks
   c.gaitHeld = undefined;
   c.root.add(model);
@@ -230,6 +241,7 @@ function useCharacterModel(id, gltf) {
   c.face = face;
   if (c.bodyR0 === undefined) c.bodyR0 = c.bodyR;
   c.bodyR = trunkRadius(model, s) || c.bodyR0;
+  if (c.seat) takeSeat(c, c.seat); // seated already: a wider body sits further forward
   c.mixer = new T.AnimationMixer(model);
   c.actions = {};
   c.current = null;
@@ -335,6 +347,9 @@ function resetCharacters() {
     c.current = null;
     c.glb = null;
     c.face = null;
+    c.fitRig = undefined;
+    c.fits = undefined;
+    c.fit = null;
     if (c.bodyR0 !== undefined) c.bodyR = c.bodyR0;
     c.proc.visible = true;
   }
