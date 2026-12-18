@@ -4,7 +4,7 @@ import { layoutView, stepFraming } from './camera.js';
 import { chars, hoverRing, ring } from './characters.js';
 import { G, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
 import { animateColumns, fx, tweens } from './effects.js';
-import { gfxBeat, gfxCalm, gfxWatch } from './graphics.js';
+import { gfxBeat, gfxCalm, gfxLoading, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
 import { fitShadow, shadowFit } from './lighting.js';
 import { chairsFrame } from './chairs.js';
@@ -118,6 +118,7 @@ function tick(now) {
   placePins();
   if (api.onFrame) api.onFrame();
   // back-to-back frames say how fast the machine is (the first after a hidden tab does not)
+  gfxLoading(!!G.stream && G.stream.busy(), now); // frames stalled by furniture arriving are not the machine's speed
   if (wasBusy) gfxWatch(ft, now, performance.now() - began);
   wasBusy = true;
 }

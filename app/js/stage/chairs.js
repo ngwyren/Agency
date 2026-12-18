@@ -9,6 +9,7 @@
    standing spot and chair stay clear of the furniture, the walls and the people about. None clear: straight in and up. */
 import { REDUCE, clamp } from '../lib/util.js';
 import { chars } from './characters.js';
+import { clock } from './clock.js';
 import { G, T } from './core.js';
 import { handTo } from './reach.js';
 import { partnerOf } from './talk.js';
@@ -631,7 +632,8 @@ function chairsFrame(dt) {
    nothing folds (scaling the hips one way and the chest the other used to crease the belly where they meet). Just enough
    to clear the armrests by ROOM, never under SQUEEZE (past that the armrest may touch: it is a token squeeze, not a fit),
    eased in as it sits and out as it gets up. Measured on the pose as it is finally drawn (squeezeFit, last:
-   gltf-characters.js) on a few hundred points of the skin of its hips, belly and sides, every other frame. */
+   gltf-characters.js) on a few hundred points of the skin of its hips, belly and sides: every other frame as it sits down
+   or gets up, eight times a second once it is settled. */
 const SEATED = new Set(['sit', 'tuck', 'sat', 'up', 'rise']);
 function rigSqueeze(model) {
   let hips = null;
@@ -663,7 +665,7 @@ function rigSqueeze(model) {
   });
   const seen = new Map();
   for (const q of pts) if (!seen.has(q.key)) seen.set(q.key, q);
-  return { model, base: model.scale.x, hips, probes: [...seen.values()], s: 1, want: 1, tick: 0 };
+  return { model, base: model.scale.x, hips, probes: [...seen.values()], s: 1, want: 1, tick: 0, due: 0 };
 }
 const sv = new T.Vector3(),
   hv0 = new T.Vector3();
@@ -714,7 +716,11 @@ function squeezeFit(c) {
   const sq = c.squeeze,
     u = c.ch,
     ch = u && u.ch;
-  if (!sq || !(ch && ch.arms && SEATED.has(u.phase) && c.w.sit > 0.15) || sq.tick++ % 2) return;
+  if (!sq || !(ch && ch.arms && SEATED.has(u.phase) && c.w.sit > 0.15)) return;
+  // every other frame while sitting down or getting up; once settled the pose hardly changes, so eight times a second
+  const now = clock();
+  if (u.phase === 'sat' ? now < sq.due : sq.tick++ % 2) return;
+  sq.due = now + 120;
   sq.want = fit(c, sq, ch);
   sq.model.scale.x = sq.base * sq.s; // back as it is drawn
 }

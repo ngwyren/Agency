@@ -1,6 +1,7 @@
 /* Seats: rays against the office mesh so people sit clear of the backrest; what is under a point; fitting a spot. */
 import { atRest } from './chairs.js';
 import { G, T, world } from './core.js';
+import { castRay } from './rays.js';
 
 /* seating collision: find the chair's backrest with rays against the real office mesh, and sit far enough forward
    that the round body clears it (and never so far that it reaches the desk edge). Cached per seat. */
@@ -9,28 +10,20 @@ const seatCache = new Map(),
   rcO = new T.Vector3(),
   rcD = new T.Vector3();
 // Rays test the streamed furniture through its stand-ins (layer 2, SHADOW_LAYER below): they hold every copy, while the drawn
-// copies change with the view (and an instanced mesh keeps the bounding sphere of its first ray). Click boxes are skipped.
+// copies change with the view. Click boxes are skipped. The rays themselves are rays.js's: three's own arithmetic, without
+// the triangles a ray never comes near (three alone took a tenth of a second to find which way one chair faces).
 rc.layers.enable(2);
-const real = h => h.object.isMesh && !h.object.userData.stream && h.object.material && h.object.material.visible !== false;
-const solid = h => real(h) && !(h.object.material.transparent && h.object.material.opacity < 0.5);
+const realMesh = o => o.isMesh && !o.userData.stream && o.material && o.material.visible !== false,
+  solidMesh = o => realMesh(o) && !(o.material.transparent && o.material.opacity < 0.5),
+  real = h => realMesh(h.object);
 function rayDist(x, y, z, dx, dz, far, near) {
-  rcO.set(x, y, z);
-  rcD.set(dx, 0, dz).normalize();
-  rc.set(rcO, rcD);
-  rc.near = near || 0;
-  rc.far = far;
-  const hit = rc.intersectObject(world, true).find(solid);
+  const hit = castRay(world, rc.layers, x, y, z, dx, 0, dz, near || 0, far, solidMesh);
   return hit ? hit.distance : Infinity;
 }
 // what is under a point: the distance down to the first surface (glass counts), skipping one streamed copy (the thing itself)
 function rayDown(x, y, z, far, model, index) {
-  rcO.set(x, y, z);
-  rc.set(rcO, rcD.set(0, -1, 0));
-  rc.near = 0;
-  rc.far = far;
-  const hit = rc
-    .intersectObject(world, true)
-    .find(h => real(h) && !(model && h.object.userData.shadowOf === model && h.instanceId === index));
+  const skip = model ? (o, i) => o.userData.shadowOf === model && i === index : null,
+    hit = castRay(world, rc.layers, x, y, z, 0, -1, 0, 0, far, realMesh, skip);
   return hit ? { d: hit.distance, on: hit.object.userData.shadowOf || hit.object.name || 'office' } : null;
 }
 /* Where on a seat the body goes: how far forward of the seat's point (off, metres, clear of the backrest), how high the

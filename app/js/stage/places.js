@@ -6,13 +6,17 @@ import { G, world } from './core.js';
 import { seatYaw } from './seating.js';
 import { NOT_FOR_BREAKS, PLACE_KINDS } from '../team/life.js';
 
-// every chair, stool and sofa that is nobody's desk or meeting seat is somewhere to sit on a break (sofas take two)
+/* Every chair, stool and sofa that is nobody's desk or meeting seat is somewhere to sit on a break (sofas take two). Which
+   way each faces is found with rays against the furniture's stand-ins, so the list is worked out again as those arrive and
+   then kept: finer furniture loading later (every zoom asks for some) changes nothing a ray meets. It used to be worked
+   out on every call for as long as anything was loading, which stopped the office for a second at a time. */
 let seatsFor = null,
+  seatsAt = -1,
   seatsList = [];
 function spareSeats() {
   if (!G.stream || !G.nav) return [];
-  const st = G.stream.stats();
-  if (seatsFor === G.stream && st && !st.loading) return seatsList;
+  const standing = G.stream.standing();
+  if (seatsFor === G.stream && seatsAt === standing) return seatsList;
   world.updateMatrixWorld(true);
   const taken = Object.entries(G.anchors)
       .filter(([k]) => /^(SEAT|MEET|STAND)_/.test(k))
@@ -30,7 +34,8 @@ function spareSeats() {
       out.push({ key: 'seat:' + b.key, x, z, yaw: seatYaw(x, z, Math.atan2(G.center.x - x, G.center.z - z)), sit: true });
     }
   }
-  seatsFor = st && !st.loading ? G.stream : null;
+  seatsFor = G.stream;
+  seatsAt = standing;
   seatsList = out;
   return out;
 }

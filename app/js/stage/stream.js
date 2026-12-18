@@ -89,6 +89,7 @@ function makeStreamer(st, fetchFile, root) {
     running = 0,
     key = '',
     gpu = 0,
+    standing = 0,
     smallOn = smallWanted();
   const inflight = new Set(), // files being fetched and parsed right now (stats().pending)
     arrived = [], // finer levels loaded but not drawn yet
@@ -187,8 +188,10 @@ function makeStreamer(st, fetchFile, root) {
         group.add(sh);
         e.meshes.push(sh);
       }
-      if (L === LV.length - 1) e.ready = dirty = true;
-      else arrived.push([m, L, e]); // drawn once its textures are up (update), which is when the view needs a new pass
+      if (L === LV.length - 1) {
+        e.ready = dirty = true;
+        standing++;
+      } else arrived.push([m, L, e]); // drawn once its textures are up (update), which is when the view needs a new pass
       gpu += e.gpu;
       e.counted = true;
       wake();
@@ -409,6 +412,11 @@ function makeStreamer(st, fetchFile, root) {
         });
       return out;
     },
+    // how many models have their stand-ins so far: what rays meet (seating.js). It only grows, as the furniture arrives
+    standing: () => standing,
+    // furniture is arriving right now: a file being fetched or read, or a level waiting for its textures to go up. Frames
+    // stall meanwhile (graphics.js does not hold them against the machine)
+    busy: () => running > 0 || arrived.some(([m, L]) => !(m.want != null && L < m.want) && m.vis !== 0),
     stats() {
       const lv = LV.map(() => 0);
       let drawn = 0,

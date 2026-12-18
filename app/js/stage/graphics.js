@@ -46,6 +46,7 @@ const gfx = {
   noGain: 0, // steps down in a row that left the frame time as it was
   from: -1, // the step that row began on
   cut: false, // Auto itself turned the shadows off during that row
+  loadFrom: 0, // when furniture began arriving, while it still is (see gfxLoading)
 };
 /* The screen's refresh interval: the shortest steady gap between animation frames seen so far (the middle one of five in a
    row, so a lone short gap after a long frame does not count). Read on every animation frame, drawn or not: before the office
@@ -96,6 +97,21 @@ const gfxCalm = (ms = 2500) => {
   gfx.calm = Math.max(gfx.calm, performance.now() + ms);
   gfx.slowN = gfx.fastN = 0;
 }; // loads and shader compiles stall the page: not the GPU's fault
+/* Furniture arriving stalls frames (a file read, textures sent up, shaders built for a first draw), every time the view
+   zooms in on something new: Auto does not judge those frames, nor the second after them. It used to, and a machine that
+   draws the office easily was stepped down while it loaded, then had to earn each step back (or lost one for the visit,
+   having climbed to it while more was loading). Only for the first 15 s of a stretch: on a slow connection furniture
+   arrives for minutes, and a slow machine must still be helped meanwhile. */
+function gfxLoading(busy, now) {
+  if (!busy) {
+    gfx.loadFrom = 0;
+    return;
+  }
+  if (!gfx.loadFrom) gfx.loadFrom = now;
+  if (now - gfx.loadFrom > 15000) return;
+  gfx.calm = Math.max(gfx.calm, now + 1000);
+  gfx.slowN = gfx.fastN = 0;
+}
 function gfxWatch(ft, now, work) {
   if (work < 250) gfx.work += (work - gfx.work) * (gfx.work ? 0.08 : 1);
   if (ft > 250) {
@@ -203,4 +219,4 @@ function setGfx(mode) {
   wake(2500);
 }
 
-export { DPR_CAP, dpr, gfx, gfxBeat, gfxCalm, gfxStart, gfxWatch, initGraphics, setGfx };
+export { DPR_CAP, dpr, gfx, gfxBeat, gfxCalm, gfxLoading, gfxStart, gfxWatch, initGraphics, setGfx };

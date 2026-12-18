@@ -140,7 +140,13 @@ Kiểm tra chế độ đồ hoạ Tự động: `node app/test/auto-test.cjs` (
 - Mỗi trường hợp là một máy giả định: thời gian khung hình của nó ở từng bậc đồ hoạ. Test đưa các khung hình đó cho app rồi xem Tự động dừng ở bậc nào.
 - Máy giữ được 60 FPS thì leo lên bậc cao nhất. Bậc vừa leo lên mà chỉ còn 30 FPS (màn hình 60 Hz) hay 40 FPS (màn hình 120 Hz) thì quay xuống và không thử lại.
 - Trình duyệt giới hạn 30 FPS từ đầu, hoặc màn hình 40 Hz: giữ nguyên hình. Giới hạn bật giữa chừng: thử hạ ba bậc, thấy không nhanh hơn thì trả hình về như cũ.
+- Khung hình khựng vì đồ đạc đang tải (lúc mở app, lúc zoom vào chỗ mới) không làm hạ bậc. Nếu đồ đạc tải lâu hơn 15 giây mà máy vẫn chậm thì Tự động hạ bậc như thường.
 - Test này chỉ kiểm tra cách quyết định, không đo tốc độ của máy thật.
+
+Kiểm tra tia dò: `node app/test/rays-test.cjs` (khoảng 1 phút).
+- App tìm lưng ghế, mặt ghế và vật dưới một điểm bằng tia dò. Tia của three.js thử mọi tam giác nên rất chậm; app dùng bộ dò riêng (`app/js/stage/rays.js`) chỉ thử tam giác gần tia.
+- Test bắn hơn 12.000 tia vào văn phòng thật bằng cả hai cách và đòi kết quả giống hệt: cùng vật, cùng khoảng cách.
+- Test cũng kiểm tra danh sách ghế trống không bị tính lại trong lúc đồ đạc chi tiết hơn đang tải (lỗi từng làm app khựng từng giây khi zoom).
 
 Kiểm tra WebGPU: `node app/test/webgpu-test.cjs` (3–4 phút).
 - Các test khác chạy trên WebGL 2 (đường dự phòng); bài này chạy app trên backend WebGPU thật, là thứ Chrome, Edge và Safari hiện nay dùng.

@@ -7,7 +7,9 @@
  *   until it holds 60;
  *   a browser capped at 30 from the start, and a 40 Hz screen, keep their picture;
  *   a cap that begins mid-visit costs three steps, then the picture comes back and stays;
- *   a slow machine with uneven frames goes to the bottom and loses its shadows.
+ *   a slow machine with uneven frames goes to the bottom and loses its shadows;
+ *   frames stalled by furniture arriving cost no step (and no step up is tried meanwhile), except on a slow machine once
+ *   it has gone on for 15 s.
  *   node test/auto-test.cjs
  */
 const { chromium } = require('playwright');
@@ -37,7 +39,7 @@ const APP = path.join(__dirname, '..');
     { timeout: 600000 },
   );
   const out = await page.evaluate(async () => {
-    const { gfx, gfxWatch, setGfx } = await import('/js/stage/graphics.js');
+    const { gfx, gfxLoading, gfxWatch, setGfx } = await import('/js/stage/graphics.js');
     const { setShadows } = await import('/js/stage/lighting.js');
     const { renderer } = await import('/js/stage/core.js');
     const { engine } = await import('/js/stage/pipeline.js');
@@ -65,16 +67,19 @@ const APP = path.join(__dirname, '..');
         noGain: 0,
         from: -1,
         cut: false,
+        loadFrom: 0,
       });
     };
     // a machine is its frame time on each step of the ladder: machine(step, frame number) in ms
-    const run = (machine, n) => {
+    // (`loading`: furniture is arriving meanwhile, as the frame loop tells Auto before each frame it has it judge)
+    const run = (machine, n, loading = false) => {
       for (let i = 0; i < n; i++) {
-        const ft = machine(gfx.step, i),
-          calm = gfx.calm,
+        const ft = machine(gfx.step, i);
+        now += ft;
+        gfxLoading(loading, now);
+        const calm = gfx.calm,
           step = gfx.step,
           shadows = renderer.shadowMap.enabled;
-        now += ft;
         gfxWatch(ft, now, 3);
         if (gfx.step !== step || gfx.calm !== calm) gfx.calm = now + 1800;
         if (renderer.shadowMap.enabled !== shadows) gfx.calm = now + 2500;
@@ -163,6 +168,26 @@ const APP = path.join(__dirname, '..');
     run(uneven, 600);
     r.fixed = at();
 
+    // furniture arriving: frames stall (here 30 ms, with a 90 ms one every tenth) for 9 s, on a machine that holds 60
+    const stalls = (s, i) => (i % 10 ? 30 : 90);
+    start(3, 16.7);
+    run(stalls, 250, true);
+    r.loading = at();
+    run(fast, 120);
+    r.loaded = at();
+    run(fast, 2500);
+    r.loadedClimbs = at();
+    // no step is tried while more is arriving (a step tried then would fail, and be lost for the visit)
+    start(3, 16.7);
+    run(fast, 800, true);
+    r.loadingFast = at();
+    // a slow machine on a slow connection: furniture arrives for a minute, and after 15 s Auto helps all the same
+    start(3, 16.7);
+    run(uneven, 250, true);
+    r.loadingSlow = at();
+    run(uneven, 900, true);
+    r.loadingSlowLater = at();
+
     setGfx('auto');
     return r;
   });
@@ -201,6 +226,12 @@ const APP = path.join(__dirname, '..');
   check('then picture and shadows come back', out.capLow, { step: 5, cap: 33.3, shadows: true });
   check('slow machine, uneven frames: bottom, no shadows', out.slow, { step: 6, shadows: false, cap: 0, level: 0 });
   check('a level picked in the menu is left alone', out.fixed, { step: 1, shadows: true });
+  check('furniture arriving, frames stall for 9 s: the picture is kept', out.loading, { step: 3, shadows: true, blocked: [] });
+  check('it has arrived, the machine holds 60: still kept', out.loaded, { step: 3, blocked: [] });
+  check('and Auto climbs as before', out.loadedClimbs, { step: 0, blocked: [] });
+  check('no step up is tried while furniture arrives', out.loadingFast, { step: 3, blocked: [] });
+  check('slow machine, furniture arriving for a minute: kept for 15 s', out.loadingSlow, { step: 3, shadows: true });
+  check('then stepped down all the same', out.loadingSlowLater, { step: 6, shadows: false });
   check('afterwards the app is back in Auto and drawing', alive, { mode: 'auto', tier: 1, drawing: true });
   if (errs.length) {
     bad++;
