@@ -23,11 +23,12 @@ Then it checks its own work on the finished mesh, object by object, and one that
 
 Run (scene = the app's scene folder, with stream.json, stream/ and the character files):
   blender -b --factory-startup --disable-autoexec -P quad_meshes.py -- <scene> <out.blend> [--report out.json]
-  [--face 40] [--shape 40] [--flat metres] [--step 2] [--only key,key] [--parts]
+  [--face 40] [--shape 40] [--flat metres] [--step 2] [--only key,key] [--parts] [--no-people]
 --face and --shape are Blender's own Tris to Quads limits. --flat also sends back to triangles any quad whose two diagonals
 are further apart than that in some pose (off by default: drawn along its own diagonal, a bent quad is the original surface).
 <out.blend> is the office as stream.json lays it out (room, every copy of every model, both characters with their
-skeletons and animations, sun, sky, camera). --parts leaves the models unplaced, one collection each. The .blend holds the
+skeletons and animations, sun, sky, camera). --no-people leaves the characters out. --parts leaves the models unplaced,
+one collection each. The .blend holds the
 models themselves, so it stays out of the public repository.
 """
 import bpy, bmesh, json, math, os, re, sys, time
@@ -545,9 +546,9 @@ if '--parts' not in ARGS and lib:
     bpy.data.collections.remove(models)
     print('placed', sum(count.values()), 'copies of', len(count), 'models')
 
-# the people: the two bodies with their skeletons and every animation
-people = group('Characters')
-for i, f in enumerate(('staff.glb', 'staff2.glb')):
+# the people: the two bodies with their skeletons and every animation (not with --no-people)
+people = group('Characters') if '--no-people' not in ARGS else None
+for i, f in enumerate(('staff.glb', 'staff2.glb') if people else ()):
     if not want(f) or not os.path.exists(os.path.join(SCENE, f)): continue
     col, acts = bring(os.path.splitext(f)[0], os.path.join(SCENE, f), people)
     rows = convert_all(list(col.all_objects), acts)
