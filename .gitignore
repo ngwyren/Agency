@@ -4,6 +4,10 @@ blender/assets/
 *.blend1
 __pycache__/
 blender/DMC-Office.blend
+# quad_meshes.py output: the office's models themselves, their report and pictures of them
+*.blend
+blender/DMC-Office-quads.json
+blender/quad-truoc-sau.png
 # 3D models usually hold licensed assets and this repo is public; zips are uploads/backups
 *.glb
 *.zip
