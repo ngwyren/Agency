@@ -59,7 +59,7 @@ async function frames(page, n) { await page.evaluate(n => new Promise(r => { con
   await page.addInitScript('window.__debug = { level: 0 };\n' + mock);
   await page.goto(url + 'index.html');
   await page.waitForFunction(() => document.getElementById('stage-note').hidden && window.__debug.api && window.__debug.api.info().stream && !window.__debug.api.info().stream.loading, null, { timeout: 900000 });
-  await page.evaluate(() => { const d = window.__debug, G = d.G(); G.ambient = false; for (const id in d.chars) d.chars[id].root.visible = false; 
+  await page.evaluate(() => { const d = window.__debug, G = d.G(); G.ambient = false; G.still = true; for (const id in d.chars) d.chars[id].root.visible = false; // hidden and still: chairs they sit on would move between two views
     // only the 3D view may show: every panel, label and button over the canvas is hidden (they do not move with a pan)
     const gl = document.getElementById('gl'); for (const el of document.querySelectorAll('body *')) if (el !== gl && !el.contains(gl)) el.style.visibility = 'hidden';
   });

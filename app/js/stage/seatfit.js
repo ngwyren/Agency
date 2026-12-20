@@ -27,7 +27,8 @@ import { turnWorld } from './reach.js';
 import { rc, realMesh } from './seating.js';
 import { clamp } from '../lib/util.js';
 
-const ROOM = 0.02, // metres kept between skin and armrest as the rays find it (a stand-in's reads up to 2 cm wider than is drawn)
+const ROOM = 0.012, // metres kept between skin and armrest as the rays find them (with this much a crewmate's bean goes
+  // between an Embody's arms, and the sit test, which measures against the furniture as drawn, finds no skin through them)
   ACROSS = 0.12, // how far the body may be moved across the seat: to the middle of its armrests, away from a sofa's one
   REST = 0.006, // between skin and cushion (the stand-ins the rays meet are within a centimetre of what is drawn)
   TOE = 0.016, // between a boot and the cushion: its front edge, where boots are, is where a stand-in is furthest off
@@ -36,7 +37,7 @@ const ROOM = 0.02, // metres kept between skin and armrest as the rays find it (
   BAND = 0.012, // a fit is undone only once there is this much more room than it needs: it settles instead of see-sawing
   DEEP = 0.14, // a point further in than this is past the seat (under it, behind it), not in it
   UP = [-0.06, 0.26], // how far the body may be lowered and raised, metres (raised: onto armrests it is wider than)
-  FWD = 0.16, // and moved forward on the seat
+  FWD = 0.2, // and moved forward on the seat (a sofa's back is further behind a body than its pack is deep)
   RETREAT = 0.05, // or back, on a seat that cannot roll back from a table
   LEG = 0.6, // radians a leg may be lifted at the hip
   KEEP = 0.22, // metres a chair may stay rolled back from its desk
@@ -83,12 +84,15 @@ function over(t, y, f, out) {
   return top < 0 ? -Infinity : t.u0 + (top + 1) * t.du - y; // (its top is between the last ray that met it and the next)
 }
 /* What is ahead at height u, v across: between two heights the further of the two (skin level with a desk top's upper or
-   lower face is not in its edge), across the nearer column. */
-function ahead(t, u, v) {
+   lower face is not in its edge), across the nearer column. A leg's, the nearer: a shin under a desk is level with its
+   underside, and a centimetre up into it is the desk's front rail through the shin. */
+function ahead(t, u, v, near) {
   const i = Math.floor((u - t.u0) / t.du),
     j = Math.round((v - t.v0) / t.dv);
   if (i < 0 || i + 1 >= t.nu || j < 0 || j >= t.nv) return FREE;
-  return Math.max(t.a[i * t.nv + j], t.a[(i + 1) * t.nv + j]);
+  const a = t.a[i * t.nv + j],
+    b = t.a[(i + 1) * t.nv + j];
+  return near ? Math.min(a, b) : Math.max(a, b);
 }
 
 /* A seat's shape about the point (x, z), facing yaw: `own` (a swivel chair's model and copy) alone, or everything there.
@@ -219,9 +223,9 @@ function pocketOf(c, ch, now) {
 }
 
 /* The skin points to check, chosen once per body from its rest pose, one per few centimetres of skin and of each kind
-   (closer on the boots, which are small): the hips and thighs (they rest on the cushion), each leg and boot, the back of
-   the trunk and head (the backrest), the trunk's sides where the arms grow out (the armrests), and the trunk's front with
-   the legs (the desk). Of the skin in each few centimetres the point kept is the one furthest out the way that kind is
+   (closer on the boots, which are small, and the front, which meets a table's thin edge): the hips and thighs (they rest on the cushion), each leg and boot, the back of
+   the trunk and head (the backrest), the trunk's sides where the arms grow out (the armrests), and the whole front of the
+   trunk and head with the legs (the desk: a crewmate's visor is as far forward as its belly). Of the skin in each few centimetres the point kept is the one furthest out the way that kind is
    met (the lowest of the underside, the widest of a side): any other reads the body up to a centimetre smaller than it
    is. Each point is kept as its bones move it (a bone, its share, the point in that bone's own space), so where the pose
    has it is a few multiplications: the mesh's own way (getVertexPosition) multiplies two matrices per bone per point,
@@ -310,11 +314,11 @@ function rigFit(c) {
     q.g = 0;
     if (q.h < 0.12) q.g |= SEAT;
     if (q.a < 0.02) q.g |= REAR;
-    if (q.a > -0.02 && q.h < 0.4) q.g |= FRONT;
+    if (q.a > -0.02) q.g |= FRONT;
     if (q.h < 0.32 && q.s > 0.6 * half) q.g |= SIDE; // only its outer parts can come near an armrest
     if (q.g & SEAT) keep(q, 0.025, SEAT, -q.h);
     if (q.g & REAR) keep(q, 0.04, REAR, -q.a);
-    if (q.g & FRONT) keep(q, 0.04, FRONT, q.a);
+    if (q.g & FRONT) keep(q, 0.02, FRONT, q.a); // (closer: a table's top is 3 cm thick, a visor's rim meets its edge)
     if (q.g & SIDE) keep(q, 0.025, SIDE, q.s);
   }
   // each point by its bones: up to four (bone, share, the point as that bone carries it)
@@ -643,7 +647,7 @@ function fitSeat(c, now) {
     if (desk && g & FRONT) {
       const ax = v.x - desk.x0,
         az = v.z - desk.z0,
-        d = ahead(desk.t, y, ax * gz - az * gx);
+        d = ahead(desk.t, y, ax * gz - az * gx, g & (LEG0 | LEG1));
       if (d < FREE) deskIn = Math.max(deskIn, ax * gx + az * gz - d);
     }
   }
@@ -662,7 +666,10 @@ function fitSeat(c, now) {
   const [e0, e1] = f.env, // the right side's, the left's
     mid = (e0 - e1) / 2,
     to = clamp(e0 > 0 || e1 > 0 ? (e1 <= 0 ? Math.min(e0, mid) : e0 <= 0 ? Math.max(-e1, mid) : mid) : 0, -ACROSS, ACROSS);
-  if (Math.abs(to - f.sideWant) > 0.004 || (!to && f.sideWant)) f.sideWant = to;
+  // (a move back toward the middle waits for 4 mm of room, so a swaying side is not followed to and fro; a move further out,
+  // away from an armrest, is made at once: a millimetre too few would leave the body to sit up on that armrest)
+  if (Math.abs(to - f.sideWant) > 0.004 || (!to && f.sideWant) || (to * f.sideWant >= 0 && Math.abs(to) > Math.abs(f.sideWant)))
+    f.sideWant = to;
   const x = f.sideWant - f.side;
   /* Up: onto the cushion, and where a side is still past its armrest once the body is as far across as it is going, over
      that armrest: a body wider than the seat is not drawn narrower to fit between its arms, it sits on them. An armrest

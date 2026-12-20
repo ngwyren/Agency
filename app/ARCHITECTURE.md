@@ -10,7 +10,7 @@ app/
   css/                  giao diện, chia theo vùng màn hình
   js/                   code của app: ES modules, mỗi file một việc
   vendor/               three.js đã build sẵn + bản vá + script build lại
-  scene/                chọn file 3D (scene.json), văn phòng tải theo luồng (stream.json), nhân vật (staff.glb, không có trong repo)
+  scene/                chọn file 3D (scene.json), văn phòng tải theo luồng (stream.json), nhân vật (crew.glb, không có trong repo)
   test/                 các bài kiểm tra tự động
   eslint.config.mjs     luật lint
   .prettierrc.json      luật định dạng code
@@ -206,7 +206,7 @@ Tia dò (tìm lưng ghế, mặt ghế, vật dưới một điểm) đi qua `st
 | Đổi bóng, mặt trời | `stage/lighting.js` |
 | Đổi các mức đồ hoạ | `stage/graphics.js` |
 | Đổi hình linh vật | `stage/characters.js` |
-| Đổi nhân vật Minion (động tác, chiều cao, màu yếm) | `blender/minion_clips.py`, `blender/export_minion.py`, rồi xuất lại `scene/staff.glb` (xem mục Nhân vật `.glb`) |
+| Đổi nhân vật crewmate (động tác, chiều cao) | `blender/crew_clips.py`, `blender/export_crewmate.py`, rồi xuất lại `scene/crew.glb` (xem mục Nhân vật `.glb`) |
 | Đổi cách chọn hoạt ảnh cho nhân vật `.glb` | `stage/gltf-characters.js` |
 | Đổi cách gõ phím, cúi, chống xuyên bàn | `stage/reach.js`; kiểu gõ từng người ở `team/life.js` (`TYPING`) |
 | Đổi dáng đi từng người | `team/life.js` (`WALKS`); cách phủ lên clip đi ở `stage/gltf-characters.js` (`gait`) |
@@ -254,12 +254,12 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
 
 ## Nhân vật `.glb`
 
-`scene.json` ghi `"characters": { "*": "staff.glb", "CJ": "staff2.glb" }` thì CJ dùng `staff2.glb`, những người còn lại dùng `staff.glb`, thay cho linh vật. Mỗi file chỉ tải và đọc một lần dù nhiều người dùng chung. Thiếu file thì app giữ linh vật, không báo lỗi; file hỏng thì báo.
+`scene.json` ghi `"characters": { "*": "crew.glb" }` thì cả team dùng `crew.glb` thay cho linh vật; ghi thêm tên người (vd. `"CJ": "other.glb"`) thì người đó dùng file riêng. Mỗi file chỉ tải và đọc một lần dù nhiều người dùng chung. Thiếu file thì app giữ linh vật, không báo lỗi; file hỏng thì báo.
 
 - **Tên hoạt ảnh.** `stage/gltf-characters.js` đọc tên clip: Idle, Walk, Sit, Typing, Talk, SitTalk, Wave, Cheer, SitCheer, SitDeep, SitDeepTalk, SitDeepCheer. Thiếu clip nào thì dùng clip gần nhất. Người đang ngồi không bao giờ chuyển sang clip đứng, vì như thế sẽ đứng lên giữa ghế. Clip được dời cho khoá đầu tiên nằm ở 0 giây, để vòng lặp không khựng một khung hình.
-- **Ngồi.** Tới ghế, `seating.js` đo mặt ghế cao bao nhiêu và đệm còn dài bao nhiêu phía trước người. Người được hạ xuống đúng mặt ghế. Ghế thấp có đệm dài từ 25 cm trở lên (sofa, ghế bành) thì dùng clip SitDeep: duỗi chân trên đệm, ngả lưng, tay đặt trên đùi. Ghế bàn làm việc, ghế ăn thì ngồi thả chân.
-- **Thông số trong file.** Phần `extras` của cảnh trong `.glb` có `height` (cao bao nhiêu mét), `walkSpeed` (clip đi bộ đi được bao nhiêu m/s khi chạy đúng tốc độ, đo từ bàn chân chạm sàn), `seat` (mông cao bao nhiêu khi ngồi, để hạ người xuống mặt ghế) và `sitLift` (ngồi thì đầu cao thêm bao nhiêu, để nhãn tên nâng theo). Thiếu thì app coi là người thật cao 1,62 m.
-- **Mặt.** `extras.face` trong file ghi xương hàm (góc ngậm, góc há), mắt, mí trên và mí dưới (góc nhắm), và shape key của miệng. `stage/face.js` chạy sau clip mỗi khung hình, theo từng lớp như mặt nhân vật trong game:
+- **Ngồi.** Tới ghế, `seating.js` đo mặt ghế cao bao nhiêu và đệm còn dài bao nhiêu phía trước người. Người được hạ xuống đúng mặt ghế. Ghế thấp có đệm dài từ 25 cm trở lên (sofa, ghế bành) thì dùng clip SitDeep: duỗi chân trên đệm, tay đặt trên đùi (crewmate ngồi thẳng lưng, vì ngả ra thì ba lô lún vào lưng tựa). Ghế bàn làm việc, ghế ăn thì ngồi thả chân.
+- **Thông số trong file.** Phần `extras` của cảnh trong `.glb` có `height` (cao bao nhiêu mét), `walkSpeed` (clip đi bộ đi được bao nhiêu m/s khi chạy đúng tốc độ, đo từ bàn chân chạm sàn), `seat` (mông cao bao nhiêu khi ngồi, để hạ người xuống mặt ghế), `sitLift` (ngồi thì đầu cao thêm bao nhiêu, để nhãn tên nâng theo) và `bend` (0 tới 1: cúi, gật, vươn vai bằng bao nhiêu phần góc của người thường; crewmate là 0,5 vì cả thân là một khối). Thiếu thì app coi là người thật cao 1,62 m.
+- **Mặt.** `extras.face` trong file ghi xương hàm (góc ngậm, góc há), mắt, mí trên và mí dưới (góc nhắm), và shape key của miệng. Crewmate không có hàm hay mắt: `face` của nó ghi `head` (xương xoay khi nhìn, ở đây là cả thân), `turn` (xoay tối đa 0,22 rad) và `moods` (shape key `SAD`, `ANGRY`: buồn khi mệt, căng thẳng, buồn ngủ; giận khi bực), cùng `eyeHeight`. `stage/face.js` chạy sau clip mỗi khung hình, theo từng lớp như mặt nhân vật trong game:
   - **Nói:** hàm há theo từng chữ trong bong bóng thoại. Chữ a, o há rộng; e, i há vừa; m, b, p ngậm. Hết nói thì ngậm.
   - **Chớp mắt:** nhịp theo tâm trạng, đôi khi chớp hai lần.
   - **Ánh nhìn:** nhìn người đang nói gần đó, màn hình của mình (đọc từng dòng), đường phía trước, đồng nghiệp hoặc bạn. Mắt giật nhẹ như mắt thật, đầu xoay theo một phần.
@@ -270,44 +270,44 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
   - **Đứng dậy:** chống tay vịn đẩy ghế lùi và xoay về phía lối ra, đứng lên, một tay đẩy ghế vào khi bước đi. Phía sau không có chỗ thì ngồi chờ tối đa 3 giây, rồi vẫn ra (người đứng gần tự tránh).
   - **Nói chuyện:** ghế xoay người ngồi về phía người kia, lùi nhẹ cho khỏi vướng bàn, không xoay vào người ngồi cạnh.
   - **Người ngồi lên thì ghế xoay thẳng theo người.** Ghế ở bàn được đặt lệch ngẫu nhiên ±0,25 rad cho tự nhiên; người rời đi thì ghế về góc cũ.
-  - **Ghế bốn chân kê ở bàn** (ghế ăn quanh bàn tròn, ghế gỗ ở bàn đá) cũng được kéo ra, ngồi, đẩy vào như vậy, vì khe giữa lưng ghế và mép bàn hẹp hơn thân người. Ghế loại này được kéo lùi tới 85 cm và xoay ra tối đa 1,4 rad (người bước vào từ phía ghế xoay ra, vì thân Minion dày hơn khe giữa ghế và bàn), không xoay theo người nói chuyện và không quay vòng.
+  - **Ghế bốn chân kê ở bàn** (ghế ăn quanh bàn tròn, ghế gỗ ở bàn đá) cũng được kéo ra, ngồi, đẩy vào như vậy, vì khe giữa lưng ghế và mép bàn hẹp hơn thân người. Ghế loại này được kéo lùi tới 85 cm và xoay ra tối đa 1,4 rad (người bước vào từ phía ghế xoay ra, vì thân người dày hơn khe giữa ghế và bàn), không xoay theo người nói chuyện và không quay vòng.
   - **Ghế đứng cách bàn bao nhiêu** là do `seatfit.js` đo cho người đang ngồi (tối đa 22 cm): bụng to thì ghế đứng xa bàn hơn, không lăn sát vào rồi để bụng cắt qua mép bàn.
   - Người đi bộ được đẩy vòng qua ghế đang kéo ra, không đi xuyên.
   - **Chỗ đứng trước ghế** tính theo thân thật: lưng cách mép đệm 5 cm (lưng nhô ra sau nhiều hơn nửa bề ngang thân), và quanh chỗ đứng phải trống đủ cho tay và mặt khi xoay người. Kiểu kéo ghế nào để ghế nằm chắn giữa chỗ đứng và hướng người đi tới (hoặc hướng sẽ rời đi) thì chỉ được chọn khi không còn kiểu nào khác.
-- **Lên ghế, xuống ghế.** Hông Minion thấp hơn mặt đệm (mặt dưới thân cách sàn 15 đến 20 cm, đệm cao 45 đến 50 cm), nên "ngồi xuống" thật ra là nhảy lên ghế. Trước đây người hạ thẳng xuống tại chỗ ngồi: thân đi xuyên mép đệm, giày lún vào đệm, và với ghế bành, sofa thì người đi thẳng vào trong ghế rồi lúc rời đi lại bước xuyên lưng tựa (9 đến 24 m đường cắt giữa da và đồ ở khung hình xấu nhất). Nay:
+- **Lên ghế, xuống ghế.** Hông nhân vật thấp hơn mặt đệm (crewmate: mặt dưới thân cách sàn khoảng 16 cm, đệm cao 45 đến 50 cm), nên "ngồi xuống" thật ra là nhảy lên ghế. Trước đây người hạ thẳng xuống tại chỗ ngồi: thân đi xuyên mép đệm, giày lún vào đệm, và với ghế bành, sofa thì người đi thẳng vào trong ghế rồi lúc rời đi lại bước xuyên lưng tựa (9 đến 24 m đường cắt giữa da và đồ ở khung hình xấu nhất). Nay:
   - **Lên trước, lùi sau.** Trong lúc ngồi xuống, người đứng trước ghế một khoảng bằng `standOff × (1 − onto(độ ngồi))` (`chairs.js`: `onto` là đường cong mềm từ 0,3 tới 0,9). Mỗi khung hình `seatfit.js` (`fitHop`) nâng thân đúng bằng mức cần để mặt dưới thân và giày nằm trên mặt đệm và trên mép đệm mà chúng sắp vượt qua. Đứng dậy là đúng cú nhảy đó theo chiều ngược lại. Độ ngồi đổi tối đa 2,2 đơn vị mỗi giây để cú nhảy kịp diễn ra.
   - **Ghế không dời được** (`perch.js`): còn cách ghế 1,6 m, đường đi được đổi sang một chỗ đứng trên sàn trước ghế. Chỗ đứng được tìm từ mép đệm ra (5 đến 32 cm), lệch sang hai bên tới 48 cm khi có bàn trà chắn, và phải cách mọi món đồ khác một bề ngang thân kể cả tay. Tới nơi người quay lưng về ghế rồi nhảy lên. Khi rời ghế, người nhảy xuống chỗ đứng đó và đường đi được tính lại từ đó. Ghế nào không có chỗ đứng phía trước (ghế kê sát bàn) thì vẫn ngồi theo cách cũ.
   - **Tay** chỉ với tới tay vịn chừng nào đường từ vai tới đó không xuyên qua chính chiếc ghế (`chairs.js`: `grip`). Ghế không có tay vịn thì tay chống lên mép đệm: `armsOf` thả ba tia dò từ trên xuống (giữa đệm và hai chỗ tay vịn sẽ nằm) để biết ghế có tay vịn hay không, mỗi ghế một lần.
   - Phần còn lại: lần đầu một thân hình to ngồi lên một kiểu ghế, vai có thể chạm lưng ghế trong khoảng 0,1 giây lúc vừa đáp xuống, trước khi phép chỉnh "ngồi vừa ghế" kịp có số đo (các lần sau dùng lại số đo cũ). Ở lối hẹp hơn thân người (giữa sofa và bàn trà), tay vẫn quẹt nhẹ vào đồ.
 - **Ngồi vừa ghế.** `stage/seatfit.js` giữ cho da người ngồi không cắt qua ghế, tay vịn hay bàn. Trước đây mỗi người ngồi ở bàn có 3 đến 17 m đường cắt giữa da và đồ (giày lún vào đệm, tay vịn xuyên hông, bụng trong bàn); nay ở bàn làm việc là 0 cm, và thân không bị bóp méo để đạt được điều đó.
   - **Lòng ghế.** Mỗi chỗ ngồi được đo một lần bằng tia dò vào khối thế thân của đồ: mặt đệm cao bao nhiêu ở từng ô, mặt lưng tựa ở đâu, mặt trong của hai tay vịn, và mép bàn phía trước theo chiều cao. Ghế bị dời thì đo lại.
-  - **Điểm trên da.** Với mỗi thân hình, app chọn một lần vài trăm tới hơn một nghìn đỉnh lưới theo hình dạng: mặt dưới thân, lưng, bụng, hai bên sườn, hai chân. Mỗi ô chỉ giữ điểm nhô ra xa nhất theo hướng nó sẽ chạm đồ. Điểm được nhớ theo xương nên mỗi lần đo chỉ là vài phép nhân ma trận.
-  - **Chỉnh.** So điểm da với lòng ghế rồi chỉnh theo thứ tự: nâng người lên mặt đệm, dời tới lui giữa lưng tựa và mép bàn, nhấc đùi cho giày khỏi lún vào mép đệm, canh giữa hai tay vịn (tối đa 12 cm). Giày được kê cao hơn mặt đệm 1,6 cm, hông 0,6 cm. Ở bàn, phần còn thiếu được bù bằng cách để ghế đứng xa bàn hơn (`chairs.js`) và giới hạn độ chồm tới khi gõ phím (`reach.js`).
-  - **Không bóp méo.** Thân Minion gần như một quả cầu: thân kiểu A rộng 53 cm, kiểu B rộng 77 cm, trong khi lòng ghế giữa hai tay vịn của ghế văn phòng chỉ 44 cm. Bản trước ép hẹp thân tới 15% và thu vai vào cho lọt, nên nhân vật trông méo. Nay thân luôn được vẽ đúng tỉ lệ (ba trục cùng một hệ số), và thay vào đó app làm ba việc theo nguyên tắc nhân trắc: ghế phải vừa người, không phải người vừa ghế.
+  - **Điểm trên da.** Với mỗi thân hình, app chọn một lần vài trăm tới hơn một nghìn đỉnh lưới theo hình dạng: mặt dưới thân, lưng, cả mặt trước thân và đầu (kính mũ crewmate nhô ra ngang bụng), hai bên sườn, hai chân. Mỗi ô chỉ giữ điểm nhô ra xa nhất theo hướng nó sẽ chạm đồ; ô mặt trước nhỏ 2 cm vì mặt bàn chỉ dày 3 cm. Điểm được nhớ theo xương nên mỗi lần đo chỉ là vài phép nhân ma trận.
+  - **Chỉnh.** So điểm da với lòng ghế rồi chỉnh theo thứ tự: nâng người lên mặt đệm, dời tới lui giữa lưng tựa và mép bàn, nhấc đùi cho giày khỏi lún vào mép đệm, canh giữa hai tay vịn (tối đa 12 cm). Giày được kê cao hơn mặt đệm 1,6 cm, hông 0,6 cm. Ở bàn, phần còn thiếu được bù bằng cách để ghế đứng xa bàn hơn (`chairs.js`) và giới hạn độ chồm tới khi gõ phím (`reach.js`). Dời ngang ra xa tay vịn thì làm ngay, dù chỉ 1 mm (vùng chết chỉ áp cho việc dời về giữa): trước đây thiếu 1 mm là người bị nâng hẳn 4 cm lên tay vịn. Khoảng chừa giữa da và tay vịn là 1,2 cm. Ở mép bàn, điểm trên cẳng chân được so với hàng tia gần hơn (các điểm khác so với hàng xa hơn), nên mặt trên cẳng chân không lẹm lên thanh ngang dưới mặt bàn nâng; ghế vì vậy đứng xa bàn thêm khoảng 1 cm.
+  - **Không bóp méo.** Thân crewmate là một khối tròn rộng 49 cm (Minion trước đó: 53 và 77 cm), trong khi lòng ghế giữa hai tay vịn của ghế văn phòng chỉ 44 cm. Bản trước ép hẹp thân tới 15% và thu vai vào cho lọt, nên nhân vật trông méo. Nay thân luôn được vẽ đúng tỉ lệ (ba trục cùng một hệ số), và thay vào đó app làm ba việc theo nguyên tắc nhân trắc: ghế phải vừa người, không phải người vừa ghế.
   - **Ghế văn phòng không tay vịn.** Hai kiểu ghế ở bàn làm việc và bàn họp (Embody trắng, ghế của bạn) được dựng không có tay vịn: `blender/stream_lods.cjs` cắt các phần đó khỏi lưới ở cả 4 mức theo mục `cut` của model trong `stream.json` (hộp của từng phần liền khối phía +x, phía kia lấy đối xứng). Người ngồi nằm trên mặt đệm, không phải ngồi vắt lên tay vịn.
-  - **Chỉ ngồi ghế vừa người.** Model ghế nào có tay vịn hẹp thì ghi `fits` trong `stream.json`: nửa bề ngang của thân rộng nhất ngồi lọt giữa hai tay vịn (ghế Esra và ghế accent 0,24 m, ghế ăn 0,30 m; ghế không ghi thì ai cũng ngồi được). `suits(c, s)` đo nửa bề ngang thân của từng người một lần rồi so với số đó, và `placeFor` (`life.js`) chỉ giao chỗ nghỉ có ghế vừa người. Kết quả: không ai ngồi ghế Esra và ghế accent (chúng là đồ trang trí), ghế ăn chỉ dành cho thân kiểu A, thân kiểu B ra đứng ở quầy; sofa và ghế gỗ đọc sách thì ai cũng ngồi được. Số `fits` được `sit-test` kiểm lại bằng cách cho người ngồi thật: ai được giao ghế thì mặt dưới thân phải nằm cách mặt đệm không quá 6 cm.
+  - **Chỉ ngồi ghế vừa người.** Model ghế nào có tay vịn hẹp thì ghi `fits` trong `stream.json`: nửa bề ngang của thân rộng nhất ngồi lọt giữa hai tay vịn (ghế Esra, ghế accent và ghế ăn 0,24 m; ghế không ghi thì ai cũng ngồi được). `suits(c, s)` đo nửa bề ngang thân của từng người một lần rồi so với số đó, và `placeFor` (`life.js`) chỉ giao chỗ nghỉ có ghế vừa người. Kết quả: không ai ngồi ghế Esra, ghế accent (chúng là đồ trang trí) và ghế ăn (crewmate rộng 49 cm, lòng ghế ăn hẹp hơn: ngồi thử thì vắt trên tay vịn cao 12 cm); ở khu ăn uống mọi người ngồi ghế gỗ hoặc đứng ở quầy, sofa thì ai cũng ngồi được. Số `fits` được `sit-test` kiểm lại bằng cách cho người ngồi thật: ai được giao ghế thì mặt dưới thân phải nằm cách mặt đệm không quá 6 cm.
   - **Lưới an toàn.** Nếu một người vẫn bị đặt lên ghế hẹp hơn thân (test đặt thẳng, hoặc model ghế mới chưa ghi `fits`), thân được nâng lên trên tay vịn tối đa 26 cm thay vì để tay vịn xuyên qua hông. Trông không đẹp (ngồi vắt trên tay vịn), nên đó chỉ là phương án cuối.
   - **Không giật.** Mỗi giá trị có vùng chết 1,2 cm và được làm mượt (vào 10 lần/giây, ra 4 lần/giây), nên người không nhấp nhô theo nhịp thở hay nhịp gõ. Việc canh giữa hai tay vịn và khoảng ghế đứng cách bàn lấy theo mức lớn nhất vừa đo gần đây (mờ dần 5 mm mỗi giây), nên người và ghế không nhích qua nhích lại theo nhịp đung đưa của tư thế. Khi đã ngồi yên, cú nhảy lên ghế (`fitHop`) không còn tác động, chỉ còn phép chỉnh đã làm mượt.
   - **Rẻ.** Lúc đang ngồi xuống thì đo cách khung hình; tư thế đổi thì 120 ms một lần; ngồi yên thì giãn dần tới 480 ms. Mỗi lần đo khoảng 0,25 ms.
   - **Ghế bành, sofa** không dời được, nên người được cân giữa lưng tựa và bàn trà phía trước.
-- **Bề ngang thân.** App đo bề ngang thân từ đỉnh lưới có trọng số ở hông, cột sống, cổ và đầu. Hai người được coi là va nhau khi đứng gần hơn tổng hai bề ngang, nên Minion béo và Minion cao giữ khoảng cách khác nhau.
-- **Màu riêng từng người.** Vật liệu tên có `uniform` (hoặc `shirt`, `cloth`…) được tô màu của người đó. Với Minion đó là áp yếm.
-- **Xuất lại `staff.glb`** từ file `.blend` của Minion (BlenderKit). Mở file với script trong file bị tắt (`--disable-autoexec`):
+- **Bề ngang thân.** App đo bề ngang thân từ đỉnh lưới có trọng số ở hông, cột sống, cổ và đầu. Hai người được coi là va nhau khi đứng gần hơn tổng hai bề ngang, nên thân to giữ khoảng cách xa hơn thân nhỏ.
+- **Màu riêng từng người.** Vật liệu tên có `uniform` (hoặc `shirt`, `body color`, `cloth`…) được tô màu của người đó. Với crewmate đó là cả thân (`BodyColor`).
+- **Xuất lại `crew.glb`** từ file `.blend` của crewmate (BlenderKit). Mở file với script trong file bị tắt (`--disable-autoexec`):
 
 ```bash
-blender -b --factory-startup --disable-autoexec minion.blend --python-exit-code 1 --python blender/export_minion.py -- app/scene/staff.glb
+blender -b --factory-startup --disable-autoexec amongus.blend --python-exit-code 1 --python blender/export_crewmate.py -- app/scene/crew.glb --report crew.json
 ```
 
-```bash
-blender -b --factory-startup --disable-autoexec minion.blend --python-exit-code 1 --python blender/export_minion.py -- app/scene/staff2.glb --rig "Small minion"
-```
+  Script đổi tên xương sang tên mixamo mà app đọc (thân là `Spine`, chậu hông là `Hips`), thêm xương chân và cánh tay vô hình (tay crewmate là găng nổi, nên vai và khuỷu nằm trong thân), áp Subdivision mà vẫn giữ shape key, gộp vật liệu da thành `BodyColor`, rồi làm đều trọng số quanh nếp gấp đùi và bụng để lúc ngồi lưới không gập ngược.
 
-  File `.blend` có hai Minion: `Minion` (cao, một mắt) và `Small minion` (thấp, hai mắt). `--rig` chọn con nào, mặc định là con cao. Thông số riêng của mỗi con (cao bao nhiêu, xương hàm, mắt, mí, shape key, lưới bỏ đi, xương gộp) nằm trong bảng `RIGS` ở đầu script.
+  Clip viết bằng code trong `blender/crew_clips.py` (dùng IK và cách ghi clip của `blender/minion_clips.py`). Đi bộ: chân gần như thẳng, lắc thân; độ cao hông được chọn sao cho gối không gập quá 20° (gập nhiều hơn thì lưới chân gãy), chân trụ trượt dưới 3 mm. Ngồi: chân duỗi thẳng ra trước, không dạng, để đùi không chạm tay vịn.
 
-  Script nướng clip nhảy có sẵn của Minion cao sang xương biến dạng, viết các clip văn phòng trong `blender/minion_clips.py`, gộp lưới thành một, rồi xuất GLB không nén. Xem trước từng tư thế bằng `blender/preview_glb.py`.
+  Script tự kiểm tra trước khi xuất, ghi kết quả vào `--report`:
+  - mọi khung hình của mọi clip: không mặt lưới nào gập ngược so với mặt bên cạnh (gãy lưới), kể cả khi app cộng thêm cúi, xoay thân lúc nhìn;
+  - tay không lọt vào thân: tay nào lọt thì được xoay ra ở vai vừa đủ, làm mượt qua các khung hình lân cận.
 
-  Clip đi bộ được viết lại bằng code (`walk_cycle`): chân chạm sàn thì đứng yên trên sàn, chân kia nhấc lên và bước tới. Gối gập bằng IK hai đoạn, hông lắc và nghiêng theo chân trụ, tay vung ngược chân. Từ độ dài bước, script tính `walkSpeed`. App cho mỗi người đi không nhanh hơn nhịp bước tối đa của clip (5,5 bước/giây, vội thì 7), nên chân không trượt trên sàn. Độ lắc hông, độ nhún và thời gian chân chạm sàn của mỗi con nằm ở mục `walk` trong `RIGS`.
-- **Bản quyền.** Minion là nhân vật có bản quyền và mô hình tải từ BlenderKit. `*.glb` nằm trong `.gitignore`: `staff.glb` và `staff2.glb` chỉ đăng làm asset của artifact riêng tư, không đẩy lên repo công khai.
+  Crewmate cao 0,92 m: đủ thấp để thân lọt giữa hai tay vịn ghế, đủ cao để kính mũ nhìn qua mặt bàn.
+- **Bản quyền.** Crewmate là nhân vật có bản quyền (Among Us, Innersloth) và mô hình tải từ BlenderKit (có trả phí). `*.glb` nằm trong `.gitignore`: `crew.glb` chỉ đăng làm asset của artifact riêng tư, không đẩy lên repo công khai. Các script Minion cũ (`export_minion.py`, `minion_clips.py`) vẫn giữ trong `blender/`.
 
 ## three.js
 
@@ -332,7 +332,7 @@ sh app/vendor/build/build.sh three.js
 | `cd app && npx prettier@3 --check "js/**/*.js" "css/*.css"` | Định dạng | vài giây |
 | `node app/test/ui-test.cjs` | Cả quy trình trên giao diện, dùng Claude giả (`mock-runtime.js`): giao việc, họp, làm, duyệt, sửa, giao thẳng, thẻ, tab, phím, tải lại | 3–6 phút |
 | `node app/test/input-test.cjs` | Touchpad và chuột bằng sự kiện giả lập: chụm phóng to tại con trỏ, hai ngón xoay và nghiêng trong giới hạn, Shift + hai ngón và kéo chuột trái di chuyển, bánh xe chuột, sự kiện gesture của Safari | 1–2 phút |
-| `node app/test/shadow-test.cjs` | Khung bóng phủ hết màn hình ở mọi góc, khi zoom và kéo; kéo camera thì bóng không trườn | 3–5 phút |
+| `node app/test/shadow-test.cjs` | Khung bóng phủ hết màn hình ở mọi góc, khi zoom và kéo; kéo camera thì bóng không trườn (người bị ẩn và đứng yên, `G.still`, để ghế họ ngồi không nhích giữa hai lần chụp) | 3–5 phút |
 | `node app/test/engine-test.cjs` | 3 mức đồ hoạ × 2 độ phân giải, NaN, vùng đen, vật lý, quy luật, chỗ nghỉ | 15–25 phút |
 | `node app/test/shading-audit.cjs` | Nhấp nháy, độ hạt khi camera đứng yên | khoảng 40 phút |
 | `node app/test/auto-test.cjs` | Chế độ đồ hoạ Tự động quyết định đúng: 27 trường hợp với các máy giả định (mỗi máy là thời gian khung hình ở từng bậc), ví dụ máy giữ 60 FPS thì leo lên, GPU hụt nhịp màn hình thì hạ tới khi đủ 60, trình duyệt giới hạn 30 FPS thì giữ nguyên hình, khung hình khựng vì đồ đạc đang tải thì không bị hạ bậc. Không đo máy thật | dưới 1 phút |

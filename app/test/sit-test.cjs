@@ -6,9 +6,10 @@
  *   steady              seated and settled, nobody's body moves more than a few millimetres from one frame to the next
  *                       (the lean to the keyboard apart, which comes and goes with typing);
  *   the dining table    two people walk to it: the chairs are pulled out, sat on, stay as far out as the belly needs,
- *                       never turn under their sitter, and are back in their places after their sitters left;
+ *                       never turn under their sitter, and are back in their places after their sitters left (when
+ *                       nobody's body fits between those chairs' arms, nobody is sent there: seats that fit);
  *   seats that fit      nobody is handed a break seat their body does not fit between the arms of (the lounge and accent
- *                       armchairs are narrower than everyone here; the dining chairs take the slimmer body only), and
+ *                       armchairs and the dining chairs are narrower than a crewmate's bean), and
  *                       on every seat taken nobody sits up above the cushion, on the seat's arms;
  *   the reading chairs  one of each body walks to one, pulls it out, sits and leaves, like the dining chairs;
  *   seats that stay     the sofa: walked to, stood in front of, sat on and left, by one of each body;
@@ -273,8 +274,16 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
 
     // --- at their desks
     d.sim(8);
-    const ids = Object.keys(chars);
-    for (const id of ids) if (!(chars[id].w.sit > 0.9) && G.anchors['SEAT_' + id]) d.sitAt(id, 'SEAT_' + id);
+    const ids = Object.keys(chars),
+      away = id => {
+        const a = G.anchors['SEAT_' + id],
+          P = chars[id].root.position;
+        return !!a && Math.hypot(P.x - a.x, P.z - a.z) > 0.6;
+      },
+      strays = ids.filter(id => chars[id].w.sit > 0.9 && away(id)); // on a break seat by now: up and back to their desk
+    for (const id of strays) d.goHome(id);
+    for (let t = 0; t < 45 && strays.some(id => !(chars[id].w.sit > 0.98) || away(id) || chars[id].path); t++) d.sim(1);
+    for (const id of ids) if ((!(chars[id].w.sit > 0.9) || away(id)) && G.anchors['SEAT_' + id]) d.sitAt(id, 'SEAT_' + id);
     d.sim(4);
     res.desks = await worst(ids, 3, 2.1);
     res.fits = Object.fromEntries(ids.map(id => [id, d.fitOf(id)]));
@@ -328,7 +337,7 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
         ['Tommy', dining[0]],
         ['Jason', dining[2]],
       ].filter(([id, s]) => chars[id] && s && d.suits(id, s));
-    res.dining = { seats: dining.length, people: {} };
+    res.dining = { seats: dining.length, people: {}, fit: !!dining[0] && ids.some(id => d.suits(id, dining[0])) };
     if (pair.length) {
       for (const [id, s] of pair) d.goTo(id, { ...s });
       const who = pair.map(p => p[0]);
@@ -497,7 +506,9 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
       perch(id + ' at the dining table', p.fit);
     }
   }
-  if (Object.keys(r.dining.people).length < 2) fails.push('the dining chairs were not found');
+  if (!r.dining.seats) fails.push('the dining chairs were not found');
+  else if (!r.dining.fit) console.log("  nobody's body fits between their arms: nobody is sent there");
+  else if (Object.keys(r.dining.people).length < 2) fails.push('nobody sat down at the dining table');
   else if (!r.dining.home) fails.push(`the dining chairs were not pushed back in: ${JSON.stringify(r.dining.chairs)}`);
   console.log(`  chairs back in their places after their sitters left: ${r.dining.home}`);
   console.log('seats that fit (the widest body a seat says it takes, half its width; whom it suits):');

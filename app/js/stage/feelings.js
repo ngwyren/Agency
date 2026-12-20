@@ -296,9 +296,10 @@ const q = new T.Quaternion(),
   UP = new T.Vector3(0, 1, 0),
   head = new T.Vector3(),
   aim = new T.Vector3();
+let give = 1; // the share of each bend this body takes (gltf-characters.js: bend; a crewmate's bean folds past a little)
 function bend(bones, axis, angle) {
-  if (!bones.length || Math.abs(angle) < 1e-4) return;
-  q.setFromAxisAngle(axis, angle / bones.length);
+  if (!bones.length || Math.abs(angle * give) < 1e-4) return;
+  q.setFromAxisAngle(axis, (angle * give) / bones.length);
   for (const b of bones) turnWorld(b, q, 1);
 }
 function feelPose(c, now) {
@@ -306,6 +307,7 @@ function feelPose(c, now) {
   if (!f || (!f.act && f.slump < 0.01)) return;
   const rig = holdPose(c);
   if (!rig) return;
+  give = c.glb ? c.glb.bend : 1;
   const yaw = c.root.rotation.y;
   R.set(-Math.cos(yaw), 0, Math.sin(yaw)); // the right hand's side; a turn about it by a negative angle leans forward
   F.set(Math.sin(yaw), 0, Math.cos(yaw));

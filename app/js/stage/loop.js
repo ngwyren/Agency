@@ -56,8 +56,10 @@ function tick(now) {
       camera.position.z += dz;
     }
   }
-  for (const id in chars) animateChar(chars[id], dt, now);
-  chairsFrame(dt); // chairs let go of roll home
+  if (!G.still) {
+    for (const id in chars) animateChar(chars[id], dt, now);
+    chairsFrame(dt); // chairs let go of roll home
+  }
   feelFrame(dt); // things on a desk hit by a fist land again
   separate(now);
   sprinkle(dt);
@@ -72,7 +74,7 @@ function tick(now) {
     ring.material.opacity = 0.75 + Math.sin(now / 260) * 0.2;
   }
   if (hc) hoverRing.position.set(hc.root.position.x, G.floorY + 0.02, hc.root.position.z);
-  lifeTick(now);
+  if (!G.still) lifeTick(now);
   updateScreens(now);
   // no frame cap: every frame the browser offers is drawn, as fast as the screen refreshes (60, 120, 144 Hz...) and the
   // machine keeps up; Auto graphics trades quality for speed when it cannot.

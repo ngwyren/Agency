@@ -1,8 +1,8 @@
 /* Optional glTF characters with clips (Idle, Walk, Sit, Typing, Talk, Wave, …) in place of the mascots.
    A model may say, in its scene's extras, how tall to show it (height, metres), how fast its walk clip walks (walkSpeed,
    m/s), how far sitting raises its head (sitLift, metres), the seat height its sitting clips are made for (seat, metres) and
-   how its face moves (face: see face.js):
-   blender/export_minion.py writes all of them. How wide a person is, for keeping people apart, is measured off the model. */
+   how its face moves (face: see face.js) and how far its back bends for a feeling (bend: a share):
+   blender/export_minion.py and export_crewmate.py write them. How wide a person is, for keeping people apart, is measured off the model. */
 import { chairHands } from './chairs.js';
 import { chars } from './characters.js';
 import { T } from './core.js';
@@ -202,6 +202,7 @@ function useCharacterModel(id, gltf) {
     walkSpeed: num(meta.walkSpeed, 0.05, 5, PERSON.walkSpeed),
     sitLift: num(meta.sitLift, -1, 1, PERSON.sitLift),
     seat: num(meta.seat, 0.2, 1, 0), // the seat height its sitting clip is made for (0: unknown, sit as made)
+    bend: num(meta.bend, 0, 1, 1), // how much of a feeling's bend of the back it takes (a crewmate's bean: half)
   };
   const model = T.SkeletonUtils.clone(gltf.scene);
   const bb = new T.Box3().setFromObject(model),
@@ -220,7 +221,7 @@ function useCharacterModel(id, gltf) {
       const mm = o.material.clone();
       mm.color = new T.Color(WHO[id].hue);
       o.material = mm;
-      if (o.isSkinnedMesh) strapsOnBody(o);
+      if (o.isSkinnedMesh && /uniform/i.test(mm.name || '')) strapsOnBody(o); // the Minions' overalls only
     }
   });
   if (c.model) {

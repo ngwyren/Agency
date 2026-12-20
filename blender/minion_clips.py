@@ -115,13 +115,15 @@ def lap(ops, s):
 WALK_CYCLE = 0.875   # seconds: one cycle (two steps) as written; the app plays it about twice as fast (21 frames at 24/s)
 
 
-def walk_cycle(rig, fps, seconds, log=print, yaw=0.30, sink=0.14, duty=0.58):
+def walk_cycle(rig, fps, seconds, log=print, yaw=0.30, sink=0.14, duty=0.58, body=None):
     """The walk: a Minion's waddle. Its legs are a hand long, so most of the stride comes from the hips, as with a
     penguin: the pelvis swings each hip forward with its foot, and the body rocks over the foot on the ground. Each foot
     is placed by two-bone IK: on the ground it slides back under the body at exactly the walking speed (so in the office
     it stays put on the floor), in the air it swings forward, toes up to clear the floor.
     Returns the poses and the speed it walks at (rig units a second, played at its own rate). The clip is written slower
-    than it is played (the app speeds it up to the walking speed): more frames in a step, smoother at 24 a second."""
+    than it is played (the app speeds it up to the walking speed): more frames in a step, smoother at 24 a second.
+    body: for another rig, what the body above the hips does (body(ops, t, c, over, yaw, roll); c: 1 as the left foot
+    lands, over: 1 over the left foot), in place of the Minion's back, head and arms."""
     DUTY = duty                       # share of the cycle a foot is on the ground
     legs = {}
     for s in (L, R):
@@ -142,6 +144,9 @@ def walk_cycle(rig, fps, seconds, log=print, yaw=0.30, sink=0.14, duty=0.58):
         add(ops, b('Hips'), 'move', Vector((SWAY * over, 0, -SINK + BOB * math.cos(4 * math.pi * (t - DUTY / 2)))))
         add(ops, b('Hips'), 'turn', Z, -YAW * c)            # the left hip forward as the left foot lands
         add(ops, b('Hips'), 'turn', Y, ROLL * over)         # leaning over the foot on the ground
+        if body:
+            body(ops, t, c, over, YAW, ROLL)
+            return ops
         add(ops, b('Spine'), 'turn', Z, 0.55 * YAW * c)     # the back turns most of it out again, the head the rest
         add(ops, b('Spine1'), 'turn', Y, -0.45 * ROLL * over)
         add(ops, b('Head'), 'turn', Z, 0.3 * YAW * c)

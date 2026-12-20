@@ -11,7 +11,9 @@
              on two eyes, tilted), tired (heavy lids, the odd yawn), surprised (eyes wide, mouth open) when work
              lands on them; angry (a scowl) and sleepy (lids all but shut) while feelings.js shows one
    Which bones these are and how far each may turn comes from the model's extras (blender/export_minion.py: face);
-   a model without them keeps whatever its clips do. Runs right after the body's clip (glbPose), every frame. */
+   a model without them keeps whatever its clips do. A face with no jaw, eyes or lids (blender/export_crewmate.py: a
+   crewmate's visor) still turns its body (face.head, at most face.turn) to look, and shows its moods with shape keys
+   (face.moods: sad when tired, stressed or sleepy, angry when cross). Runs right after the body's clip (glbPose), every frame. */
 import { REDUCE, clamp } from '../lib/util.js';
 import { chars } from './characters.js';
 import { clock } from './clock.js';
@@ -62,7 +64,9 @@ function viseme(ch) {
    model's own axes seen from its parent: a turn about the character's left-right axis then means the same on every
    bone, whatever way the file oriented it. */
 function rigFace(model, meta) {
-  if (!meta || typeof meta !== 'object' || !meta.jaw || typeof meta.jaw !== 'object') return null;
+  if (!meta || typeof meta !== 'object') return null;
+  const moods = meta.moods && typeof meta.moods === 'object' ? meta.moods : null;
+  if ((!meta.jaw || typeof meta.jaw !== 'object') && !moods) return null;
   model.updateMatrixWorld(true);
   const mq = model.getWorldQuaternion(new T.Quaternion()).invert();
   const joint = name => {
@@ -81,13 +85,14 @@ function rigFace(model, meta) {
     };
   };
   const ang = (v, d) => (Number.isFinite(+v) && Math.abs(+v) < 1.6 ? +v : d);
-  const jaw = joint(meta.jaw.bone);
-  if (!jaw) return null;
+  const J = meta.jaw && typeof meta.jaw === 'object' ? meta.jaw : {};
+  const jaw = J.bone ? joint(J.bone) : null;
+  if (!jaw && !moods) return null;
   const f = {
     jaw,
-    shut: ang(meta.jaw.shut, 0),
-    open: ang(meta.jaw.open, 0.2),
-    follow: (Array.isArray(meta.jaw.follow) ? meta.jaw.follow : [])
+    shut: ang(J.shut, 0),
+    open: ang(J.open, 0.2),
+    follow: (Array.isArray(J.follow) ? J.follow : [])
       .map(p => Array.isArray(p) && [joint(p[0]), clamp(+p[1] || 0, 0, 1)])
       .filter(p => p && p[0]),
     eyes: (Array.isArray(meta.eyes) ? meta.eyes : []).map(joint).filter(Boolean),
@@ -97,8 +102,12 @@ function rigFace(model, meta) {
           l && { up: joint(l.upper), lo: joint(l.lower), shut: Array.isArray(l.shut) ? l.shut.map(a => ang(a, 0)) : [0.8, -0.2] },
       )
       .filter(l => l && l.up && l.lo),
-    head: joint('mixamorig:Head'),
+    head: joint(typeof meta.head === 'string' ? meta.head : 'mixamorig:Head'),
+    turn: ang(meta.turn, 0.35), // the most the head (or the body, for a crewmate) turns to look
     morph: null,
+    moods: [], // [mesh, morph index, which mood] (face.moods)
+    sad: 0,
+    angry: 0,
     round: meta.morph === 'Pucker',
     eyeH: Number.isFinite(+meta.eyeHeight) ? +meta.eyeHeight : 0.8,
     // live state
@@ -133,6 +142,10 @@ function rigFace(model, meta) {
       meta.morph in o.morphTargetDictionary
     )
       f.morph = { mesh: o, i: o.morphTargetDictionary[meta.morph] };
+    if (moods && o.isMesh && o.morphTargetDictionary)
+      for (const k of ['sad', 'angry'])
+        if (typeof moods[k] === 'string' && moods[k] in o.morphTargetDictionary)
+          f.moods.push([o, o.morphTargetDictionary[moods[k]], k]);
   });
   return f;
 }
@@ -328,7 +341,7 @@ function updateFace(c, dt, frameNow) {
   }
   // the head takes a share of a far look (not while walking: the walk clip has the head); the eyes do the rest
   const free = !REDUCE && !(c.path && c.w.sit < 0.5);
-  const most = f.look.mate ? 0.35 : 0.2, // further for someone they talk with
+  const most = Math.min(f.turn, f.look.mate ? 0.35 : 0.2), // further for someone they talk with
     hy = free ? clamp(f.aim.yaw * (f.look.mate ? 0.5 : 0.35), -most, most) : 0,
     hp = free ? clamp(f.aim.pitch * 0.3, -0.08, 0.12) : 0;
   const kh = 1 - Math.exp(-dt * 3.5);
@@ -341,9 +354,11 @@ function updateFace(c, dt, frameNow) {
   f.gaze.pitch += (ep - f.gaze.pitch) * ke;
 
   // ---- pose the bones (the clip has just set the body; the face's bones it leaves at rest)
-  const jawA = f.shut + (f.open - f.shut) * clamp(f.jawV, 0, 1.15);
-  f.jaw.b.quaternion.setFromAxisAngle(f.jaw.ax, jawA).multiply(f.jaw.rest);
-  for (const [j, kf] of f.follow) j.b.quaternion.setFromAxisAngle(j.ax, jawA * kf).multiply(j.rest); // the tongue rides along
+  if (f.jaw) {
+    const jawA = f.shut + (f.open - f.shut) * clamp(f.jawV, 0, 1.15);
+    f.jaw.b.quaternion.setFromAxisAngle(f.jaw.ax, jawA).multiply(f.jaw.rest);
+    for (const [j, kf] of f.follow) j.b.quaternion.setFromAxisAngle(j.ax, jawA * kf).multiply(j.rest); // the tongue rides along
+  }
   for (const e of f.eyes) {
     q1.setFromAxisAngle(e.ay, f.gaze.yaw);
     q2.setFromAxisAngle(e.ax, f.gaze.pitch);
@@ -366,6 +381,13 @@ function updateFace(c, dt, frameNow) {
     f.headWas = (f.headWas || new T.Quaternion()).copy(f.head.b.quaternion); // to go back before the next frame
     f.headOn = true;
     f.head.b.quaternion.premultiply(q2).premultiply(q1);
+  }
+  if (f.moods.length) {
+    // moods as shape keys, eased (a crewmate's visor: sad droops it, angry narrows it)
+    const km = 1 - Math.exp(-dt * 4);
+    f.sad += ((mood === 'tired' || mood === 'stressed' || mood === 'sleepy' ? 0.8 : 0) - f.sad) * km;
+    f.angry += ((mood === 'angry' ? 1 : 0) - f.angry) * km;
+    for (const [mesh, i, k] of f.moods) mesh.morphTargetInfluences[i] = clamp(f[k], 0, 1);
   }
   if (f.morph) {
     // the tall one's shape rounds the lips (o, u); the small one's is a grin, held back while the jaw talks

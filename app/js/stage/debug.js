@@ -25,14 +25,15 @@ function reachUp(c) {
   if (h === undefined) {
     h = null;
     c.model.traverse(o => {
-      if (!h && o.isBone && /Head$/.test(o.name)) h = o;
+      if (!h && o.isBone && /Head(Top)?$/.test(o.name)) h = o;
     });
     heads.set(c.model, h);
   }
   if (!h) return 0;
   h.getWorldPosition(hv);
   c.root.getWorldPosition(rv);
-  return (hv.y - rv.y) / c.glb.height;
+  // (less what sitting raises the head by: a crewmate's head bone is at the top of its dome, so seated it is above its height)
+  return (hv.y - rv.y - (c.body ? c.body.position.y : 0)) / c.glb.height;
 }
 
 /* Test hooks: tests set window.__debug before the page loads (see app/test/); nothing here runs otherwise. */

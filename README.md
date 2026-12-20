@@ -150,9 +150,9 @@ Kiểm tra tia dò: `node app/test/rays-test.cjs` (khoảng 1 phút).
 
 Kiểm tra ngồi ghế: `node app/test/sit-test.cjs` (khoảng 4 phút).
 - App đo "lòng ghế" của từng chỗ ngồi (mặt đệm, lưng tựa, tay vịn, mép bàn) rồi nâng, dời người ngồi vừa đủ để da không cắt qua đồ (`app/js/stage/seatfit.js`). Thân không bao giờ bị ép hẹp hay bóp méo.
-- Thân Minion rộng hơn lòng ghế có tay vịn, nên ghế phải vừa người: ghế ở bàn làm việc và bàn họp được dựng không tay vịn (`cut` trong `stream.json`), và mỗi người chỉ được giao chiếc ghế nghỉ mà thân mình ngồi lọt (`fits` trong `stream.json`). Ghế Esra và ghế accent vì vậy không ai ngồi; ghế ăn chỉ dành cho thân nhỏ.
-- Test đo đúng thứ được vẽ: độ dài đường cắt giữa da người ngồi và đồ đạc quanh họ, ở bàn làm việc, bàn ăn, ghế gỗ đọc sách và sofa, với cả hai thân hình Minion. Test cũng kiểm tra thân được vẽ đúng tỉ lệ, người ngồi trên mặt đệm chứ không vắt trên tay vịn, người ngồi yên không bị giật, không ai được giao ghế không vừa, và ghế ăn về chỗ sau khi người rời đi.
-- Lên ghế và xuống ghế cũng được đo, từng khung hình. Hông Minion thấp hơn mặt đệm nên ngồi xuống là nhảy lên ghế: người đứng trước ghế, quay lưng lại, nhảy lên rồi mới lùi vào; đứng dậy thì ngược lại. Với ghế bành và sofa, người đi tới chỗ đứng trước ghế chứ không đi thẳng vào trong ghế (`app/js/stage/perch.js`).
+- Thân crewmate rộng hơn lòng ghế có tay vịn, nên ghế phải vừa người: ghế ở bàn làm việc và bàn họp được dựng không tay vịn (`cut` trong `stream.json`), và mỗi người chỉ được giao chiếc ghế nghỉ mà thân mình ngồi lọt (`fits` trong `stream.json`). Ghế Esra, ghế accent và ghế ăn có tay vịn vì vậy không ai ngồi; ở khu ăn uống mọi người ngồi ghế gỗ hoặc đứng ở quầy.
+- Test đo đúng thứ được vẽ: độ dài đường cắt giữa da người ngồi và đồ đạc quanh họ, ở bàn làm việc, bàn họp, ghế gỗ và sofa (bàn ăn nữa, nếu có thân hình ngồi lọt ghế ăn). Test cũng kiểm tra thân được vẽ đúng tỉ lệ, người ngồi trên mặt đệm chứ không vắt trên tay vịn, người ngồi yên không bị giật, không ai được giao ghế không vừa, và ghế ăn về chỗ sau khi người rời đi.
+- Lên ghế và xuống ghế cũng được đo, từng khung hình. Hông crewmate thấp hơn mặt đệm nên ngồi xuống là nhảy lên ghế: người đứng trước ghế, quay lưng lại, nhảy lên rồi mới lùi vào; đứng dậy thì ngược lại. Với ghế bành và sofa, người đi tới chỗ đứng trước ghế chứ không đi thẳng vào trong ghế (`app/js/stage/perch.js`).
 
 Kiểm tra tải đồ đạc khi zoom: `node app/test/stream-test.cjs` (khoảng 2 phút).
 - Zoom vào thì đồ đạc cần mức chi tiết hơn, và dựng một mức tốn thời gian của luồng chính. App chỉ tải file trong lúc góc nhìn di chuyển, đợi góc nhìn đứng yên rồi mới dựng, từng việc một (ở 60 khung hình/giây là mỗi khung hình một việc).
@@ -196,15 +196,19 @@ Muốn xem thử ngay thì thả file `.glb` vào app hoặc bấm nút **Cảnh
 
 `<tên>` là Michael, Tommy, CJ, Niko, Franklin, Jason, Trevor, hoặc `You` cho bàn của bạn. Thiếu điểm nào thì app tự xếp chỗ tạm.
 
-Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave (thêm SitTalk, Cheer, SitCheer nếu có). Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "staff.glb"}` cho cả team. `scene.json` trong repo đã ghi `staff.glb`: thiếu file thì app giữ linh vật.
+Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave (thêm SitTalk, Cheer, SitCheer nếu có). Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "crew.glb"}` cho cả team. `scene.json` trong repo đã ghi `crew.glb`: thiếu file thì app giữ linh vật.
 
-**Minion (`staff.glb`, `staff2.glb`):** file Minion của BlenderKit có hai con. Con cao một mắt nằm trong `staff.glb`, con thấp hai mắt nằm trong `staff2.glb`. Cả hai được xuất bằng `blender/export_minion.py`, chọn con bằng tham số `--rig`. Script nướng clip nhảy của con cao. Các clip còn lại được viết bằng code trong `blender/minion_clips.py`: đi bộ (chân trụ đứng yên trên sàn, gối gập, hông lắc), ngồi, ngồi sâu trên sofa và ghế bành, gõ phím, nói chuyện, vẫy tay, mừng. Script gộp lưới lại: con cao 21 nghìn tam giác (2 MB), con thấp 39 nghìn tam giác (2,4 MB). Áp yếm mang màu của từng người.
+**Crewmate (`crew.glb`):** nhân vật kiểu Among Us lấy từ BlenderKit (dự án thử nghiệm cá nhân, không thương mại; Among Us là thương hiệu của Innersloth). Mỗi người một màu team. File được xuất bằng `blender/export_crewmate.py`, các clip viết bằng code trong `blender/crew_clips.py`:
+- đi lắc lư hai chân gần như thẳng (gối gập tối đa 20°, chân trụ trượt 2 mm);
+- ngồi, gõ phím, nói chuyện, vẫy tay, mừng (đứng và ngồi), ngồi sofa;
+- tay nổi (không có cánh tay như bản gốc): script tìm mọi khung hình tay lọt vào thân và xoay tay ra ở vai vừa đủ, nên không clip nào tay xuyên thân.
 
-Mặt Minion chạy theo lớp như game AAA:
-- miệng mấp máy theo chữ đang nói, im thì ngậm;
-- chớp mắt;
-- nhìn người đang nói, màn hình hoặc bạn;
-- cảm xúc theo việc và theo nhu cầu.
+Lưới 42 nghìn tam giác (3 MB), da texture vải da 1k tô màu team, hai shape key buồn và giận (kính mũ và phần thân quanh kính đổi dáng). Script kiểm tra từng khung hình của mọi clip: không mặt lưới nào gập ngược (gãy lưới), không tay nào trong thân.
+
+Mặt crewmate là kính mũ nên không có miệng hay mắt:
+- nhìn người đang nói, màn hình hoặc bạn bằng cách xoay cả thân (tối đa 0,22 rad);
+- buồn khi mệt, căng thẳng hay buồn ngủ; giận khi bực (hai shape key đó);
+- cúi, gật, vươn vai bằng nửa góc của người thường (`bend`), vì thân là một khối.
 
 Cách chạy và các thông số trong file (`height`, `walkSpeed`, `sitLift`, `seat`, `face`): xem `app/ARCHITECTURE.md`, mục Nhân vật `.glb`.
 
@@ -229,9 +233,9 @@ Thư mục `blender/`:
 - `make_delivery.py`: từ `office.blend` tạo `DMC-Office.blend` gọn nhẹ (texture tối đa 2048 px), mở ra là ở góc camera.
 - `open_rendered.py`: script nhúng trong file giao. Mở file, bấm **Allow Execution** là vào thẳng chế độ Rendered (Cycles); bấm **Continue Safely** thì nhấn Z → Rendered.
 - `daz_import.py`: ghép nhân vật xuất từ DAZ Studio (xem `daz/HUONG-DAN-DAZ.md`).
-- `export_minion.py` + `minion_clips.py`: biến file Minion (BlenderKit) thành `app/scene/staff.glb` cho app. `preview_glb.py`: render vài khung của từng clip trong file `.glb` để xem tư thế (Cycles CPU).
-- `quad_meshes.py`: dựng lại lưới tứ giác cho mọi model của văn phòng và lưu thành một file `.blend` để làm việc trong Blender. Trình duyệt chỉ vẽ tam giác, nên file của app (`scene/stream/*.glb`, `scene/staff*.glb`) là lưới tam giác: mỗi tứ giác của model gốc bị cắt đôi, mỗi đỉnh bị tách ra ở chỗ pháp tuyến hay UV khác nhau. Script không dời đỉnh nào và không đổi bề mặt. Nó chỉ hàn lại các đỉnh bị tách, bỏ tam giác có hai góc trùng nhau, rồi xoá đường chéo giữa hai tam giác phẳng với nhau (Tris to Quads của Blender, ngưỡng mặc định 40°) và giống nhau ở mọi thứ một góc mang (pháp tuyến, UV, màu, vật liệu). Trọng số xương và shape key nằm trên đỉnh nên giữ nguyên.
-  - Chạy: `blender -b --factory-startup --disable-autoexec -P quad_meshes.py -- ../app/scene <file ra>.blend` (khoảng 2 phút). File ra gồm vỏ phòng, mọi bản sao của mọi model đúng chỗ `stream.json` đặt, hai nhân vật kèm xương và 12 animation, mặt trời, bầu trời và camera. Thêm `--parts` thì không xếp văn phòng, mỗi model một collection. Thêm `--no-people` thì bỏ hai nhân vật ra khỏi file. Thêm `--step 1` để kiểm tra từng khung hình của animation (mặc định cách một khung).
+- `export_crewmate.py` + `crew_clips.py`: biến file crewmate (BlenderKit) thành `app/scene/crew.glb` cho app (dùng lại phần IK và ghi clip của `minion_clips.py`). `export_minion.py` + `minion_clips.py`: bản Minion trước đó. `preview_glb.py`: render vài khung của từng clip trong file `.glb` để xem tư thế (Cycles CPU).
+- `quad_meshes.py`: dựng lại lưới tứ giác cho mọi model của văn phòng và lưu thành một file `.blend` để làm việc trong Blender. Trình duyệt chỉ vẽ tam giác, nên file của app (`scene/stream/*.glb`, file nhân vật) là lưới tam giác: mỗi tứ giác của model gốc bị cắt đôi, mỗi đỉnh bị tách ra ở chỗ pháp tuyến hay UV khác nhau. Script không dời đỉnh nào và không đổi bề mặt. Nó chỉ hàn lại các đỉnh bị tách, bỏ tam giác có hai góc trùng nhau, rồi xoá đường chéo giữa hai tam giác phẳng với nhau (Tris to Quads của Blender, ngưỡng mặc định 40°) và giống nhau ở mọi thứ một góc mang (pháp tuyến, UV, màu, vật liệu). Trọng số xương và shape key nằm trên đỉnh nên giữ nguyên.
+  - Chạy: `blender -b --factory-startup --disable-autoexec -P quad_meshes.py -- ../app/scene <file ra>.blend` (khoảng 2 phút). File ra gồm vỏ phòng, mọi bản sao của mọi model đúng chỗ `stream.json` đặt, các nhân vật `scene.json` ghi, kèm xương và 12 animation, mặt trời, bầu trời và camera. Thêm `--parts` thì không xếp văn phòng, mỗi model một collection. Thêm `--no-people` thì bỏ nhân vật ra khỏi file. Thêm `--step 1` để kiểm tra từng khung hình của animation (mặc định cách một khung).
   - Script tự kiểm tra từng vật thể sau khi chuyển, vật nào không đạt thì giữ lưới gốc: đỉnh đứng nguyên chỗ, trọng số xương và shape key không đổi; không mặt nào quá bốn góc; tập cạnh hở y như trước (không thủng lỗ); UV và màu ở mọi góc không đổi, pháp tuyến lệch dưới 1°; các tam giác Blender vẽ ra đúng là các tam giác gốc, từng cái một (góc của mỗi tứ giác được đánh số để đường chéo Blender dùng là đường chéo gốc). Với lưới có xương, ở mọi khung hình của mọi animation và khi bật hết từng shape key, xương dời đỉnh y như trước và các tam giác được vẽ không đổi.
   - Kết quả hiện tại (ghi ở file `.json` cạnh file ra): 2.965.470 tam giác thành 1.290.867 tứ giác và 354.347 tam giác (87,9% tam giác ghép được), 2.294.904 đỉnh còn 1.584.002; 280 vật thể đều đạt. Model nào vốn dựng bằng mặt nhiều cạnh (phím của bàn phím Mac Studio: 18%) thì phần đó vẫn là tam giác, vì ghép tiếp sẽ phải dời đỉnh.
   - App không đổi: file `.glb` của app giữ nguyên, hình và tốc độ như cũ. File `.blend` chứa model có bản quyền nên không đưa lên repo.

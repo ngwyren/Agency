@@ -119,6 +119,7 @@ const G = {
   meshes: 0,
   follow: null,
   ambient: true,
+  still: false, // (tests) people, and the chairs they move, stop where they are
   fc: null,
   sheets: [],
 };
