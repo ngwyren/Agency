@@ -95,16 +95,24 @@ function arrive(c) {
   c.path = null;
   c.onArrive = null;
   if (d) {
-    // someone taking a swivel chair stands in front of it and sits once turned round (chairs.js)
-    const chair = c.ch && c.ch.phase === 'in';
-    if (!chair) {
+    // someone taking a chair that moves stands in front of it and sits once turned round (chairs.js); so does someone
+    // taking a seat that stays where it is, where there is floor in front of it (perch.js)
+    const u = c.perch,
+      chair = c.ch && c.ch.phase === 'in',
+      front = chair || (!!u && u.stage === 'in' && u.dest === d);
+    if (!front) {
       c.root.position.x = d.x;
       c.root.position.z = d.z;
     }
     if (d.yaw != null) c.tyaw = d.yaw;
-    c.tw.sit = d.sit && !chair ? 1 : 0;
+    c.tw.sit = d.sit && !front ? 1 : 0;
     c.spot = d.spot || 'free';
     takeSeat(c, d);
+    if (front && !chair) {
+      c.via = null;
+      u.stage = c.seat ? 'turn' : 'none'; // (no seat found there after all: they stand)
+      u.key = c.seat ? c.seat.key : '';
+    }
   }
   if (done) done(true);
 }
@@ -116,14 +124,17 @@ function seatYaw(x, z, pref, own) {
      backrest is behind that way; else the backrest nearest behind, of sixteen ways round (none found: as asked). The
      nearest alone can be an armrest: on a wide low armchair that sat people sideways. */
   const y0 = G.floorY,
-    behind = yaw => {
+    behind = (yaw, low) => {
       const fx = Math.sin(yaw),
         fz = Math.cos(yaw);
       let back = Infinity;
-      for (const hh of [0.72, 0.88]) back = Math.min(back, rayDist(x + fx * 0.05, y0 + hh, z + fz * 0.05, -fx, -fz, 0.8));
+      for (const hh of low ? [0.6, 0.72, 0.88] : [0.72, 0.88])
+        for (const w of low ? [0, 0.14, -0.14] : [0])
+          back = Math.min(back, rayDist(x + fx * 0.05 + fz * w, y0 + hh, z + fz * 0.05 - fx * w, -fx, -fz, 0.8));
       return back;
     };
-  if (own != null && behind(own) < 0.6) return own;
+  // (its own way is looked at lower and wider: a sofa's back can be low, and split between two cushions)
+  if (own != null && behind(own, true) < 0.6) return own;
   let best = pref || 0,
     bestBack = 0.55;
   for (let k = 0; k < 16; k++) {

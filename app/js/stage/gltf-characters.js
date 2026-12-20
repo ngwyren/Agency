@@ -13,7 +13,7 @@ import { wake } from './loop.js';
 import { parseGlb } from './office.js';
 import { MECH } from './mechanics.js';
 import { reachKeys, releaseKeys } from './reach.js';
-import { fitEase, fitPose, fitSeat, unFit } from './seatfit.js';
+import { fitEase, fitHop, fitPose, fitSeat, unFit } from './seatfit.js';
 import { takeSeat } from './seating.js';
 import { clamp } from '../lib/util.js';
 import { S } from '../state.js';
@@ -187,6 +187,7 @@ function glbPose(c, dt, now) {
   c.mixer.update(dt);
   gait(c, dt); // each walks in their own way, over the one walk clip (team/life.js)
   fitPose(c); // squeezed in between a chair's armrests, boots lifted onto its cushion
+  fitHop(c, now); // getting on or off a seat: lifted over its edge
   reachKeys(c, now); // typing: lean in, hands on the keys
   chairHands(c, now); // a hand on the chair while it is pulled out or pushed in (chairs.js)
   feelPose(c, now); // a slump, a stretch, a nod, fists on the desk (feelings.js)

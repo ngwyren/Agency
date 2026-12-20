@@ -15,6 +15,7 @@ import { goHome, goTo, homeOf, meetSpot, plan, seatOf } from './errands.js';
 import { selId } from './input.js';
 import { MECH } from './mechanics.js';
 import { claim, kinds, release, sharing } from './places.js';
+import { suits } from './seatfit.js';
 import { talkWith, untalk } from './talk.js';
 import { S, working } from '../state.js';
 import { skillOf } from '../team/growth.js';
@@ -225,6 +226,9 @@ function besideDesk(host, id) {
   return null;
 }
 // someone to talk to: at their desk with nothing assigned (reading counts as free), one of the nearest two
+// a free break spot of a kind for someone, theirs from then on: a seat only if their body fits it (seatfit.js: nobody
+// squeezes into an armchair narrower than they are, or sits up on its arms)
+const placeFor = (who, kind) => claim(who, kind, chars[who].root.position, p => !p.sit || suits(chars[who], p));
 function hostFor(id) {
   const me = chars[id].root.position;
   const ok = PEOPLE.filter(h => h !== id && isFree(h, true))
@@ -276,7 +280,7 @@ function think(now) {
   if (opts[1] && Math.random() < opts[1].s ** 2 / (opts[0].s ** 2 + opts[1].s ** 2)) o = opts[1];
   if (!o) return;
   if (ACTIVITIES[o.name].where !== 'desk' && ACTIVITIES[o.name].where !== 'colleague') {
-    o.place = claim(who, ACTIVITIES[o.name].where, c.root.position);
+    o.place = placeFor(who, ACTIVITIES[o.name].where);
     if (!o.place) o = { name: 'stay' };
   }
   start(who, o, now);
@@ -479,4 +483,4 @@ const huddleNow = () => {
   nextHuddle = 0;
 };
 
-export { callBack, huddleNow, lifeInfo, lifeState, lifeTick, thinkSoon };
+export { callBack, huddleNow, lifeInfo, lifeState, lifeTick, placeFor, thinkSoon };

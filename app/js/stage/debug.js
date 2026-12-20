@@ -4,15 +4,16 @@ import { chars } from './characters.js';
 import { clock, runClockTo } from './clock.js';
 import { G, T, api, camera, controls, renderer, sun } from './core.js';
 import { goHome, goTo, homeOf, meetSpot, plan, seatOf } from './errands.js';
-import { huddleNow, lifeInfo } from './life.js';
+import { huddleNow, lifeInfo, placeFor } from './life.js';
 import { setShadowMapSize, shadowFit } from './lighting.js';
 import { MECH } from './mechanics.js';
 import { animateChar, separate } from './movement.js';
 import { conf, puffs } from './particles.js';
 import { feelFrame, feelNow } from './feelings.js';
 import { engine } from './pipeline.js';
-import { places, spareSeats } from './places.js';
+import { places, release, spareSeats } from './places.js';
 import { fitSpot, rayDist, rayDown, seatAt, seatCache, takeSeat } from './seating.js';
+import { suits } from './seatfit.js';
 
 // how far a glTF body reaches up: its head bone above its feet, as a share of the height it is shown at
 const heads = new WeakMap(),
@@ -102,8 +103,9 @@ function installDebugHooks() {
         mood: chars[id].feelMood || null,
         slump: chars[id].feel.slump,
       },
-    // how someone's body is fitted to the seat they are on (seatfit.js): raised, moved forward, legs lifted, drawn narrower,
-    // the chair kept out from the desk; and what the last look at the pose found (metres in: negative is room left)
+    // how someone's body is fitted to the seat they are on (seatfit.js): raised, moved forward and across, legs lifted, the
+    // chair kept out from the desk; what the last look at the pose found (metres in: negative is room left); and the
+    // model's own scale (the same along all three, or the body is drawn out of shape)
     fitOf: id => {
       const c = chars[id],
         f = c && c.fit;
@@ -113,14 +115,21 @@ function installDebugHooks() {
             fwd: f.fwd,
             side: f.side,
             leg: f.leg.slice(),
-            tuck: f.tuck.slice(),
             keep: f.keep,
             cap: f.cap,
             scoot: c.scoot || 0,
-            s: c.fitRig ? c.fitRig.s : 1,
+            scale: c.model ? c.model.scale.toArray() : null,
             seen: f.seen || null,
           }
         : null;
+    },
+    // whether a seat (one of spareSeats) is one someone's body fits: wide enough between its arms (seatfit.js); and the
+    // break spot of a kind someone would be given now (life.js; let go of again at once)
+    suits: (id, s) => suits(chars[id], s),
+    breakSpot: (id, kind) => {
+      const p = placeFor(id, kind);
+      release(id);
+      return p;
     },
     chairOf: id => {
       const u = chars[id] && chars[id].ch;

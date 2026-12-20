@@ -45,6 +45,7 @@ function spareSeats() {
         z,
         yaw: seatYaw(x, z, Math.atan2(G.center.x - x, G.center.z - z), facing.get(b.model + '#' + b.i)),
         sit: true,
+        fits: b.fits, // the widest body it takes between its arms (half that, metres; none said: any)
       });
     }
   }
@@ -95,7 +96,16 @@ function places() {
     if (NOT_FOR_BREAKS.includes(zone)) continue;
     const kind = kindOf(s.key, zone, true);
     if (kind)
-      out.push({ id: s.key + ':' + s.x.toFixed(2) + ',' + s.z.toFixed(2), kind, x: s.x, z: s.z, yaw: s.yaw, sit: true, zone });
+      out.push({
+        id: s.key + ':' + s.x.toFixed(2) + ',' + s.z.toFixed(2),
+        kind,
+        x: s.x,
+        z: s.z,
+        yaw: s.yaw,
+        sit: true,
+        fits: s.fits,
+        zone,
+      });
   }
   built = out;
   builtFor = G.office;
@@ -107,10 +117,11 @@ function places() {
 const held = new Map();
 const kinds = () => new Set(places().map(p => p.kind));
 /* Claim a free spot of a kind for someone, the nearest to them first, with a little chance so the same chair is not always
-   the one; null when every spot of that kind is taken. */
-function claim(id, kind, from) {
+   the one; null when every spot of that kind is taken. `ok`: which of them will do for this person (a seat their body
+   fits: seatfit.js). */
+function claim(id, kind, from, ok) {
   release(id);
-  const free = places().filter(p => p.kind === kind && !held.has(p.id));
+  const free = places().filter(p => p.kind === kind && !held.has(p.id) && (!ok || ok(p)));
   if (!free.length) return null;
   free.sort((a, b) => Math.hypot(a.x - from.x, a.z - from.z) - Math.hypot(b.x - from.x, b.z - from.z));
   const p = free[Math.random() < 0.7 ? 0 : Math.floor(Math.random() * Math.min(3, free.length))];

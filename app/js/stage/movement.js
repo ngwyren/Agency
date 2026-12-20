@@ -7,11 +7,13 @@ import { MECH } from './mechanics.js';
 import { confetti, puff } from './particles.js';
 import { chairPlace, chairTick, clearOfChairs } from './chairs.js';
 import { feelTick } from './feelings.js';
+import { perchOff, perchPlace, perchTick, perchUp } from './perch.js';
 import { arrive } from './seating.js';
 import { faceTalker } from './talk.js';
 import { working } from '../state.js';
 
-const TURN = 11; // how quickly a body turns to face where it goes (the spring's rate, 1/s)
+const TURN = 11, // how quickly a body turns to face where it goes (the spring's rate, 1/s)
+  SIT_RATE = 2.2; // the most of sitting down or standing up done in a second: a hop onto the seat that can be followed
 /* Setting off and stopping: off from standing in a few steps (from GO0 of full speed), and slowing over the last half metre
    rather than stopping dead. The feet keep up: gltf-characters.js plays the walk at this pace. c.go is the share of full
    speed reached; errands.js plans group walks with the same rules (walkCurve). */
@@ -238,9 +240,15 @@ function animateChar(c, dt, now) {
   const t = now / 1000;
   let moving = false;
   const held = chairTick(c, dt, now); // pushing back from the desk before getting up (chairs.js)
+  perchTick(c, now); // a seat that stays where it is: taken from the floor in front of it (perch.js)
   if (c.path && !held) {
-    if (c.w.sit > 0.25) c.tw.sit = 0;
-    else moving = stepAlong(c, dt, now);
+    if (c.w.sit > 0.25) {
+      c.tw.sit = 0;
+      perchUp(c);
+    } else {
+      perchOff(c); // on their feet in front of the seat: the walk starts there
+      moving = stepAlong(c, dt, now);
+    }
   }
   if (!c.path) faceTalker(c); // standing and talking: turned to the other
   if (!moving) c.go = GO0; // the next walk sets off from a slower first step
@@ -257,12 +265,13 @@ function animateChar(c, dt, now) {
   c.tw.down = c.st === 'error' ? 1 : 0;
   c.tw.wave = c.st === 'deliver' && !c.path ? 1 : 0;
   feelTick(c, dt, now); // a stretch, a doze, a temper now and then: may take the hands off the keys (feelings.js)
-  const k = 1 - Math.exp(-dt * 8);
+  const k = 1 - Math.exp(-dt * 8),
+    most = SIT_RATE * dt;
   let settling = false;
   for (const key in c.w) {
     const d = c.tw[key] - c.w[key];
     if (Math.abs(d) > 0.004) settling = true;
-    c.w[key] += d * k;
+    c.w[key] += key === 'sit' ? clamp(d * k, -most, most) : d * k;
   }
   // turning: a critically damped spring, so a turn eases in and out instead of starting at full speed
   for (let n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n, off; n > 0; n--) {
@@ -272,6 +281,7 @@ function animateChar(c, dt, now) {
   }
   c.root.rotation.y = c.yaw;
   chairPlace(c); // on a swivel chair: where it is, turned with it
+  perchPlace(c); // getting onto or off a seat that stays where it is: between it and the floor in front of it
   if (c.yaw === c.tyaw) c.yawV = 0; // put there (a chair, a seat): nothing left to turn
   c.proc.position.z = (c.seatOff || 0) * c.w.sit;
   if (Math.abs(angLerp(c.yaw, c.tyaw, 1) - c.yaw) > 0.01) settling = true;

@@ -149,8 +149,10 @@ Kiểm tra tia dò: `node app/test/rays-test.cjs` (khoảng 1 phút).
 - Test cũng kiểm tra danh sách ghế trống không bị tính lại trong lúc đồ đạc chi tiết hơn đang tải (lỗi từng làm app khựng từng giây khi zoom).
 
 Kiểm tra ngồi ghế: `node app/test/sit-test.cjs` (khoảng 4 phút).
-- App đo "lòng ghế" của từng chỗ ngồi (mặt đệm, lưng tựa, tay vịn, mép bàn) rồi nâng, dời, ép hẹp thân và thu vai người ngồi vừa đủ để da không cắt qua đồ (`app/js/stage/seatfit.js`).
-- Test đo đúng thứ được vẽ: độ dài đường cắt giữa da người ngồi và đồ đạc quanh họ, ở bàn làm việc, bàn ăn, ghế lounge và ghế accent, với cả hai thân hình Minion. Test cũng kiểm tra người ngồi yên không bị giật và ghế ăn về chỗ sau khi người rời đi.
+- App đo "lòng ghế" của từng chỗ ngồi (mặt đệm, lưng tựa, tay vịn, mép bàn) rồi nâng, dời người ngồi vừa đủ để da không cắt qua đồ (`app/js/stage/seatfit.js`). Thân không bao giờ bị ép hẹp hay bóp méo.
+- Thân Minion rộng hơn lòng ghế có tay vịn, nên ghế phải vừa người: ghế ở bàn làm việc và bàn họp được dựng không tay vịn (`cut` trong `stream.json`), và mỗi người chỉ được giao chiếc ghế nghỉ mà thân mình ngồi lọt (`fits` trong `stream.json`). Ghế Esra và ghế accent vì vậy không ai ngồi; ghế ăn chỉ dành cho thân nhỏ.
+- Test đo đúng thứ được vẽ: độ dài đường cắt giữa da người ngồi và đồ đạc quanh họ, ở bàn làm việc, bàn ăn, ghế gỗ đọc sách và sofa, với cả hai thân hình Minion. Test cũng kiểm tra thân được vẽ đúng tỉ lệ, người ngồi trên mặt đệm chứ không vắt trên tay vịn, người ngồi yên không bị giật, không ai được giao ghế không vừa, và ghế ăn về chỗ sau khi người rời đi.
+- Lên ghế và xuống ghế cũng được đo, từng khung hình. Hông Minion thấp hơn mặt đệm nên ngồi xuống là nhảy lên ghế: người đứng trước ghế, quay lưng lại, nhảy lên rồi mới lùi vào; đứng dậy thì ngược lại. Với ghế bành và sofa, người đi tới chỗ đứng trước ghế chứ không đi thẳng vào trong ghế (`app/js/stage/perch.js`).
 
 Kiểm tra tải đồ đạc khi zoom: `node app/test/stream-test.cjs` (khoảng 2 phút).
 - Zoom vào thì đồ đạc cần mức chi tiết hơn, và dựng một mức tốn thời gian của luồng chính. App chỉ tải file trong lúc góc nhìn di chuyển, đợi góc nhìn đứng yên rồi mới dựng, từng việc một (ở 60 khung hình/giây là mỗi khung hình một việc).
@@ -217,6 +219,8 @@ Thư mục `blender/`:
      - mức 1, 2, 3 lệch bề mặt gốc tối đa 1,5 / 5 / 12 mm (meshoptimizer, sai số tuyệt đối).
 
      Texture có đúng độ phân giải mà mức đó hiển thị được, tức một texel không lớn hơn điểm ảnh nhỏ nhất của mức. Lưới được nén meshopt, vị trí 16 bit. Công cụ ghi kèm `stream.json`.
+
+     Chạy lại trên thư mục ra đã có `stream.json` thì công cụ giữ các mục đặt tay của từng model: `hide`, `hob`, `fits` và `cut`. `cut` là danh sách hộp của những phần liền khối cần bỏ khỏi lưới trước khi tạo các mức (tay vịn của hai kiểu ghế văn phòng: ghi phía +x, phía kia lấy đối xứng).
   3. Chép `stream.json` vào `app/scene/` và các file `.glb` vào `app/scene/stream/` (hoặc tải lên làm asset rồi ghi `urls` trong `stream.json`), sau đó ghi `"stream": "stream.json"` trong `scene.json`.
 
   Khi chạy, engine của app vẽ mỗi model ở mức thô nhất mà sai số vẫn dưới nửa điểm ảnh, nên hình trên màn hình khớp bản gốc. Engine chỉ vẽ các món đang trong khung nhìn, mọi bản sao của một model chỉ tốn một lệnh vẽ cho mỗi vật liệu. Khi phóng to, mức chi tiết hơn rồi bản gốc tự tải về; thiếu bộ nhớ đồ hoạ thì mức không dùng tới được trả lại. Bóng đổ và lưới đường đi dùng mức 3.

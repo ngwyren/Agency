@@ -13,7 +13,14 @@
    The app always draws the coarsest level whose error is under half a screen pixel, so what you see matches the original.
    Pictures get the resolution that level can show: a texel no bigger than the smallest pixel the level is drawn at.
    Positions are stored to 16 bits of the model's size (under 0.05 mm on a 3 m kitchen) and compressed with meshopt.
-   It also writes stream.json: the levels, each model's files, sizes and memory, and where every copy stands. */
+   It also writes stream.json: the levels, each model's files, sizes and memory, and where every copy stands.
+   Three things are set by hand in stream.json per model and kept when it is written again:
+     hide, hob   parts the app does not draw, and the hob it draws in their place (app/js/stage/hob.js);
+     fits        a seat's own word on the widest body that sits between its arms (half that width, metres: seatfit.js);
+     cut         whole parts left out of the model, every level: { big: [[x0, x1, y0, y1, z0, z1], ...], small: [...] },
+                 boxes in the model's own space on its +x side (the other side is mirrored). A connected part all on one
+                 side whose box is one of `big` (to 2 cm) or lies inside one of `small` is left out. The office chairs
+                 come without their armrests that way: the people here are rounder than the gap between them. */
 const path = require('path'), fs = require('fs');
 const req = process.env.GT_MODULES ? require('module').createRequire(path.join(path.resolve(process.env.GT_MODULES), 'x.js')) : require;
 const { NodeIO } = req('@gltf-transform/core');
@@ -108,6 +115,34 @@ function boxOf(doc, re) {
   }
   return mn[0] <= mx[0] ? [mn, mx].map(v => v.map(x => +x.toFixed(4))) : null;
 }
+/* Leaves out of a model the connected parts that `cut` names (see the top of this file). Parts: vertices joined by
+   triangles, and vertices at the same place (a seam). Returns how many triangles went. */
+function cutParts(doc, cut) {
+  let gone = 0;
+  for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
+    const P = floatArray(prim.getAttribute('POSITION')), I = indexArray(prim), n = P.length / 3;
+    const par = new Int32Array(n).map((_, i) => i), find = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+    const at = new Map();
+    for (let i = 0; i < n; i++) { const k = Math.round(P[i * 3] * 2000) + ',' + Math.round(P[i * 3 + 1] * 2000) + ',' + Math.round(P[i * 3 + 2] * 2000); if (at.has(k)) par[find(i)] = find(at.get(k)); else at.set(k, i); }
+    for (let t = 0; t + 2 < I.length; t += 3) { const a = find(I[t]); par[find(I[t + 1])] = a; par[find(I[t + 2])] = a; }
+    const box = new Map();
+    for (let i = 0; i < n; i++) { const r = find(i); let b = box.get(r); if (!b) box.set(r, (b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]));
+      for (let k = 0; k < 3; k++) { b[k * 2] = Math.min(b[k * 2], P[i * 3 + k]); b[k * 2 + 1] = Math.max(b[k * 2 + 1], P[i * 3 + k]); } }
+    const drop = new Set();
+    for (const [r, b] of box) {
+      if (!(b[0] > .15 || b[1] < -.15)) continue;   // all of it on one side
+      const m = b[0] > 0 ? b : [-b[1], -b[0], b[2], b[3], b[4], b[5]];
+      if ((cut.big || []).some(ref => ref.every((v, k) => Math.abs(v - m[k]) <= .02)) ||
+          (cut.small || []).some(ref => [0, 2, 4].every(k => m[k] >= ref[k] - .004 && m[k + 1] <= ref[k + 1] + .004))) drop.add(r);
+    }
+    if (!drop.size) continue;
+    const keep = [];
+    for (let t = 0; t + 2 < I.length; t += 3) if (drop.has(find(I[t]))) gone++; else keep.push(I[t], I[t + 1], I[t + 2]);
+    const acc = prim.getIndices() || doc.createAccessor().setType('SCALAR');
+    prim.setIndices(acc.setArray(new Uint32Array(keep)));
+  }
+  return gone;
+}
 const trisOf = doc => doc.getRoot().listMeshes().reduce((s, m) => s + m.listPrimitives().reduce((t, p) => t + (p.getIndices() ? p.getIndices().getCount() : p.getAttribute('POSITION').getCount()) / 3, 0), 0);
 const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.getCount() * a.getElementSize() * 4, 0);   // as floats on the GPU
 
@@ -117,7 +152,8 @@ const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.get
   const layout = JSON.parse(fs.readFileSync(path.join(IN, 'layout.json'), 'utf8'));
   fs.mkdirSync(OUT, { recursive: true });
   const man = { version: 1, levels: LEVELS, pxMin: PX_MIN, shell: 'shell.glb', models: {}, instances: layout.instances };
-  // set by hand in stream.json, kept when it is written again: parts a model does not draw (hide) and the hob drawn in
+  // set by hand in stream.json, kept when it is written again: per model hide, hob, fits and cut (the top of this file),
+  // parts a model does not draw (hide) and the hob drawn in
   // their place (hob, app/js/stage/hob.js)
   // and, for the whole office, the shell's marks moved since (marks), its parts taken away or moved (shellHide, shellMove) and
   // the light of its floor and walls painted again (floorLight, wallLight: blender/bake_stream_light.py)
@@ -146,6 +182,8 @@ const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.get
       const N = prim.getAttribute('NORMAL');
       if (N && !floatArray(N).every((v, i, a) => i % 3 || (x => x > .25 && x < 2)(a[i] * a[i] + a[i + 1] * a[i + 1] + a[i + 2] * a[i + 2]))) { console.warn(id, 'removed broken normals'); prim.setAttribute('NORMAL', null); }
     }
+    const cut = before[id] && before[id].cut;
+    if (cut) { const gone = cutParts(src, cut); await src.transform(F.prune()); console.log(id, 'left out', gone, 'triangles (cut)'); }
     const texList = src.getRoot().listTextures(), mpu = metresPerUv(src);
     const bb = F.getBounds(src.getRoot().listScenes()[0]);
     const entry = { key: info.key, copies: info.copies, box: [bb.min, bb.max].map(v => v.map(x => +x.toFixed(4))), files: [], tris: [], bytes: [], vram: [] };
@@ -162,7 +200,7 @@ const geoBytes = doc => doc.getRoot().listAccessors().reduce((s, a) => s + a.get
       await io.write(path.join(OUT, file), doc);
       entry.files.push(file); entry.tris.push(tris); entry.bytes.push(fs.statSync(path.join(OUT, file)).size); entry.vram.push(Math.round(vram + gb));
     }
-    for (const k of ['hide', 'hob']) if (before[id] && before[id][k] !== undefined) entry[k] = before[id][k];
+    for (const k of ['hide', 'hob', 'fits', 'cut']) if (before[id] && before[id][k] !== undefined) entry[k] = before[id][k];
     man.models[id] = entry;
     console.log(id.padEnd(46), 'tris', entry.tris.join(' / '), ' MB', entry.bytes.map(b => (b / 1e6).toFixed(2)).join(' / '), ' gpuMB', entry.vram.map(b => (b / 1e6).toFixed(0)).join(' / '), ((Date.now() - t0) / 1000).toFixed(1) + 's');
   }

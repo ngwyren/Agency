@@ -10,10 +10,14 @@
                 (another clip, a feeling), twice a second while it does not;
      the fit    the body is raised (or lowered) until its hips rest on the cushion, each leg lifted at the hip until its
                 boot does, moved forward until its back and head clear the backrest, moved across to the middle of
-                armrests closer than its hips and drawn a little narrower between them (a token, never under SQUEEZE:
-                past that an armrest still touches a wide body), and the chair kept rolled back from a desk its belly
-                or boots would be in (keep: chairs.js rolls it; scootCap: how far forward typing may then move it).
-                On a seat that cannot roll, the body moves back from a table instead, as far as the backrest lets.
+                armrests closer than its hips, raised until its sides are over armrests it is wider than (a round
+                body sits on them, as it would), and the chair kept rolled back from a desk its belly or boots would
+                be in (keep: chairs.js rolls it; scootCap: how far forward typing may then move it). On a seat that
+                cannot roll, the body moves back from a table instead, as far as the backrest lets.
+   The body is only ever moved whole, and its legs turned at the hip: it is never drawn narrower, nor a shoulder drawn in.
+   Nobody is bent out of shape to fit a chair. And nobody picks a seat they do not fit: `suits` says whether a body goes
+   between a seat's arms (places.js offers a break seat only to those it suits). Sitting up on the arms is only what is
+   left for a seat someone is put on regardless.
    Each eases to what was measured, and is only undone once there is a band more room than it needs, so a breath or a
    keystroke moves nothing. What a person needed on a seat is kept for the next time they take it. */
 import { atRest, chairUnder } from './chairs.js';
@@ -23,26 +27,26 @@ import { turnWorld } from './reach.js';
 import { rc, realMesh } from './seating.js';
 import { clamp } from '../lib/util.js';
 
-const SQUEEZE = 0.85, // the narrowest a body is drawn, as a share of its width: a token, never a visible pinch
-  ROOM = 0.02, // metres kept between skin and armrest as the rays find it (a stand-in's reads up to 2 cm wider than is drawn)
-  ACROSS = 0.04, // how far the body may be moved across the seat, to the middle of its armrests
+const ROOM = 0.02, // metres kept between skin and armrest as the rays find it (a stand-in's reads up to 2 cm wider than is drawn)
+  ACROSS = 0.12, // how far the body may be moved across the seat: to the middle of its armrests, away from a sofa's one
   REST = 0.006, // between skin and cushion (the stand-ins the rays meet are within a centimetre of what is drawn)
+  TOE = 0.016, // between a boot and the cushion: its front edge, where boots are, is where a stand-in is furthest off
   CLEAR = 0.01, // between the back and the backrest
   DESK = 0.025, // between the belly and the desk: more than typing keeps (reach.js), which then seldom has to move anyone back
   BAND = 0.012, // a fit is undone only once there is this much more room than it needs: it settles instead of see-sawing
   DEEP = 0.14, // a point further in than this is past the seat (under it, behind it), not in it
-  UP = [-0.06, 0.12], // how far the body may be lowered and raised, metres
+  UP = [-0.06, 0.26], // how far the body may be lowered and raised, metres (raised: onto armrests it is wider than)
   FWD = 0.16, // and moved forward on the seat
   RETREAT = 0.05, // or back, on a seat that cannot roll back from a table
   LEG = 0.6, // radians a leg may be lifted at the hip
-  TUCK = 0.065, // metres a shoulder may be drawn in toward the body, where an armrest is closer than the squeeze allows for
   KEEP = 0.22, // metres a chair may stay rolled back from its desk
+  HOP = 0.03, // between skin and the cushion's edge while the body crosses it, getting on or off
   EVERY = 120, // milliseconds between two looks at someone settled: when the pose changes (another clip, a feeling)
   SLOW = 480; // and once nothing has needed changing for a while
 // the measures of a seat, as tables: [first, step, count] along each of their two sides (metres; heights from the cushion's top)
 const FLOOR = [-0.2, 0.025, 33, -0.35, 0.05, 15], // the cushion's top: forward of the seat's point, across
-  BACK = [0.05, 0.04, 22, -0.3, 0.05, 13], // the backrest's face: height, across
-  WALL = [0.08, 0.025, 14, -0.2, 0.05, 13], // an armrest's inner face: height, forward
+  BACK = [0.05, 0.04, 22, -0.45, 0.05, 19], // the backrest's face: height, across (as far across as a wide body's flanks)
+  WALL = [0.08, 0.0125, 28, -0.2, 0.05, 13], // an armrest's inner face: height, forward
   AHEAD = [0.04, 0.01, 41, -0.3, 0.1, 7], // the desk: height, across
   SPOTS = [
     [0.1, 0],
@@ -64,6 +68,19 @@ function near(t, u, v, sign, more = 0) {
       if (x === x && !(best * sign >= x * sign)) best = x;
     }
   return best;
+}
+/* How far up a point beside the seat has to go to be over the armrest on its side (t: that side's faces; the point y up,
+   f forward, `out` from the seat's middle line): above the highest that armrest comes nearer the middle than the point is.
+   Negative: it is that far over it already. -Infinity: no armrest there is nearer the middle than it. */
+function over(t, y, f, out) {
+  const j0 = Math.floor((f - t.v0) / t.dv);
+  let top = -1;
+  for (let j = Math.max(0, j0); j <= j0 + 1 && j < t.nv; j++)
+    for (let i = t.nu - 1; i > top; i--) {
+      const x = t.a[i * t.nv + j];
+      if (x === x && x < out) top = i;
+    }
+  return top < 0 ? -Infinity : t.u0 + (top + 1) * t.du - y; // (its top is between the last ray that met it and the next)
 }
 /* What is ahead at height u, v across: between two heights the further of the two (skin level with a desk top's upper or
    lower face is not in its edge), across the nearer column. */
@@ -145,7 +162,17 @@ function measure(x, z, yaw, own, top0) {
       }
   // what a seat that stays where it is rests on: it is not ahead of itself (lookAhead)
   const h = own ? null : castRay(world, rc.layers, x + fx * 0.12, y0 + top + 0.3, z + fz * 0.12, 0, -1, 0, 0, 0.5, keep, skip);
-  return { top, floor, back, wall, under: h ? { o: h.object, i: h.instanceId } : null };
+  // where the cushion ends in front, and the most it rises to in its last hand's breadth: what getting on or off crosses
+  let edge = -Infinity,
+    rim = top;
+  for (let i = 0; i < floor.nu; i++)
+    for (let j = 0; j < floor.nv; j++)
+      if (floor.a[i * floor.nv + j] === floor.a[i * floor.nv + j] && Math.abs(floor.v0 + j * floor.dv) < 0.2)
+        edge = Math.max(edge, floor.u0 + i * floor.du);
+  for (let i = 0; i < floor.nu; i++)
+    if (floor.u0 + i * floor.du > edge - 0.1)
+      for (let j = 0; j < floor.nv; j++) rim = Math.max(rim, floor.a[i * floor.nv + j] || 0);
+  return { top, floor, back, wall, edge, rim, under: h ? { o: h.object, i: h.instanceId } : null };
 }
 /* What is ahead of the point (x0, z0), facing ys: by height and across, how far the first obstacle is (the seat itself,
    which `skip` names, left out). Over a desk's top nothing counts: leaning over it is typing's business (reach.js). */
@@ -211,18 +238,15 @@ function rigFit(c) {
   const model = c.model,
     all = [],
     upLeg = [null, null],
-    arm = [null, null], // the bones the arms grow from, and the skin of the sides round them: the right side's, the left's
     toModel = new T.Matrix4(),
     p = new T.Vector3();
   model.updateWorldMatrix(true, true);
   const inv = model.matrixWorld.clone().invert();
   model.traverse(o => {
     if (o.isBone) {
-      const m = /(Left|Right)(UpLeg|Shoulder)$/.exec(o.name),
-        leg = m && m[2] === 'UpLeg',
-        of = m && (leg ? upLeg : arm),
-        k = m && (m[1] === 'Right') === leg ? 1 : 0; // legs: the right one second; arms by side, as armrests are (the left: 1)
-      if (of && !of[k]) of[k] = o;
+      const m = /(Left|Right)UpLeg$/.exec(o.name),
+        k = m && m[1] === 'Right' ? 1 : 0; // the right one second
+      if (m && !upLeg[k]) upLeg[k] = o;
     }
     if (!o.isSkinnedMesh || !o.visible) return;
     const A = o.geometry.attributes.position,
@@ -321,9 +345,6 @@ function rigFit(c) {
   });
   return {
     model,
-    base: model.scale.x,
-    s: 1, // how narrow it is drawn now, and should be
-    sWant: 1,
     n,
     kind,
     bones,
@@ -332,9 +353,8 @@ function rigFit(c) {
     upLeg,
     held: [new T.Quaternion(), new T.Quaternion()], // each thigh bone as the clip left it this frame
     on: [false, false],
-    arm,
-    armHeld: [new T.Vector3(), new T.Vector3()], // each shoulder bone's place as the clip left it
-    armOn: [false, false],
+    sides: new Float32Array(n * 4), // the points of its sides, as last looked at (fitSeat)
+    half, // half the trunk's width where a seat's arms are, in the model's own measure (suits)
     tick: Math.floor((c.seed || 0) * 97), // people are looked at in turn, not all in one frame
     jit: ((c.seed || 0) * 7.3) % 1,
     every: EVERY, // milliseconds to the next look: longer while nothing changes
@@ -368,26 +388,28 @@ function place(r, i, out) {
 function fitOn(c, key) {
   const m = c.fits || (c.fits = new Map());
   let f = m.get(key);
-  if (!f)
+  if (!f) {
+    // another chair of a kind they have sat on: what they needed on that one, to start from (the last such one sat on)
+    let like = null;
+    if (key.id) for (const o of m.values()) if (o.key.id === key.id && o.key.h === key.h && o.seen) like = o;
     m.set(
       key,
       (f = {
         key,
-        up: 0,
-        upWant: 0,
-        fwd: 0,
-        fwdWant: 0,
+        up: like ? like.upWant : 0,
+        upWant: like ? like.upWant : 0,
+        fwd: like ? like.fwdWant : 0,
+        fwdWant: like ? like.fwdWant : 0,
         side: 0,
         sideWant: 0,
-        leg: [0, 0],
-        legWant: [0, 0],
-        tuck: [0, 0],
-        tuckWant: [0, 0],
+        leg: like ? [...like.legWant] : [0, 0],
+        legWant: like ? [...like.legWant] : [0, 0],
         env: [-Infinity, -Infinity], // how far past its armrest each side has been lately
         ask: -Infinity, // the most the desk ahead has asked their chair to keep back by lately
         keep: 0,
       }),
     );
+  }
   return f;
 }
 const NONE = { up: 0, fwd: 0, side: 0 },
@@ -404,54 +426,33 @@ function fitEase(c, dt) {
   c.fit = f;
   c.keep = f && ch ? f.keep : 0;
   c.scootCap = f && ch ? f.cap : undefined;
-  const r = c.fitRig;
-  if (r) {
-    if (!f || !(c.w.sit > 0.15)) r.sWant = 1;
-    if (r.s !== r.sWant) {
-      r.s += (r.sWant - r.s) * (1 - Math.exp(-dt * (r.sWant < r.s ? 12 : 5)));
-      if (Math.abs(r.sWant - r.s) < 1e-3) r.s = r.sWant;
-    }
-  }
   if (!f) return NONE;
   const kin = 1 - Math.exp(-dt * 10),
     kout = 1 - Math.exp(-dt * 4);
   f.up = toward(f.up, f.upWant, kin, kout);
   f.fwd = toward(f.fwd, f.fwdWant, kin, kout);
   f.side = toward(f.side, f.sideWant, kin, kin);
-  for (let i = 0; i < 2; i++) {
-    f.leg[i] = toward(f.leg[i], f.legWant[i], kin, kout);
-    f.tuck[i] = toward(f.tuck[i], f.tuckWant[i], kin, kout);
-  }
+  for (let i = 0; i < 2; i++) f.leg[i] = toward(f.leg[i], f.legWant[i], kin, kout);
   return f;
 }
 // the thigh bones go back to the clip's pose before the mixer runs again (it writes a bone only when the clip's value changes)
 function unFit(c) {
   const r = c.fitRig;
   if (!r) return;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 2; i++)
     if (r.on[i]) {
       r.upLeg[i].quaternion.copy(r.held[i]);
       r.on[i] = false;
     }
-    if (r.armOn[i]) {
-      r.arm[i].position.copy(r.armHeld[i]);
-      r.armOn[i] = false;
-    }
-  }
 }
 const axis = new T.Vector3(),
-  lift = new T.Quaternion(),
-  toBone = new T.Matrix3(),
-  wm = new T.Matrix4();
-/* After the clip posed the body: drawn as narrow as the armrests ask, each leg lifted at the hip as far as its boot needs,
-   each shoulder drawn in toward the body as far as the armrest on its side still needs. */
+  lift = new T.Quaternion();
+// After the clip posed the body: each leg lifted at the hip as far as its boot needs.
 function fitPose(c) {
   const f = c.fit;
   if (c.fitRig === undefined && f) c.fitRig = rigFit(c);
   const r = c.fitRig;
-  if (!r) return;
-  r.model.scale.x = r.base * r.s;
-  if (!f) return;
+  if (!r || !f) return;
   const yaw = c.root.rotation.y;
   for (let i = 0; i < 2; i++) {
     const a = f.leg[i] * c.w.sit,
@@ -461,25 +462,76 @@ function fitPose(c) {
     r.on[i] = true;
     turnWorld(b, lift.setFromAxisAngle(axis.set(Math.cos(yaw), 0, -Math.sin(yaw)), -a), 1); // about the line across them: the boot rises
   }
-  for (let i = 0; i < 2; i++) {
-    const t = f.tuck[i] * c.w.sit,
-      b = r.arm[i];
-    if (!b || !(t > 1e-4)) continue;
-    r.armHeld[i].copy(b.position);
-    r.armOn[i] = true;
-    b.parent.updateWorldMatrix(true, false);
-    toBone.setFromMatrix4(wm.copy(b.parent.matrixWorld).invert()); // metres across the room, as the bone's parent has them
-    b.position.add(
-      axis
-        .set(Math.cos(yaw), 0, -Math.sin(yaw))
-        .multiplyScalar(i ? -t : t)
-        .applyMatrix3(toBone),
-    );
-  }
 }
 
 const step = (need, band) => (need > 0 ? need : need < -band ? need + band : 0),
   v = new T.Vector3();
+/* Getting onto a seat or off it, each frame on the pose as it is about to be drawn: the body is lifted over the cushion
+   its underside and boots are over, over the cushion's edge while they have yet to cross it (c.short: how far in front
+   of their place on the seat they still are; chairs.js and perch.js move them), and over armrests its sides are wider
+   than. Nothing is eased or kept: the lift is what this frame's pose needs, so it is a hop while the body moves and
+   nothing once the fit below has it where it rests. */
+function fitHop(c, now) {
+  const f = c.fit,
+    r = c.fitRig,
+    p = c.w.sit;
+  if (!r) return;
+  const was = r.hop || 0;
+  r.hop = 0;
+  if (!f || !(p > 0.02)) return;
+  const short = c.short || 0;
+  // seated and nothing lifted last frame: from here on the fit below alone moves them, eased (a lift taken up again once
+  // settled would be a jump: it is what one frame's pose needs, all at once)
+  if (p > 0.999 && !short && !(was > 1e-4)) return;
+  const u = c.ch,
+    ch = chairUnder(c);
+  if (ch ? f.key !== ch : u || !c.seat || f.key !== c.seat.key) return; // between chairs
+  const pk = pocketOf(c, ch, now);
+  if (!pk) return;
+  const yaw = ch ? ch.ys + ch.turn : c.seat.yaw,
+    ox = ch ? ch.p0.x - Math.sin(ch.ys) * ch.back : c.seat.x,
+    oz = ch ? ch.p0.z - Math.cos(ch.ys) * ch.back : c.seat.z,
+    fx = Math.sin(yaw),
+    fz = Math.cos(yaw),
+    deep = p < 0.9 ? 0.5 : DEEP, // (on the way down a point can be far under the cushion's top and still be in it)
+    last = Math.min(1, short / 0.06); // the edge counts for less over the last of the way: there, only what is under them does
+  c.model.updateWorldMatrix(true, true);
+  const me = c.model.matrixWorld.elements,
+    mx = (me[12] - ox) * fz - (me[14] - oz) * fx, // the body's middle, across
+    most = UP[1] - f.up * p; // (an armrest too high to sit on is not climbed: fitSeat)
+  let need = 0;
+  for (let i = 0; i < r.n; i++) {
+    const g = r.kind[i];
+    if (!(g & (SEAT | LEG0 | LEG1 | SIDE))) continue;
+    place(r, i, v);
+    const y = v.y - G.floorY,
+      dx = v.x - ox,
+      dz = v.z - oz,
+      fw = dx * fx + dz * fz,
+      sd = dx * fz - dz * fx;
+    if (g & SIDE) {
+      // an armrest this side of the body is wider than, met where they will sit: over it before they are between the two
+      const off = sd - mx,
+        up = over(pk.wall[off > 0 ? 1 : 0], y, fw - short, Math.abs(off) + ROOM);
+      if (up > need && up <= most) need = up;
+    }
+    if (!(g & (SEAT | LEG0 | LEG1))) continue;
+    const here = near(pk.floor, fw, sd, 1) - y;
+    if (here > need && here < deep) need = here;
+    if (short > 0 && Math.abs(sd) < 0.3) {
+      // the edge they have yet to cross, as high as the cushion rises there; a point that ends up in front of the edge
+      // never crosses it (the less it counts the nearer the edge it ends up: no leg is lifted over an edge it only hangs by)
+      const home = fw - short,
+        over = (pk.rim - 6 * Math.max(0, home - pk.edge + 0.04) + HOP - y) * last;
+      if (over > need) need = over;
+    }
+  }
+  // up from standing over the first of the way down (and down to standing over the last of the way up)
+  const t = clamp((p - 0.02) / 0.28, 0, 1);
+  r.hop = Math.min(0.7, need) * t * t * (3 - 2 * t);
+  c.model.position.y += r.hop;
+  c.body.position.y += r.hop;
+}
 /* Last, on the pose as it is drawn: how it meets the seat, and what it needs so as not to. Each need is worked out from
    where the body is now, so it is the same whichever frame it is measured in: nothing overshoots. */
 function fitSeat(c, now) {
@@ -491,13 +543,16 @@ function fitSeat(c, now) {
   if (ch ? f.key !== ch : u || !c.seat || f.key !== c.seat.key) return; // between chairs
   const rolling = !!u && u.phase === 'tuck',
     settled = c.w.sit > 0.9 && c.tw.sit > 0.5 && (!u || u.phase === 'sat' || rolling);
-  const feel = (c.feel && c.feel.act) || null;
+  const feel = (c.feel && c.feel.act) || null,
+    hop = r.hop || 0, // lifted this frame (fitHop): the fit is for the body as it is without that
+    short = c.short || 0; // and still this far in front of its place: the armrests are met there
   if (c.current !== r.act || feel !== r.feel) {
     [r.act, r.feel] = [c.current, feel]; // another clip, a feeling: the pose is changing
     r.brisk = now + 1500;
   }
   if (now < r.brisk) r.every = EVERY;
-  if (settled && !rolling ? now < r.last + r.every * (0.85 + 0.3 * r.jit) : r.tick++ % 2) return;
+  if (!settled) return; // sitting down or getting up: fitHop alone
+  if (!rolling ? now < r.last + r.every * (0.85 + 0.3 * r.jit) : r.tick++ % 2) return;
   r.last = now;
   const pk = pocketOf(c, ch, now);
   if (!pk) return;
@@ -512,8 +567,8 @@ function fitSeat(c, now) {
   /* What is ahead: of where their own chair rests (it rolls back from a desk), or of a seat that stays where it is (they
      sit further back on it, as far as its backrest lets). Looked at once; a few times more while nothing is there (its
      stand-in may still be on its way). */
-  const mine = settled && ch && u && u.ch === ch,
-    fixed = settled && !ch;
+  const mine = ch && u && u.ch === ch,
+    fixed = !ch;
   let desk = null,
     gx = 0,
     gz = 0;
@@ -535,22 +590,20 @@ function fitSeat(c, now) {
   }
   c.model.updateWorldMatrix(true, true);
   const me = c.model.matrixWorld.elements,
-    mx = (me[12] - ox) * rx + (me[14] - oz) * rz, // the body's middle, across: it is drawn narrower about it
+    mx = (me[12] - ox) * rx + (me[14] - oz) * rz, // the body's middle, across
     hip = [0, 0],
     legAt = [0, 0],
     legIn = [-Infinity, -Infinity];
   for (let i = 0; i < 2; i++) if (r.upLeg[i]) hip[i] = (r.upLeg[i].getWorldPosition(v).x - ox) * fx + (v.z - oz) * fz;
-  // each side's tightest point: the share of its width the body may keep there, the room from its middle, its reach
-  const tight = [Infinity, Infinity],
-    room = [0, 0],
-    wide = [0, 0],
-    past = [-Infinity, -Infinity]; // and how far past its armrest each side is, at its full width
+  const past = [-Infinity, -Infinity], // how far past its armrest each side is
+    sides = r.sides;
   let seatIn = -Infinity,
     backIn = -Infinity,
-    deskIn = -Infinity;
+    deskIn = -Infinity,
+    armIn = -Infinity,
+    ns = 0;
   for (let i = 0; i < r.n; i++) {
     const g = r.kind[i];
-    if (!settled && !(g & SIDE)) continue; // sitting down or getting up: only the squeeze follows
     place(r, i, v);
     const y = v.y - G.floorY,
       dx = v.x - ox,
@@ -558,19 +611,23 @@ function fitSeat(c, now) {
       fw = dx * fx + dz * fz,
       sd = dx * rx + dz * rz;
     if (g & SIDE) {
-      const off = (sd - mx) / r.s, // as wide as it is, not as it is drawn
+      const off = sd - mx,
         k = off > 0 ? 1 : 0,
         o = Math.abs(off),
-        w = o > 1e-3 ? near(pk.wall[k], y, fw, -1, 1) : NaN; // (an armrest's pad is thinner than a coarse skin's triangles are tall)
+        w = o > 1e-3 ? near(pk.wall[k], y - hop, fw - short, -1, 2) : NaN; // (an armrest's pad is thinner than a coarse skin's triangles are tall)
       if (w === w) {
         const a = w - ROOM - (k ? mx : -mx);
-        if (a / o < tight[k]) [tight[k], room[k], wide[k]] = [a / o, a, o];
         if (o - a > past[k]) past[k] = o - a;
       }
+      if (o > 1e-3) {
+        sides[ns++] = k; // (looked at again below, once it is known how far across the body is going)
+        sides[ns++] = y - hop;
+        sides[ns++] = fw - short;
+        sides[ns++] = o + (k ? mx : -mx) + ROOM;
+      }
     }
-    if (!settled) continue;
     if (g & (SEAT | LEG0 | LEG1)) {
-      const d = near(pk.floor, fw, sd, 1) - y;
+      const d = near(pk.floor, fw, sd, 1) - y + hop;
       if (d < DEEP) {
         if (g & SEAT) seatIn = Math.max(seatIn, d);
         else {
@@ -590,42 +647,40 @@ function fitSeat(c, now) {
       if (d < FREE) deskIn = Math.max(deskIn, ax * gx + az * gz - d);
     }
   }
-  const sum = () =>
-      r.sWant + f.upWant + f.fwdWant + f.sideWant + f.legWant[0] + f.legWant[1] + f.tuckWant[0] + f.tuckWant[1] + f.keep,
+  const sum = () => f.upWant + f.fwdWant + f.sideWant + f.legWant[0] + f.legWant[1] + f.keep,
     was = sum();
   /* Across: away from an armrest its side is past, as far as that side needs and the other has room for; between two it is
      past, to their middle. What counts is how far each side has been past its armrest lately, were the body at its full
      width where the clip has it: a side sways a centimetre as they type, and the body does not follow that to and fro. */
-  let x = 0,
-    fade = 0; // what a remembered worst has faded by since the last look: 5 mm a second
-  if (settled) {
-    fade = clamp((now - (f.envAt || now)) / 1000, 0, 1) * 0.005;
-    const at = f.side * c.w.sit;
-    f.envAt = now;
-    for (let k = 0; k < 2; k++) {
-      const e = past[k] - (k ? at : -at);
-      f.env[k] = Math.max(e, Math.min(f.env[k] - fade, e + 0.015)); // (never far above what it is now: a pose on its way in)
-    }
-    const [e0, e1] = f.env, // the right side's, the left's
-      mid = (e0 - e1) / 2,
-      to = clamp(e0 > 0 || e1 > 0 ? (e1 <= 0 ? Math.min(e0, mid) : e0 <= 0 ? Math.max(-e1, mid) : mid) : 0, -ACROSS, ACROSS);
-    if (Math.abs(to - f.sideWant) > 0.004 || (!to && f.sideWant)) f.sideWant = to;
-    x = f.sideWant - f.side;
+  const fade = clamp((now - (f.envAt || now)) / 1000, 0, 1) * 0.005, // what a remembered worst has faded by since the last look: 5 mm a second
+    at = f.side * c.w.sit;
+  f.envAt = now;
+  for (let k = 0; k < 2; k++) {
+    const e = past[k] - (k ? at : -at);
+    f.env[k] = Math.max(e, Math.min(f.env[k] - fade, e + 0.015)); // (never far above what it is now: a pose on its way in)
   }
-  r.sWant = clamp(Math.min(1, wide[1] ? (room[1] - x) / wide[1] : 1, wide[0] ? (room[0] + x) / wide[0] : 1), SQUEEZE, 1);
-  if (!settled) return;
-  // what that still leaves a side short of (a body wider than the seat, past the squeeze): its shoulder is drawn in
-  for (let k = 0; k < 2; k++)
-    f.tuckWant[k] = wide[k] ? clamp(f.tuck[k] + step(wide[k] * r.sWant - (k ? room[1] - x : room[0] + x), BAND), 0, TUCK) : 0;
+  const [e0, e1] = f.env, // the right side's, the left's
+    mid = (e0 - e1) / 2,
+    to = clamp(e0 > 0 || e1 > 0 ? (e1 <= 0 ? Math.min(e0, mid) : e0 <= 0 ? Math.max(-e1, mid) : mid) : 0, -ACROSS, ACROSS);
+  if (Math.abs(to - f.sideWant) > 0.004 || (!to && f.sideWant)) f.sideWant = to;
+  const x = f.sideWant - f.side;
+  /* Up: onto the cushion, and where a side is still past its armrest once the body is as far across as it is going, over
+     that armrest: a body wider than the seat is not drawn narrower to fit between its arms, it sits on them. An armrest
+     too high for that (a sofa's end, the wings of a backrest) is left to the moves across and forward. */
+  for (let q = 0; q < ns; q += 4) {
+    const k = sides[q],
+      up = over(pk.wall[k], sides[q + 1], sides[q + 2], sides[q + 3] + (k ? x : -x));
+    if (up > armIn && f.up * c.w.sit + up <= UP[1]) armIn = up;
+  }
   let rise = 0,
     on = 0;
-  if (seatIn > -Infinity) {
-    f.upWant = clamp(f.up + step(seatIn + REST, BAND), UP[0], UP[1]);
+  if (seatIn > -Infinity || armIn > -Infinity) {
+    f.upWant = clamp(f.up + step(Math.max(seatIn + REST, armIn), BAND), UP[0], UP[1]);
     rise = f.upWant - f.up;
   }
   for (let i = 0; i < 2; i++)
     if (legIn[i] > -Infinity)
-      f.legWant[i] = clamp(f.leg[i] + step(legIn[i] - rise + REST, BAND) / Math.max(0.1, legAt[i] - hip[i]), 0, LEG);
+      f.legWant[i] = clamp(f.leg[i] + step(legIn[i] - rise + TOE, BAND) / Math.max(0.1, legAt[i] - hip[i]), 0, LEG);
   /* Along the seat: forward out of the backrest, and on a seat that cannot roll back, back out of a table ahead; where
      the two are closer together than the body is deep, in the middle of them. Back to the clip's place once there is a
      band of room to spare. */
@@ -646,10 +701,7 @@ function fitSeat(c, now) {
        and with room to spare. What room is left at the desk is how far forward typing may move them. */
     const raw = deskIn + on + DESK + ch.back - (c.scoot || 0) * c.w.type * c.w.sit,
       square = Math.abs(ch.turn) < 0.06 && !c.chairWant,
-      calm =
-        square &&
-        Math.abs(sum() - was) < 2e-4 &&
-        Math.abs(f.up - f.upWant) + Math.abs(f.fwd - f.fwdWant) + Math.abs(r.s - r.sWant) < 0.002,
+      calm = square && Math.abs(sum() - was) < 2e-4 && Math.abs(f.up - f.upWant) + Math.abs(f.fwd - f.fwdWant) < 0.002,
       need = (f.ask = calm ? Math.max(raw, f.ask - fade) : raw);
     if (need > f.keep) f.keep = Math.min(KEEP, need);
     else if (need < f.keep - 2 * BAND && square) f.keep = Math.max(0, need + 2 * BAND);
@@ -660,7 +712,19 @@ function fitSeat(c, now) {
   // nothing to change: the next look can wait longer
   const same = Math.abs(sum() - was) < 2e-4;
   r.every = same ? Math.min(SLOW, r.every * 2) : EVERY;
-  f.seen = { seat: seatIn, leg: legIn, back: backIn, desk: deskIn, s: Math.min(tight[0], tight[1]), past }; // for the tests
+  f.seen = { seat: seatIn, leg: legIn, back: backIn, desk: deskIn, arm: armIn, past }; // for the tests
 }
 
-export { fitEase, fitPose, fitSeat, unFit };
+/* Does a body fit a seat? A seat may say how wide a body it takes between its arms (s.fits: half that, metres; the scene
+   gives it per kind of furniture in stream.json, found by sitting each body on it: the widest that still sits on its
+   cushion). A trunk wider than that would sit up on its arms like a ball on a cup, so that seat is not for them. */
+function suits(c, s) {
+  if (!(s.fits > 0) || !c.model) return true;
+  if (c.fitRig === undefined) c.fitRig = rigFit(c);
+  const r = c.fitRig;
+  if (!r) return true;
+  c.model.updateWorldMatrix(true, false);
+  return r.half * Math.cbrt(Math.abs(c.model.matrixWorld.determinant())) <= s.fits; // (its half width, in metres)
+}
+
+export { fitEase, fitHop, fitPose, fitSeat, suits, unFit };

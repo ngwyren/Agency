@@ -528,7 +528,8 @@ function makeStreamer(st, fetchFile, root) {
           b.set(new T.Vector3(...m.info.box[0]), new T.Vector3(...m.info.box[1])).applyMatrix4(
             M.multiplyMatrices(group.matrixWorld, it.M),
           );
-          out.push({ model: m.id, key: m.info.key || m.id, i, min: b.min.toArray(), max: b.max.toArray() });
+          // (fits: a seat's own word on how wide a body it takes, places.js)
+          out.push({ model: m.id, key: m.info.key || m.id, i, min: b.min.toArray(), max: b.max.toArray(), fits: m.info.fits });
         });
       return out;
     },

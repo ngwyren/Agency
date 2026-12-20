@@ -76,6 +76,16 @@ function buildNav(root, bounds, floorY) {
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) grid[(j + dj) * nx + (i + di)] = 1;
     }
   const free = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && !grid[j * nx + i];
+  // Roomy cells: free ones with free cells all round, room for a body's whole width (arms and all). A walk keeps to them
+  // where it can and is only straightened across them; a free cell that is not roomy is a brush: an arm touches what it
+  // passes.
+  const room = new Uint8Array(nx * nz);
+  for (let j = 1; j < nz - 1; j++)
+    for (let i = 1; i < nx - 1; i++) {
+      let all = 1;
+      for (let dj = -1; dj <= 1 && all; dj++) for (let di = -1; di <= 1; di++) if (grid[(j + dj) * nx + (i + di)]) all = 0;
+      room[j * nx + i] = all;
+    }
   const cellOf = p => [clamp(Math.floor((p.x - x0) / cell), 0, nx - 1), clamp(Math.floor((p.z - z0) / cell), 0, nz - 1)];
   const centre = (i, j) => ({ x: x0 + (i + 0.5) * cell, z: z0 + (j + 0.5) * cell });
   // Open cells: not inside furniture. The free cells above keep a cell of room around everything; the open ones next to
@@ -239,7 +249,7 @@ function buildNav(root, bounds, floorY) {
         if (di && dj && (!open(i + di, j) || !open(i, j + dj))) continue;
         const turn = !diag && from[k] >= 0 && (from[k] % nx === i) !== (di === 0) ? 0.2 : 0;
         const kk = jj * nx + ii,
-          ng = gs[k] + w * (free(ii, jj) ? 1 : 4) + turn; // a squeeze costs four steps
+          ng = gs[k] + w * (room[kk] ? 1 : free(ii, jj) ? 2 : 7) + turn; // a brush costs two steps, a squeeze seven
         if (ng < gs[kk]) {
           gs[kk] = ng;
           from[kk] = k;
@@ -255,13 +265,14 @@ function buildNav(root, bounds, floorY) {
     }
     return out.reverse();
   }
-  function los(p, q) {
+  // free floor all the way from p to q (roomy floor, when `wide`)
+  function los(p, q, wide) {
     const d = Math.hypot(q.x - p.x, q.z - p.z),
       n = Math.ceil(d / (cell * 0.35));
     for (let k = 1; k < n; k++) {
       const t = k / n,
         [i, j] = cellOf({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
-      if (!free(i, j)) return false;
+      if (wide ? !room[j * nx + i] : !free(i, j)) return false;
     }
     return true;
   }
@@ -288,11 +299,16 @@ function buildNav(root, bounds, floorY) {
       let i = 0;
       while (i < pts.length - 1) {
         let j = pts.length - 1;
-        while (j > i + 1 && !los(pts[i], pts[j])) j--;
+        while (j > i + 1 && !los(pts[i], pts[j], true)) j--;
         out.push(pts[j]);
         i = j;
       }
-      pts = out;
+      // (a stretch through a narrow place is left cell by cell: one point for each straight run of it)
+      pts = out.filter((b1, k) => {
+        const a1 = out[k - 1],
+          c1 = out[k + 1];
+        return !a1 || !c1 || Math.abs((b1.x - a1.x) * (c1.z - b1.z) - (b1.z - a1.z) * (c1.x - b1.x)) > 1e-6;
+      });
     }
     return [fromP, ...pts, toP];
   }

@@ -13,16 +13,18 @@
    table as its sitter needs, and does not turn under them. */
 import { REDUCE, clamp } from '../lib/util.js';
 import { chars } from './characters.js';
-import { G, T } from './core.js';
+import { G, T, world } from './core.js';
+import { castRay } from './rays.js';
 import { handTo } from './reach.js';
 import { partnerOf } from './talk.js';
 
 const SWIVEL = /embody|office.?chair|executive.?chair|task.?chair|swivel/i,
   LEGGED = /dchair|dining.?chair|wood.?frame.?chair/i, // chairs on legs at a table: moved by hand as well
-  ASKEW = 0.7, // radians a chair on legs may be turned out by
+  ASKEW = 1.4, // radians a chair on legs may be turned out by (its sitter steps in from the side it is turned to)
   // radians the chair may be turned out by: up to all the way round (from behind, in a tight row: spun round to sit)
   TURNS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3, Math.PI],
-  PULLS = [0.25, 0.32, 0.4, 0.5], // metres it may be pulled back by
+  PULLS = [0.25, 0.32, 0.4, 0.5, 0.6, 0.72, 0.85], // metres it may be pulled back by (the least that leaves room to stand)
+  FAR = 0.5, // the furthest for a chair that swivels: its sitter stands to one side of it, not between it and the desk
   ARM = 0.63, // the armrests' height, as a share of the chair's
   REACH = 0.75, // metres from the standing spot at which the hand meets the chair and starts pulling it
   UP_S = 0.45, // seconds to push back before standing up, and a little more the further it turns
@@ -57,6 +59,7 @@ function chairList() {
   if (listFor === s) return list;
   listFor = s;
   loose.clear();
+  arms.clear();
   list = s
     .copies(k => SWIVEL.test(k) || LEGGED.test(k))
     .map(cp => {
@@ -121,8 +124,17 @@ function chairUnder(c) {
   if (u) return SEATED.has(u.phase) ? u.ch : null;
   return c.seat && (c.w.sit > 0.01 || c.tw.sit > 0.5) && G.stream && G.stream.copies ? chairAt(c.seat.x, c.seat.z) : null;
 }
-// how far in front of the chair's column a person stands to sit down on it: its seat's edge and their back clear
-const standOff = (c, ch) => ch.front * 0.92 + (c.bodyR || 0.24) + 0.03;
+// how far in front of the chair's column a person stands to sit down on it: its seat's edge and their back clear (their
+// back is further behind their middle than bodyR, the trunk's half width)
+const standOff = (c, ch) => ch.front + (c.bodyR || 0.24) * 1.25 + 0.05;
+/* How far onto a seat someone is (0: on their feet in front of it, 1: on it), by how far down they are (the sit weight):
+   up first, then back. A Minion's hips stand lower than a cushion, so getting on is a hop: by the time the body moves
+   back over the seat's edge it is as high as the seat (seatfit.js lifts it over what it would cross), and getting off is
+   the same hop the other way. */
+const onto = p => {
+  const t = clamp((p - 0.3) / 0.6, 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 /* Seats are measured (seating.js) with every chair where it rests: a chair pulled out would put the backrest in the wrong
    place. */
@@ -191,29 +203,79 @@ function roomToSpin(c, backs = [0.28, 0.38]) {
 function outPose(c, ch, want, firm) {
   const boxes = G.stream.boxes(),
     s = standOff(c, ch),
-    R = (c.bodyR || 0.24) + 0.02,
-    p = { x: 0, z: 0 };
+    R = (c.bodyR || 0.24) + 0.11, // their arms and face, as they turn round there
+    p = { x: 0, z: 0 },
+    // where they come from, or go to: the chair is not to stand between there and where they stand
+    ax = ch.p0.x + Math.sin(want) * 1.4,
+    az = ch.p0.z + Math.cos(want) * 1.4;
   let best = null;
   for (const turn of TURNS)
     for (const back of PULLS) {
-      if (ch.legs && Math.abs(turn) > ASKEW) continue;
+      if (ch.legs ? Math.abs(turn) > ASKEW : back > FAR) continue;
       at(ch, back, p);
       const fy = ch.ys + turn,
         F = { x: p.x + Math.sin(fy) * s, z: p.z + Math.cos(fy) * s };
       if (!clear(F.x, F.z, R, 0.1, 1.0, boxes, ch, c, firm) || !clear(p.x, p.z, ch.side * 0.85, 0.05, 0.65, boxes, ch, c, firm))
         continue;
-      const score = Math.abs(wrap(Math.atan2(F.x - ch.p0.x, F.z - ch.p0.z) - want)) + back * 0.8 + Math.abs(turn) * 0.15;
+      const ux = ax - F.x,
+        uz = az - F.z,
+        t = clamp(((p.x - F.x) * ux + (p.z - F.z) * uz) / (ux * ux + uz * uz || 1), 0, 1),
+        across = Math.hypot(F.x + ux * t - p.x, F.z + uz * t - p.z) < ch.side * 0.85 + R - 0.09 ? 3 : 0; // (the last to take)
+      const score = Math.abs(wrap(Math.atan2(F.x - ch.p0.x, F.z - ch.p0.z) - want)) + back * 0.8 + Math.abs(turn) * 0.15 + across;
       if (!best || score < best.score) best = { back, turn, F, score };
     }
   return best;
 }
 
-// the armrest on side k (-1 left, 1 right of the chair), in the world
+const lay = new T.Layers(); // (the furniture's stand-ins: what rays meet)
+lay.enable(2);
+/* Has this kind of chair armrests? Something of its own under where they would be. Looked at once its stand-in is there
+   (a ray down its middle meets its seat: `top`, the cushion's height); until then it is taken to have them, as most do. */
+const arms = new Map(),
+  ARMED = { has: true, top: 0 };
+function armsOf(ch) {
+  const had = arms.get(ch.id);
+  if (had) return had;
+  const p = at(ch),
+    y = ch.ys + ch.turn,
+    own = o => o.isMesh && o.userData.shadowOf === ch.id,
+    one = (o, i) => i !== ch.i,
+    down = (x, f, y0, far) =>
+      castRay(
+        world,
+        lay,
+        p.x + Math.cos(y) * x + Math.sin(y) * f,
+        G.floorY + y0,
+        p.z - Math.sin(y) * x + Math.cos(y) * f,
+        0,
+        -1,
+        0,
+        0,
+        far,
+        own,
+        one,
+      ),
+    seat = down(0, 0.05, ch.h * 0.75, ch.h * 0.6);
+  if (!seat) return ARMED;
+  const a = {
+    has: [-1, 1].some(k => !!down((ch.side - 0.04) * k, 0.04, ch.h * ARM + 0.1, 0.2)),
+    top: ch.h * 0.75 - seat.distance,
+  };
+  arms.set(ch.id, a);
+  return a;
+}
+// the armrest on side k (-1 left, 1 right of the chair), in the world; on a chair without armrests, the edge of its seat on
+// that side (where a hand goes to pull such a chair out, to sit down on it and to push off it)
 function armrest(ch, k, v) {
   const p = at(ch),
     y = ch.ys + ch.turn,
-    x = (ch.side - 0.04) * k;
-  return v.set(p.x + Math.cos(y) * x + Math.sin(y) * 0.04, G.floorY + ch.h * ARM, p.z - Math.sin(y) * x + Math.cos(y) * 0.04);
+    a = armsOf(ch),
+    x = (a.has ? ch.side - 0.04 : ch.side * 0.7) * k;
+  return v.set(
+    p.x + Math.cos(y) * x + Math.sin(y) * 0.04,
+    G.floorY + (a.has ? ch.h * ARM : a.top - 0.03),
+    p.z - Math.sin(y) * x + Math.cos(y) * 0.04,
+  );
 }
 // the hand nearer the chair, and the armrest nearer that hand
 const nearer = (c, ch) => {
@@ -435,13 +497,13 @@ function startIn(c) {
 }
 /* A walk planned from beside a chair starts at the middle of the nearest floor cell, which can be back toward the chair:
    cut straight across to the furthest point that is open floor all the way from here, a body wide. */
-function straight(P, path) {
+function straight(P, path, wide = 0.14) {
   const ok = q => {
     const d = Math.hypot(q.x - P.x, q.z - P.z),
       ux = (q.x - P.x) / d,
       uz = (q.z - P.z) / d;
     for (let s = 0.2; s < d; s += 0.08)
-      for (const w of [-0.14, 0, 0.14]) if (!G.nav.isOpen(P.x + ux * s - uz * w, P.z + uz * s + ux * w)) return false; // a body wide
+      for (const w of [-wide, 0, wide]) if (!G.nav.isOpen(P.x + ux * s - uz * w, P.z + uz * s + ux * w)) return false; // a body wide
     return true;
   };
   let k = 0;
@@ -554,14 +616,16 @@ function swivel(c, ch, dt) {
 }
 
 /* After they moved: where the chair puts them. Seated, they sit on it, turned with it; sitting down or standing up they
-   are between its seat and the spot in front of it, by how far down they are. */
+   are between its seat and the spot in front of it, by how far onto it they are. */
 const cp = { x: 0, z: 0 };
 function chairPlace(c) {
   const u = c.ch;
+  c.short = 0; // how far in front of their place on the seat they still are (seatfit.js: what is on the way there)
   if (!u || u.phase === 'in' || u.phase === 'turn' || u.phase === 'leave') return;
   const ch = u.ch,
     yaw = ch.ys + ch.turn,
-    s = u.phase === 'sat' || u.phase === 'tuck' || u.phase === 'up' ? 0 : standOff(c, ch) * (1 - c.w.sit);
+    s = u.phase === 'sat' || u.phase === 'tuck' || u.phase === 'up' ? 0 : standOff(c, ch) * (1 - onto(c.w.sit));
+  c.short = s;
   at(ch, ch.back, cp);
   c.root.position.x = cp.x + Math.sin(yaw) * s;
   c.root.position.z = cp.z + Math.cos(yaw) * s;
@@ -571,6 +635,23 @@ function chairPlace(c) {
 
 // after the body is posed: a hand on the chair while it is pulled out, pushed off from or pushed in
 const hv = new T.Vector3();
+/* Where a hand reaching for the point v on the chair comes to rest: on the chair's surface on the way there from the
+   shoulder, not in it (an armrest's place is worked out from the chair's size; the arm behind a hand put inside the chair
+   would be drawn through its frame). */
+function grip(c, ch, v) {
+  const P = c.root.position,
+    y = P.y + c.model.position.y + 0.5,
+    dx = v.x - P.x,
+    dy = v.y - y,
+    dz = v.z - P.z,
+    d = Math.hypot(dx, dy, dz);
+  if (d < 0.05) return v;
+  const own = o => o.isMesh && o.userData.shadowOf === ch.id,
+    h = castRay(world, lay, P.x, y, P.z, dx / d, dy / d, dz / d, 0, d, own, (o, i) => i !== ch.i);
+  if (!h) return v;
+  const k = Math.max(0, h.distance - 0.03) / d;
+  return v.set(P.x + dx * k, y + dy * k, P.z + dz * k);
+}
 function chairHands(c, now) {
   const u = c.ch;
   if (!u || !c.model) return;
@@ -579,19 +660,19 @@ function chairHands(c, now) {
     // reaching for it on the way in, with the hand on its side (chosen once, so it does not swap as the chair swings)
     const w = clamp((REACH + 0.25 - left(c)) / 0.3, 0, 1);
     if (w > 0 && u.hand == null) u.hand = nearer(c, ch);
-    if (w > 0) handTo(c, u.hand, nearArm(c, ch, hv), w);
+    if (w > 0) handTo(c, u.hand, grip(c, ch, nearArm(c, ch, hv)), w);
   } else if (u.phase === 'sit') {
-    // down onto it, hands on the armrests
-    const w = Math.sin(Math.PI * clamp(c.w.sit, 0, 1)) * 0.8;
-    handTo(c, 0, armrest(ch, 1, hv), w);
-    handTo(c, 1, armrest(ch, -1, hv), w);
+    // onto it, hands on the armrests once they are back between them
+    const w = Math.sin(Math.PI * clamp(c.w.sit, 0, 1)) * 0.8 * onto(c.w.sit);
+    handTo(c, 0, grip(c, ch, armrest(ch, 1, hv)), w);
+    handTo(c, 1, grip(c, ch, armrest(ch, -1, hv)), w);
   } else if (u.phase === 'up' || u.phase === 'rise') {
-    // pushing off the armrests
-    const w = u.phase === 'up' ? clamp((now - u.at) / 250, 0, 1) : clamp(c.w.sit * 1.4, 0, 1);
-    handTo(c, 0, armrest(ch, 1, hv), w); // (the chair's +x is its sitter's left)
-    handTo(c, 1, armrest(ch, -1, hv), w);
+    // pushing off the armrests, as long as they are between them
+    const w = u.phase === 'up' ? clamp((now - u.at) / 250, 0, 1) : onto(c.w.sit);
+    handTo(c, 0, grip(c, ch, armrest(ch, 1, hv)), w); // (the chair's +x is its sitter's left)
+    handTo(c, 1, grip(c, ch, armrest(ch, -1, hv)), w);
   } else if (u.phase === 'leave') {
-    handTo(c, u.hand, nearArm(c, ch, hv), 1 - u.k * 2);
+    handTo(c, u.hand, grip(c, ch, nearArm(c, ch, hv)), 1 - u.k * 2);
   }
 }
 
@@ -632,4 +713,18 @@ function chairsFrame(dt) {
   }
 }
 
-export { atRest, chairHands, chairList, chairPlace, chairTick, chairUnder, chairsFrame, clearOfChairs, roomToSpin };
+export {
+  atRest,
+  chairAt,
+  chairHands,
+  chairList,
+  chairPlace,
+  chairTick,
+  chairUnder,
+  chairsFrame,
+  clearOfChairs,
+  left,
+  onto,
+  roomToSpin,
+  straight,
+};

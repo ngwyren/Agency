@@ -7,7 +7,12 @@
  *                       (the lean to the keyboard apart, which comes and goes with typing);
  *   the dining table    two people walk to it: the chairs are pulled out, sat on, stay as far out as the belly needs,
  *                       never turn under their sitter, and are back in their places after their sitters left;
- *   armchairs           the lounge and accent chairs: nobody sits sideways on them or with an armrest through a hip;
+ *   seats that fit      nobody is handed a break seat their body does not fit between the arms of (the lounge and accent
+ *                       armchairs are narrower than everyone here; the dining chairs take the slimmer body only), and
+ *                       on every seat taken nobody sits up above the cushion, on the seat's arms;
+ *   the reading chairs  one of each body walks to one, pulls it out, sits and leaves, like the dining chairs;
+ *   seats that stay     the sofa: walked to, stood in front of, sat on and left, by one of each body;
+ *   the meeting table   everyone on their meeting seat at once: no more than a graze, nobody out of shape or up on arms;
  *   facing              on every spare seat with a backrest behind it, the sitter faces the way the seat itself does.
  * Fingers on a desk or table top are not counted: hands rest and type there (reach.js).
  *   node test/sit-test.cjs
@@ -19,7 +24,9 @@ const et = require('./engine-test.cjs');
 const APP = path.join(__dirname, '..');
 
 const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edge on a cushion, a sleeve on an armrest)
-  STEP = 0.012; // metres a settled body may move in one frame
+  PASSING = 7, // and at any moment while they get on a seat or off it (walking into a seat and sitting down in it: 9 to 24)
+  STEP = 0.012, // metres a settled body may move in one frame
+  PERCH = 0.06; // metres someone's underside may be above the cushion they sit on (more: they sit up on the seat's arms)
 
 (async () => {
   const srv = await et.serve(null),
@@ -238,18 +245,31 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
       }
       return out;
     }
-    const put = (id, s) => {
-      const c = chars[id];
-      c.path = null;
-      c.onArrive = null;
-      c.root.position.set(s.x, G.floorY, s.z);
-      c.yaw = c.tyaw = s.yaw || 0;
-      c.w.sit = c.tw.sit = 1;
-      c.spot = 'meet';
-      d.takeSeat(c, s);
-    };
     const seatsOf = re => d.spareSeats().filter(s => re.test(s.key));
     const res = {};
+    /* Getting on a seat and off it: frame by frame until `done`, the most skin through the furniture of each of `ids` while
+       they are within a step of the seat or part way down, and whether they took it from a spot in front (perch.js). */
+    async function passing(ids, seconds, done) {
+      const most = {},
+        spot = {};
+      for (let t = 0; t < seconds; t += 1 / 30) {
+        d.sim(1 / 30, 1 / 30);
+        for (const id of ids) {
+          const c = chars[id],
+            u = d.chairOf(id) || {},
+            P = c.root.position,
+            at = c.path && c.dest ? c.dest : c.seat,
+            part = (c.w.sit > 0.02 && c.w.sit < 0.98) || (u.phase && u.phase !== 'sat') || (c.perch && c.perch.stage === 'turn');
+          if (c.perch && c.perch.stage === 'on') spot[id] = true;
+          if (!part && (!c.path || !at || Math.hypot(P.x - at.x, P.z - at.z) > 1.2)) continue;
+          const m = await cuts(c);
+          if (!most[id] || m.total > most[id].total)
+            most[id] = { ...m, sit: c.w.sit, phase: u.phase || (c.perch ? c.perch.stage : '-') };
+        }
+        if (done()) break;
+      }
+      return { most, spot };
+    }
 
     // --- at their desks
     d.sim(8);
@@ -264,13 +284,14 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
     const last = {},
       step = {};
     for (let t = 0; t < 12; t += 1 / 30) {
+      const lean = Object.fromEntries(ids.map(id => [id, chars[id].scoot || 0])); // (a frame is drawn with the lean the frame before left)
       d.sim(1 / 30);
       for (const id of ids) {
         const c = chars[id],
           u = c.ch,
           p = c.model.position,
-          z = p.z - (c.scoot || 0) * c.w.type * c.w.sit, // (the lean to the keyboard comes and goes with typing: reach.js)
-          w = c.model.scale.x * 0.3; // (drawn narrower: what that moves a flank by)
+          z = p.z - lean[id] * c.w.type * c.w.sit, // (the lean to the keyboard comes and goes with typing: reach.js)
+          w = c.model.scale.x * 0.3; // (were it drawn narrower: what that moves a flank by)
         if (!(c.w.sit > 0.99) || !u || u.phase !== 'sat' || c.path) {
           last[id] = null;
           continue;
@@ -305,16 +326,13 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
     const dining = seatsOf(/dchair/i),
       pair = [
         ['Tommy', dining[0]],
-        ['Franklin', dining[2]],
-      ].filter(([id, s]) => chars[id] && s);
+        ['Jason', dining[2]],
+      ].filter(([id, s]) => chars[id] && s && d.suits(id, s));
     res.dining = { seats: dining.length, people: {} };
     if (pair.length) {
       for (const [id, s] of pair) d.goTo(id, { ...s });
-      let sat = 0;
-      for (let t = 0; t < 60 && sat < pair.length; t++) {
-        d.sim(1);
-        sat = pair.filter(([id]) => (d.chairOf(id) || {}).phase === 'sat').length;
-      }
+      const who = pair.map(p => p[0]);
+      res.dining.on = (await passing(who, 60, () => who.every(id => (d.chairOf(id) || {}).phase === 'sat'))).most;
       d.sim(5);
       const w = await worst(
         pair.map(p => p[0]),
@@ -323,6 +341,7 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
       );
       for (const [id] of pair) res.dining.people[id] = { chair: d.chairOf(id), fit: d.fitOf(id), cut: w[id] || null };
       for (const [id] of pair) d.goHome(id);
+      res.dining.off = (await passing(who, 12, () => who.every(id => !chars[id].ch && chars[id].w.sit < 0.02))).most;
       let home = false;
       for (let t = 0; t < 45 && !home; t++) {
         d.sim(1);
@@ -338,49 +357,111 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
         .map(ch => ({ back: ch.back, turn: ch.turn, by: ch.by || null }));
     }
 
-    // --- armchairs: one of each body on the lounge chairs and on the accent chairs
-    const arm = [
-      ['Jason', seatsOf(/esra/i)[0]],
-      ['Trevor', seatsOf(/esra/i)[1]],
-      ['Niko', seatsOf(/accent/i)[0]],
-      ['CJ', seatsOf(/accent/i)[1]],
-    ].filter(([id, s]) => chars[id] && s);
-    d.sim(1);
-    for (let k = 0; k < 6; k++) {
-      for (const [id, s] of arm) if (!(chars[id].w.sit > 0.9 && chars[id].seat && chars[id].seat.key === s.key)) put(id, s);
-      d.sim(1);
-    }
-    const aw = await worst(
-      arm.map(a => a[0]),
-      2,
-      1.5,
+    // --- seats that fit: which spare seats suit whom, and what break spots people are handed
+    const kinds = [...new Set(d.spareSeats().map(q => q.key))];
+    res.suits = kinds.map(key => {
+      const q = d.spareSeats().find(x => x.key === key);
+      return { key, fits: q.fits ?? null, who: ids.filter(id => d.suits(id, q)) };
+    });
+    // (how many seats to rest on there are for each of them, whoever holds them just now)
+    res.rest = Object.fromEntries(
+      ids.map(id => [id, d.places().filter(q => q.sit && q.kind === 'rest' && d.suits(id, q)).length]),
     );
-    res.arm = Object.fromEntries(arm.map(([id, s]) => [id, { seat: s.key, cut: aw[id] || null, fit: d.fitOf(id) }]));
+
+    // --- the reading chairs: one of each body walks to one, sits, leaves
+    const reading = seatsOf(/cavett/i),
+      readers = [
+        ['Niko', reading[0]],
+        ['Trevor', reading[1]],
+      ].filter(([id, q]) => chars[id] && q && d.suits(id, q));
+    res.reading = { seats: reading.length, people: {} };
+    if (readers.length) {
+      for (const [id, q] of readers) d.goTo(id, { ...q });
+      const who = readers.map(p => p[0]);
+      res.reading.on = (await passing(who, 60, () => who.every(id => (d.chairOf(id) || {}).phase === 'sat'))).most;
+      d.sim(5);
+      const w = await worst(who, 2, 1.5);
+      for (const id of who) res.reading.people[id] = { chair: d.chairOf(id), fit: d.fitOf(id), cut: w[id] || null };
+      for (const id of who) d.goHome(id);
+      res.reading.off = (await passing(who, 12, () => who.every(id => !chars[id].ch && chars[id].w.sit < 0.02))).most;
+    }
+    d.sim(25);
+
+    // --- a seat that stays put: walked to, stood in front of, sat on and left
+    const gone = ids2 => () => ids2.every(id => chars[id].w.sit < 0.02 && !chars[id].perch);
+    const walk = [
+      ['Franklin', seatsOf(/sofa/i)[0]],
+      ['Tommy', seatsOf(/sofa/i)[1]],
+    ].filter(([id, q]) => chars[id] && q && d.suits(id, q));
+    res.walked = {};
+    for (const [id, s] of walk) {
+      const c = chars[id];
+      d.goTo(id, { ...s });
+      const on = await passing([id], 45, () => c.w.sit > 0.98 && !c.path);
+      d.sim(2);
+      const seated = c.w.sit > 0.9 && !!c.seat && Math.hypot(c.seat.x - s.x, c.seat.z - s.z) < 0.05,
+        rest = seated ? await cuts(c) : null,
+        fit = d.fitOf(id);
+      d.goHome(id);
+      const off = await passing([id], 10, gone([id]));
+      res.walked[id] = {
+        seat: s.key,
+        seated,
+        spot: !!on.spot[id],
+        on: on.most[id] || null,
+        rest,
+        fit,
+        off: off.most[id] || null,
+      };
+      d.sim(12);
+    }
+
+    // --- the meeting table: everyone on their meeting seat at once
+    const meeters = ids.filter(id => G.anchors['MEET_' + id]);
+    for (const id of meeters) d.sitAt(id, 'MEET_' + id);
+    d.sim(5);
+    const met = await worst(meeters, 3, 2.1);
+    res.meeting = Object.fromEntries(
+      meeters.map(id => [id, { chair: (d.chairOf(id) || {}).chair || null, fit: d.fitOf(id), cut: met[id] || null }]),
+    );
+
+    // --- and the break spots people are handed (last: asking lets go of the spot someone holds)
+    res.handed = [];
+    for (const id of ids)
+      for (const kind of ['rest', 'pantry'])
+        for (let n = 0; n < 12; n++) {
+          const q = d.breakSpot(id, kind);
+          if (q && q.sit && !d.suits(id, q)) res.handed.push(id + ': ' + q.id);
+        }
     return res;
   });
 
   // --- the verdict
   const fails = [],
-    cm = x => (x * 100).toFixed(1) + ' cm';
+    cm = x => (x * 100).toFixed(1) + ' cm',
+    // nobody is bent out of shape to fit a seat: the body is drawn as wide as it is tall and deep (it is moved, not squeezed)
+    shape = (who, f) => {
+      const k = f && f.scale;
+      if (k && Math.max(Math.abs(k[0] - k[1]), Math.abs(k[0] - k[2])) > 1e-4)
+        fails.push(`${who} is drawn out of shape: scale ${k.map(x => x.toFixed(3)).join(', ')}`);
+    },
+    // and nobody sits up on a seat's arms: the underside rests on the cushion
+    perch = (who, f) => {
+      const up = f && f.seen ? -f.seen.seat : null;
+      if (up != null && up > PERCH) fails.push(`${who} sits ${cm(up)} above the cushion: up on the seat's arms, not on the seat`);
+    };
   console.log('at their desks (cut curve, hands apart; the fit):');
   for (const [id, m] of Object.entries(r.desks)) {
     const f = r.fits[id] || {};
     console.log(
-      `  ${id.padEnd(9)} ${cm(m.total).padStart(8)}  ${(r.onChair[id] || 'no chair').padEnd(32)} up ${(f.up ?? 0).toFixed(3)} fwd ${(f.fwd ?? 0).toFixed(3)} side ${(f.side ?? 0).toFixed(3)} narrow ${(f.s ?? 1).toFixed(3)} shoulders ${(f.tuck || []).map(x => x.toFixed(3))} keep ${(f.keep ?? 0).toFixed(3)}  ${m.most}`,
+      `  ${id.padEnd(9)} ${cm(m.total).padStart(8)}  ${(r.onChair[id] || 'no chair').padEnd(32)} up ${(f.up ?? 0).toFixed(3)} fwd ${(f.fwd ?? 0).toFixed(3)} side ${(f.side ?? 0).toFixed(3)} keep ${(f.keep ?? 0).toFixed(3)}  ${m.most}`,
     );
     if (m.total > GRAZE) fails.push(`${id} at their desk: ${cm(m.total)} of skin through the furniture (${m.most})`);
     if (!r.fits[id]) fails.push(`${id} at their desk has no fit`);
-    else if (
-      !(
-        f.s >= 0.849 &&
-        Math.abs(f.side) <= 0.0401 &&
-        f.up >= -0.0601 &&
-        f.up <= 0.1201 &&
-        f.keep <= 0.2201 &&
-        f.tuck.every(t => t <= 0.0651)
-      )
-    )
+    else if (!(Math.abs(f.side) <= 0.1201 && f.up >= -0.0601 && f.up <= 0.2601 && f.keep <= 0.2201))
       fails.push(`${id}'s fit is outside its limits: ${JSON.stringify(f)}`);
+    shape(id + ' at their desk', r.fits[id]);
+    perch(id + ' at their desk', r.fits[id]);
   }
   if (Object.keys(r.desks).length < 6) fails.push(`only ${Object.keys(r.desks).length} people were seated at their desks`);
   console.log('steady (the most a settled body moved in one frame):');
@@ -412,19 +493,85 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
         fails.push(
           `${id} at the dining table: ${p.cut ? cm(p.cut.total) + ' through the furniture (' + p.cut.most + ')' : 'not measured'}`,
         );
+      shape(id + ' at the dining table', p.fit);
+      perch(id + ' at the dining table', p.fit);
     }
   }
   if (Object.keys(r.dining.people).length < 2) fails.push('the dining chairs were not found');
   else if (!r.dining.home) fails.push(`the dining chairs were not pushed back in: ${JSON.stringify(r.dining.chairs)}`);
   console.log(`  chairs back in their places after their sitters left: ${r.dining.home}`);
-  console.log('armchairs:');
-  for (const [id, a] of Object.entries(r.arm)) {
-    console.log(`  ${id.padEnd(9)} ${a.seat.padEnd(32)} cut ${a.cut ? cm(a.cut.total) + ' ' + a.cut.most : '-'}`);
-    if (!a.cut) fails.push(`${id} was not seated on ${a.seat}`);
-    else if (a.cut.total > GRAZE)
-      fails.push(`${id} on ${a.seat}: ${cm(a.cut.total)} of skin through the furniture (${a.cut.most})`);
+  console.log('seats that fit (the widest body a seat says it takes, half its width; whom it suits):');
+  for (const q of r.suits)
+    console.log(
+      `  ${q.key.replace(/^seat:/, '').padEnd(30)} ${(q.fits == null ? 'any' : q.fits.toFixed(2) + ' m').padEnd(7)} ${q.who.join(', ') || 'nobody'}`,
+    );
+  console.log(
+    `  seats to rest on that fit: ${Object.entries(r.rest)
+      .map(([id, n]) => id + ' ' + n)
+      .join(', ')}`,
+  );
+  for (const h of r.handed) fails.push(`handed a break seat their body does not fit: ${h}`);
+  for (const id of Object.keys(r.desks)) if (!r.rest[id]) fails.push(`${id} has no seat to rest on that their body fits`);
+  console.log(`the reading chairs (${r.reading.seats}):`);
+  for (const [id, p] of Object.entries(r.reading.people)) {
+    const ch = p.chair || {};
+    console.log(
+      `  ${id.padEnd(9)} ${ch.phase || 'not seated'} on ${ch.chair || '-'}, out ${(ch.back ?? 0).toFixed(3)} m; cut ${p.cut ? cm(p.cut.total) + ' ' + p.cut.most : '-'}`,
+    );
+    if (ch.phase !== 'sat' || !/cavett/i.test(ch.chair || ''))
+      fails.push(`${id} did not sit down on a reading chair (${JSON.stringify(ch)})`);
+    else {
+      if (!p.cut || p.cut.total > GRAZE)
+        fails.push(
+          `${id} on a reading chair: ${p.cut ? cm(p.cut.total) + ' through the furniture (' + p.cut.most + ')' : 'not measured'}`,
+        );
+      shape(id + ' on a reading chair', p.fit);
+      perch(id + ' on a reading chair', p.fit);
+    }
   }
-  if (Object.keys(r.arm).length < 4) fails.push('the lounge and accent chairs were not found');
+  if (Object.keys(r.reading.people).length < 2) fails.push('the reading chairs were not found, or do not suit one of each body');
+  console.log('the meeting table (everyone on their meeting seat at once):');
+  for (const [id, p] of Object.entries(r.meeting)) {
+    const f = p.fit || {};
+    console.log(
+      `  ${id.padEnd(9)} ${p.cut ? cm(p.cut.total).padStart(8) : '       -'}  ${(p.chair || 'no chair').padEnd(32)} up ${(f.up ?? 0).toFixed(3)} fwd ${(f.fwd ?? 0).toFixed(3)} side ${(f.side ?? 0).toFixed(3)}  ${p.cut ? p.cut.most : ''}`,
+    );
+    if (!p.cut) fails.push(`${id} was not seated at the meeting table`);
+    else if (p.cut.total > GRAZE)
+      fails.push(`${id} at the meeting table: ${cm(p.cut.total)} of skin through the furniture (${p.cut.most})`);
+    shape(id + ' at the meeting table', p.fit);
+    perch(id + ' at the meeting table', p.fit);
+  }
+  if (Object.keys(r.meeting).length < 6) fails.push('the meeting seats were not found');
+  console.log('getting on and off (the most skin through the furniture at any moment of it):');
+  const pass = (who, what, m) => {
+    console.log(
+      `  ${who.padEnd(9)} ${what.padEnd(34)} ${m ? cm(m.total).padStart(9) + ' ' + m.most + ' (' + m.phase + ', sit ' + m.sit.toFixed(2) + ')' : '        -'}`,
+    );
+    if (m && m.total > PASSING) fails.push(`${who} ${what}: ${cm(m.total)} of skin through the furniture (${m.most})`);
+  };
+  for (const id of Object.keys(r.dining.people)) {
+    pass(id, 'onto a dining chair', (r.dining.on || {})[id]);
+    pass(id, 'off a dining chair', (r.dining.off || {})[id]);
+  }
+  for (const id of Object.keys(r.reading.people)) {
+    pass(id, 'onto a reading chair', (r.reading.on || {})[id]);
+    pass(id, 'off a reading chair', (r.reading.off || {})[id]);
+  }
+  for (const [id, w] of Object.entries(r.walked)) {
+    const name = w.seat.replace(/^seat:/, '');
+    pass(id, 'onto ' + name, w.on);
+    pass(id, 'off ' + name, w.off);
+    if (!w.seated) fails.push(`${id} walked to ${name} and did not sit down on it`);
+    else if (!w.spot) fails.push(`${id} sat down on ${name} without first standing in front of it`);
+    else if (!w.rest || w.rest.total > GRAZE)
+      fails.push(
+        `${id} on ${name} after walking to it: ${w.rest ? cm(w.rest.total) + ' through the furniture (' + w.rest.most + ')' : 'not measured'}`,
+      );
+    shape(id + ' on ' + name, w.fit);
+    perch(id + ' on ' + name, w.fit);
+  }
+  if (Object.keys(r.walked).length < 2) fails.push('the sofa was not found, or does not suit one of each body');
   for (const e of errs) fails.push(e);
 
   await browser.close();
