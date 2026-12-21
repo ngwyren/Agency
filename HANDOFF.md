@@ -25,6 +25,20 @@ và test cấu trúc ở đó.
 - Định dạng code: Prettier `printWidth` 130, ESLint (`app/eslint.config.mjs`). Các module `base/` và `stage/` không được dùng
   `window`. Sau mỗi thay đổi chạy `node app/test/structure-test.cjs`. Các test khác xem README, mục "Kiểm tra".
 
+## File 3D (không có trong repo)
+
+Chủ repo đã tải về máy 5 file zip (thư mục Downloads). Repo công khai nên không commit các file này.
+
+| File | Dung lượng | Nội dung | Dùng khi |
+|---|---|---|---|
+| `Agency-3d-scene-crewmate.zip` | 111.133.722 bytes | `scene/`: `office.glb`, `stream/` (199 model), `stream.json`, `scene.json`, `crew.glb`. `crewmate/`: `amongus.blend` (gốc BlenderKit), `crew.blend`, `crew.glb`, `report.json` của lần xuất cuối | Mọi việc: chép nội dung `scene/` vào `app/scene/`; `crewmate/` cho mục 1 và 2 |
+| `Agency-3d-blender-1-office.zip` | 412.091.667 bytes | `blender/office.blend` | Dựng lại văn phòng |
+| `Agency-3d-blender-2-DMC.zip` | 213.473.673 bytes | `DMC-Office.blend`, `DMC-Office-quads.blend`, `among-us/` | Dựng lại văn phòng |
+| `Agency-3d-blender-3-plants.zip` | 398.618.911 bytes | `blender/assets/plants/` | Dựng lại văn phòng |
+| `Agency-3d-blender-4-assets.zip` | 91.171.742 bytes | `blender/assets/` (kit BlenderKit, `Assets.blend`) | Dựng lại văn phòng |
+
+Codex bản web/đám mây chỉ thấy GitHub, nên các việc cần file 3D phải chạy ở máy có các file này.
+
 ## 1. Crewmate ngồi trông lơ lửng (ưu tiên cao, chưa sửa)
 
 **Triệu chứng.** Ở ghế Embody trắng, nhìn ngang thấy một khe hình nêm cao khoảng 10–13 cm giữa phần sau đáy thân (mông) và
@@ -40,7 +54,7 @@ mặt đệm. Chỉ phần đùi phía trước chạm mép trước ghế. Thâ
 
 `seatfit` còn nâng thêm khoảng 0.025 m (fit up) và đẩy tới khoảng 0.08 m.
 
-**Nguyên nhân (đã đo trên rig).**
+**Nguyên nhân (giả thuyết, chưa xác nhận).** Bảng trọng số và khe hở đã đo; cơ chế bên dưới là suy luận, chưa đo lưới ở tư thế ngồi. Đo lại trước khi sửa.
 - Mặt trước của bean là −y (kính mắt ở y ≈ −0.149). Khớp đùi `LeftUpLeg`/`RightUpLeg` ở z ≈ 0.18, Hips ở z 0.145.
 - Ở nửa dưới thân (z < 0.36), dải giữa y −0.15…+0.08 có trọng số chân (UpLeg/HipJoint/Leg) trung bình 0.74–0.93, còn Hips
   chỉ khoảng 0.03. Chỉ phần sau (y > 0.08) có Hips 0.28–0.36.
