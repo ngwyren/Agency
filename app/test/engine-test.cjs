@@ -153,7 +153,7 @@ async function physics(page, fails, notes) {
     const out = { runs: {}, plans: {}, legs: [], seats: [], things: [], rules: {} };
     const leg = (tag, id) => { const l = d.legs(id); if (l) out.legs.push({ tag, id, ...l }); }, legs = tag => ids.forEach(id => leg(tag, id));
     const merge = (a, b) => !a ? b : { frames: a.frames + b.frames, overlaps: a.overlaps + b.overlaps, minPair: Math.min(a.minPair, b.minPair),
-      pair: a.minPair <= b.minPair ? a.pair : b.pair, offGrid: a.offGrid + b.offGrid, offAt: a.offAt.concat(b.offAt).slice(0, 12),
+      pair: a.minPair <= b.minPair ? a.pair : b.pair, offGrid: a.offGrid + b.offGrid, offAt: a.offAt.concat(b.offAt).slice(0, 12), overAt: (a.overAt || []).concat(b.overAt || []).slice(0, 6),
       walking: a.walking + b.walking, ghosts: a.ghosts + b.ghosts, stillWalking: b.stillWalking,
       tallest: Math.max(a.tallest, b.tallest), tall: a.tallest >= b.tallest ? a.tall : b.tall };
     // as api.gather and api.disperse do it: each person sets off at the moment the app plans for them

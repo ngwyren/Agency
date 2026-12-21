@@ -194,6 +194,28 @@ function glbPose(c, dt, now) {
   fitSeat(c, now); // how the pose as drawn meets the seat, for the next frames
   updateFace(c, dt, now);
 }
+/* A crewmate is a moulded vinyl figure with a glass visor. As exported its body is plain leather grain (rough everywhere), so
+   under the office's soft light it read as matte clay, and the visor, dielectric at roughness 0.1, gave back only a faint
+   sheen. The body keeps its colour, grain and roughness map and gets a thin clear coat over them, which catches the room's
+   light panels and the sun as a soft highlight on the top of the head; the visor gets a hard clear coat and takes more of
+   the room's reflection.
+   Only these two materials, by name: other models keep their materials as made. */
+const COATS = {
+  body: [/body.?col/i, { clearcoat: 0.55, clearcoatRoughness: 0.32 }],
+  visor: [/^visor$/i, { clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.6 }],
+};
+// what the coated material takes over from the model's own
+const KEEP = 'name color map normalMap normalScale normalMapType roughness roughnessMap metalness metalnessMap aoMap'.split(' ');
+KEEP.push('aoMapIntensity', 'emissive', 'emissiveMap', 'emissiveIntensity', 'side', 'transparent', 'opacity');
+function coated(m) {
+  if (!m || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) return m;
+  const coat = Object.values(COATS).find(([re]) => re.test(m.name || ''));
+  if (!coat) return m;
+  const p = new T.MeshPhysicalNodeMaterial({ ...coat[1] });
+  for (const k of KEEP) p[k] = m[k] && m[k].clone && !m[k].isTexture ? m[k].clone() : m[k]; // colours copied, textures shared
+  if (coat[1].envMapIntensity == null) p.envMapIntensity = m.envMapIntensity;
+  return p;
+}
 function useCharacterModel(id, gltf) {
   const c = chars[id],
     meta = gltf.scene.userData || {};
@@ -223,6 +245,7 @@ function useCharacterModel(id, gltf) {
       o.material = mm;
       if (o.isSkinnedMesh && /uniform/i.test(mm.name || '')) strapsOnBody(o); // the Minions' overalls only
     }
+    o.material = coated(o.material);
   });
   if (c.model) {
     c.root.remove(c.model);

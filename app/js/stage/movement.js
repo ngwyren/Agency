@@ -38,6 +38,7 @@ function walkCurve(L, last, speed) {
               (both keep right when it is head-on) and step back out of anyone already too close. Never turns back.
    stepAlong: a lean that would step off the walking grid is dropped; if even the straight line is blocked (after a lean),
               re-plan from here. Someone who makes no progress for 2 s re-plans and squeezes past people for a moment.
+              A walker about to step into someone sitting down or getting up waits for them (inTheirWay, up to 3 s).
    separate:  after everyone moved, overlapping pairs are pushed apart (to 0.5 m; 0.44 m while squeezing past); whoever is walking
               yields to whoever stands or sits, and to anyone with furniture at their back; with furniture at the walker's
               own back, someone standing steps aside instead. Nobody walks through a chair
@@ -111,6 +112,21 @@ function passedBy(c) {
     c.prog = null;
   }
 }
+/* Someone part way onto or off a chair can neither step aside nor be pushed, and their chair is pulled out behind them.
+   A walker whose next step would take them closer than touching (plus a little air) waits for them to finish, as people do
+   in a narrow aisle behind meeting chairs, instead of brushing past them: the engine test once had a walker squeeze past
+   at 0.37 m behind someone sitting down, with the wall at the walker's back. At most 3 s, then the usual squeeze past. */
+function inTheirWay(c, nx, nz) {
+  const P = c.root.position;
+  for (const id in chars) {
+    const o = chars[id];
+    if (o === c || o.w.sit < 0.05 || o.w.sit > 0.95) continue;
+    const Q = o.root.position,
+      d1 = Math.hypot(nx - Q.x, nz - Q.z);
+    if (d1 < (c.bodyR + o.bodyR) * 1.04 && d1 < Math.hypot(P.x - Q.x, P.z - Q.z)) return true;
+  }
+  return false;
+}
 function stepAlong(c, dt, now) {
   passedBy(c);
   const p = c.path[c.pi],
@@ -158,6 +174,14 @@ function stepAlong(c, dt, now) {
       return true;
     }
   }
+  if (now > c.ghostUntil && inTheirWay(c, nx, nz)) {
+    if (!c.waitFrom) c.waitFrom = now;
+    if (now - c.waitFrom < 3000) {
+      c.go = 0; // stand and wait (setting off again eases in), and waiting is not being stuck
+      c.prog = null;
+      return true;
+    }
+  } else c.waitFrom = 0;
   P.x = nx;
   P.z = nz;
   // facing the way on, and in the last 0.4 m before a turn already turning toward the next leg (the feet keep to the path)

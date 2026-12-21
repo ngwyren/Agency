@@ -54,14 +54,19 @@ function studioEnv() {
   return envTex;
 }
 function lookFor(custom) {
-  // real furniture: image-based light and filmic AgX colour, like the Blender render
+  // real furniture: image-based light and filmic AgX colour, like the Blender render.
+  // The sky and the probe were turned down (hemi 0.55 to 0.33, probe 0.85 to 0.64, fill 0.25 to 0.15) and the sun up
+  // (2.6 to 3): light from every side at once had left the crewmates and furniture evenly lit, so they read as flat.
+  // Compared on the same frame, the beans now show their roundness and a brighter top, colours are a little richer, and
+  // the floor and walls (baked, so they keep their own light) stay as bright as before. Turning the sky down further
+  // made the room murky.
   scene.environment = custom ? studioEnv() : null;
-  scene.environmentIntensity = custom ? 0.85 : 1;
+  scene.environmentIntensity = custom ? 0.64 : 1;
   renderer.toneMapping = custom ? T.AgXToneMapping : T.NeutralToneMapping;
   renderer.toneMappingExposure = custom ? 1.25 : 1;
-  hemi.intensity = custom ? 0.55 : 1.45;
-  sun.intensity = custom ? 2.6 : 2.35;
-  fill.intensity = custom ? 0.25 : 0.55;
+  hemi.intensity = custom ? 0.33 : 1.45;
+  sun.intensity = custom ? 3 : 2.35;
+  fill.intensity = custom ? 0.15 : 0.55;
 }
 function fitLights() {
   const c = G.center,
