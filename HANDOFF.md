@@ -6,7 +6,7 @@ Mã nguồn ở `app/`. Đọc `app/ARCHITECTURE.md` trước khi sửa. Bản �
 
 ### Mở đúng cảnh trong Claude
 
-1. Dùng mã từ nhánh `codex/standing-office`. Giải nén **`Agency-Claude-3D.zip` ở thư mục gốc của repo**. Gói riêng chứa `app/scene/crew-office.glb`, các mức chi tiết và hai bản đồ ánh sáng trong `app/scene/stream/`, cùng năm ảnh cho Blender. Gói này không ghi đè mã nguồn hay JSON. Giữ các tệp nhị phân ngoài repo công khai.
+1. Dùng nhánh `main`. Nếu đã có bản sao trên máy, chạy `git switch main` rồi `git pull --ff-only origin main`. Giải nén **`Agency-Claude-3D.zip` ở thư mục gốc của repo**. Gói riêng chứa `app/scene/crew-office.glb`, các mức chi tiết và hai bản đồ ánh sáng trong `app/scene/stream/`, cùng năm ảnh cho Blender. Gói này không ghi đè mã nguồn hay JSON. Giữ các tệp nhị phân ngoài repo công khai.
 2. Từ gốc repo chạy `python -m http.server 8766 --bind 127.0.0.1 --directory app`, rồi mở <http://127.0.0.1:8766/>. Bấm **0** để xem toàn phòng. Kiểm tra bàn CJ và góc cửa sổ bên phải đều đã bỏ bình nước.
 3. Khi cập nhật artifact riêng của Claude, dùng nội dung `app/` và các tệp 3D đi kèm. Nếu lưu tệp lớn dưới dạng asset, ánh xạ đúng tên tệp vào `urls` trong `scene.json` cho nhân vật và `stream.json` cho nội thất. Dùng tên mới `crew-office.glb` và `studio-shell.glb`. Không chép đè hai JSON từ bộ gốc.
 4. Chạy `node app/test/structure-test.cjs`. Khi có Playwright và gói 3D, chạy thêm `node app/test/sit-test.cjs` và `node app/test/engine-test.cjs`. Quy trình dựng lại được mô tả ở mục “Bản studio làm việc đứng” trong README.
