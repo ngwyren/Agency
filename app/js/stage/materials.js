@@ -28,25 +28,6 @@ const mat = (() => {
     return m;
   };
 })();
-/* the mascots' vinyl: a soft rim light along the silhouette so they read against the white floor, and on the shirt a clear
-   coat, the glossy finish of a vinyl toy. Orthographic camera: the view direction is +z in view space for every pixel. */
-const toy = (() => {
-  const cache = new Map();
-  return (hex, o = {}) => {
-    const k = hex + '|' + JSON.stringify(o);
-    let m = cache.get(k);
-    if (m) return m;
-    const F = T.TSL;
-    m = new (o.clearcoat ? T.MeshPhysicalNodeMaterial : T.MeshStandardNodeMaterial)(
-      Object.assign({ color: hex, roughness: 0.82, metalness: 0 }, o),
-    );
-    const edge = F.smoothstep(0.45, 0.95, F.float(1).sub(F.normalView.z.clamp(0, 1))).mul(F.normalWorld.y.mul(0.5).add(0.5));
-    m.emissiveNode = F.mix(F.materialColor.rgb, F.vec3(1), 0.55).mul(edge.mul(0.34)); // well under the glow threshold
-    cache.set(k, m);
-    shared.add(m);
-    return m;
-  };
-})();
 const C = {
   plate: mat(0xf2f4f8, { roughness: 0.95 }),
   wall: mat(0xf8f9fb, { roughness: 0.9 }),
@@ -271,5 +252,4 @@ export {
   shadowCatcher,
   shared,
   tameMaterials,
-  toy,
 };

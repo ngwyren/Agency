@@ -3,7 +3,7 @@ import { REDUCE } from '../lib/util.js';
 import { focusOn, layoutView, resetView, rotateView, zoomBy } from './camera.js';
 import { chars } from './characters.js';
 import { clock } from './clock.js';
-import { G, api, renderer } from './core.js';
+import { G, api, people, pinsEl, renderer } from './core.js';
 import { cols, flyDoc, handoff, setColumn } from './effects.js';
 import { goHome, goTo, homeOf, meetSpot, seatOf, together } from './errands.js';
 import { loadCharacter, resetCharacters } from './gltf-characters.js';
@@ -175,6 +175,31 @@ const screenPos = id => {
   return c && G.office ? { x: c.pin.x, y: c.pin.y, hidden: c.pin.el.hidden } : null;
 };
 
+/* While the people's model is still on its way, nobody is shown (nor their name pins): there is nothing else to show. Pins use opacity here: office.js turns their visibility on once an office is in place. */
+/* The crew model the app opened with (main.js passes base): "Bỏ nhân vật đã thả" puts it back on everyone, as there are no
+   built-in mascots to fall back to any more. A copy of the file is kept, so it does not matter what reading it did to it. */
+const baseCrew = [];
+async function wearCharacter(buf, name, who, base) {
+  const keep = base ? buf.slice(0) : null;
+  const r = await loadCharacter(buf, name, who);
+  if (keep) baseCrew.push({ buf: keep, name, who });
+  return r;
+}
+async function backToCrew() {
+  resetCharacters();
+  for (const b of baseCrew) {
+    try {
+      await loadCharacter(b.buf.slice(0), b.name, b.who);
+    } catch (e) {
+      console.warn('crew model:', e);
+    }
+  }
+}
+function holdPeople(on) {
+  people.visible = !on;
+  pinsEl.style.opacity = on ? '0' : '';
+}
+
 /* The stage's whole public surface: everything the rest of the app may call or set. Callbacks the app sets on it:
    onPick(id) a person was clicked, onFrame() after each frame, hud() the H key, freeRect() the free part of the screen,
    busy (a task is running: nobody wanders off). The stand-in (stub.js) has the same names. */
@@ -210,8 +235,9 @@ function installApi() {
     // what is loaded
     useDefault: useDefaultOffice,
     loadOffice,
-    loadCharacter,
-    resetCharacters,
+    loadCharacter: wearCharacter,
+    resetCharacters: backToCrew,
+    holdPeople,
     info: stageInfo,
     // settings
     setGfx,

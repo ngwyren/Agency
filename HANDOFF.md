@@ -11,6 +11,8 @@ Mã nguồn ở `app/`. Đọc `app/ARCHITECTURE.md` trước khi sửa. Bản �
 3. Khi cập nhật artifact riêng của Claude, dùng nội dung `app/` và các tệp 3D đi kèm. Nếu lưu tệp lớn dưới dạng asset, ánh xạ đúng tên tệp vào `urls` trong `scene.json` cho nhân vật và `stream.json` cho nội thất. Dùng tên mới `crew-office.glb` và `studio-shell.glb`. Không chép đè hai JSON từ bộ gốc.
 4. Chạy `node app/test/structure-test.cjs`. Khi có Playwright và gói 3D, chạy thêm `node app/test/sit-test.cjs` và `node app/test/engine-test.cjs`. Quy trình dựng lại được mô tả ở mục “Bản studio làm việc đứng” trong README.
 
+Nhân vật: app không còn linh vật dựng bằng code (`characters.js` chỉ giữ khung vô hình cho chuyển động). `crew-office.glb` tải song song với văn phòng, người và thẻ tên ẩn tới khi model vào chỗ (`Stage.holdPeople`). Artifact chỉ còn 116 asset mà `scene.json` và `stream.json` đang trỏ tới; các asset của bản cũ đã xoá. Các file cũ trong `blender/` (bản dựng v1–v3, `export_minion.py`, bản xem web `office-model.json`) cũng đã xoá khỏi repo, còn trong lịch sử git.
+
 Đường đi và ánh sáng dùng chung hình học trong `app/js/stage/studio-routes.js`. Màu và hiệu ứng nằm trong `studio.js` và `studio-art.js`. Khi đổi nội thất, giữ `blender/layout_studio.py` đồng bộ với `app/scene/stream.json`.
 
 ---

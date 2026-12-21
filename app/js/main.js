@@ -52,6 +52,33 @@ async function loadManifestScene() {
   const model = man && safeFile(man.model) ? man.model : null;
   const BLOB = /^\/_blob\/[0-9a-f]{16,64}$/,
     streamFile = man && typeof man.stream === 'string' && /^[\w.-]+\.json$/.test(man.stream) ? man.stream : null;
+  // the people's model is fetched alongside the office, not after it, and until it is in place (or has failed) nobody is shown
+  const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {},
+    curls = man && man.urls && typeof man.urls === 'object' ? man.urls : {};
+  const fetchChar = async file => {
+    if (typeof curls[file] === 'string' && BLOB.test(curls[file])) {
+      try {
+        return await fetchBuf(curls[file]);
+      } catch (_) {}
+    }
+    return fetchBuf('scene/' + file);
+  };
+  // who wears which file: a person named on their own, else the "*" file; each file is fetched and read once
+  const wear = new Map();
+  for (const id of Object.keys(WHO)) {
+    const file = safeFile(ch[id]) ? ch[id] : safeFile(ch['*']) ? ch['*'] : null;
+    if (file) wear.set(file, [...(wear.get(file) || []), id]);
+  }
+  const bodies = new Map(
+    [...wear.keys()].map(f => [
+      f,
+      fetchChar(f).then(
+        buf => ({ buf }),
+        err => ({ err }),
+      ),
+    ]),
+  );
+  if (wear.size) Stage.holdPeople(true);
   let opened = false;
   if (streamFile) {
     // the streamed office: a room shell, then each model's levels of detail (artifact assets, or scene/stream/ when run locally)
@@ -103,30 +130,20 @@ async function loadManifestScene() {
     }
   } else if (!opened) Stage.useDefault();
   // a character file can live as an artifact asset too (urls: file -> /_blob/<id>); the copy in scene/ is the fallback
-  const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {},
-    curls = man && man.urls && typeof man.urls === 'object' ? man.urls : {};
-  const fetchChar = async file => {
-    if (typeof curls[file] === 'string' && BLOB.test(curls[file])) {
+  try {
+    for (const [file, ids] of wear) {
       try {
-        return await fetchBuf(curls[file], 'nhân vật');
-      } catch (_) {}
+        const got = await bodies.get(file);
+        if (got.err) throw got.err;
+        await Stage.loadCharacter(got.buf, file, ids, true);
+      } catch (e) {
+        // a character file left out (a copy without the licensed model): the office runs, with name tags only
+        if (e && e.status === 404) console.info('DMC: no ' + file + ' beside the app; only the name tags show');
+        else toast('Chưa mở được nhân vật ' + file + '.', 5000);
+      }
     }
-    return fetchBuf('scene/' + file, 'nhân vật');
-  };
-  // who wears which file: a person named on their own, else the "*" file; each file is fetched and read once
-  const wear = new Map();
-  for (const id of Object.keys(WHO)) {
-    const file = safeFile(ch[id]) ? ch[id] : safeFile(ch['*']) ? ch['*'] : null;
-    if (file) wear.set(file, [...(wear.get(file) || []), id]);
-  }
-  for (const [file, ids] of wear) {
-    try {
-      await Stage.loadCharacter(await fetchChar(file), file, ids);
-    } catch (e) {
-      // a character file left out (a copy without the licensed model) keeps the mascots, quietly
-      if (e && e.status === 404) console.info('DMC: no ' + file + ' beside the app; the mascots stay');
-      else toast('Chưa mở được nhân vật ' + file + '.', 5000);
-    }
+  } finally {
+    Stage.holdPeople(false);
   }
   $('#stage-note').hidden = true;
 }

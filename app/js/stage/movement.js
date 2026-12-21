@@ -23,7 +23,7 @@ const GO0 = 0.3,
 // how far along a walk of L metres (its last leg `last` long) someone is, every 1/30 s from setting off to arriving
 function walkCurve(L, last, speed) {
   const out = [0];
-  for (let d = 0, go = GO0; d < L && out.length < 9000;) {
+  for (let d = 0, go = GO0; d < L && out.length < 9000; ) {
     const rem = L - d;
     go = paced(go, rem <= last ? slowTo(rem) : 1, 1 / 30);
     d = Math.min(L, d + (speed * go) / 30);
@@ -414,12 +414,6 @@ function animateChar(c, dt, now) {
   c.head.rotation.x = Math.sin(t * 8.5) * 0.06 * talk + 0.22 * c.w.read + 0.4 * c.w.down;
   c.lookT = lerp(c.lookT, atDesk ? c.look : 0, 1 - Math.exp(-dt * 3));
   c.head.rotation.y = c.lookT + (1 - walk) * (1 - typ) * Math.sin(t * 0.37 + c.seed) * 0.12;
-  if (c.eyes) {
-    // a blink every few seconds (0.14 s)
-    if (now > c.blinkAt + 140) c.blinkAt = now + 2200 + ((c.seed * 7919 + now) % 3800);
-    const b = now > c.blinkAt ? 1 - Math.sin(((now - c.blinkAt) / 140) * Math.PI) * 0.9 : 1;
-    for (const e of c.eyes) e.scale.y = b;
-  }
   return moving || settling;
 }
 

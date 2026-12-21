@@ -97,8 +97,8 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `seating.js` | Chỗ ngồi: dò tia vào lưng ghế, đo mặt ghế cao bao nhiêu và đệm còn dài bao nhiêu phía trước (ghế sâu như sofa, ghế bành), vật dưới một điểm, chọn chỗ đứng. Người ngồi quay mặt theo hướng của chính món đồ (trục +Z của nó) khi phía sau có lưng tựa; không thì thử 16 hướng. |
 | `seatfit.js` | Ngồi trên ghế, không lún vào ghế: đo "lòng ghế" của từng chỗ ngồi bằng tia dò (mặt đệm, mặt lưng tựa, mặt trong hai tay vịn, mép bàn phía trước), chọn điểm trên da của từng thân hình, rồi nâng, dời, nhấc đùi vừa đủ để da không cắt qua đồ. Thân chỉ được dời, không bao giờ bị ép hẹp hay bóp méo. `suits` cho biết một thân hình có ngồi lọt một chiếc ghế hay không. Xem "Ngồi vừa ghế" bên dưới. |
 | `rays.js` | Tia dò ngắn vào văn phòng, chạy nhanh: tam giác của mỗi lưới được xếp một lần vào các ô, mỗi tia chỉ thử tam giác trong những ô nó đi qua. Phép tính trúng hay trượt là của three.js, nên kết quả giống hệt `Raycaster` (`rays-test` so từng tia). |
-| `characters.js` | Linh vật: hình dùng chung, dựng từng người, nhãn tên, vòng chọn. |
-| `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh thay cho linh vật; đo bề ngang thân từ chính model để tính va chạm. Dáng đi riêng từng người phủ lên clip đi chung: lắc người sang chân trụ (xoay quanh đế chân trụ nên chân không trượt), nghiêng, xoắn và nhún ở thân trên, đổi theo cảm xúc. Chuyển clip mềm trong 0,4 giây. |
+| `characters.js` | Khung từng người (nhóm hông, chân, tay, đầu, không có hình), nhãn tên, vòng chọn. Không còn linh vật dựng bằng code: hình là model `.glb`. |
+| `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh, mặc lên khung từng người; đo bề ngang thân từ chính model để tính va chạm. Dáng đi riêng từng người phủ lên clip đi chung: lắc người sang chân trụ (xoay quanh đế chân trụ nên chân không trượt), nghiêng, xoắn và nhún ở thân trên, đổi theo cảm xúc. Chuyển clip mềm trong 0,4 giây. |
 | `face.js` | Mặt nhân vật `.glb`: miệng theo chữ đang nói, chớp mắt, ánh nhìn, cảm xúc. |
 | `talk.js` | Ai đang nói với ai: hai người nói chuyện quay mặt vào nhau, trong phòng họp nhìn người đang nói. |
 | `chairs.js` | Ghế dời được: ghế xoay có bánh và ghế bốn chân kê ở bàn (ghế ăn, ghế gỗ). Tay kéo ghế ra rồi ngồi, chống tay vịn (ghế không tay vịn thì chống mép đệm) đứng dậy, đẩy ghế vào; ghế xoay theo người đang nói chuyện (ghế bốn chân thì không); ghế xoay thẳng dưới người ngồi; ghế đứng cách bàn đúng khoảng mà `seatfit.js` đo được cho người đang ngồi. |
@@ -205,7 +205,6 @@ Tia dò (tìm lưng ghế, mặt ghế, vật dưới một điểm) đi qua `st
 | Đổi hiệu ứng hình (AO, phản chiếu, khử răng cưa, chỉnh màu) | `stage/pipeline.js` |
 | Đổi bóng, mặt trời | `stage/lighting.js` |
 | Đổi các mức đồ hoạ | `stage/graphics.js` |
-| Đổi hình linh vật | `stage/characters.js` |
 | Đổi nhân vật crewmate (động tác, chiều cao) | `blender/crew_clips.py`, `blender/export_crewmate.py`, rồi xuất lại `scene/crew.glb` (xem mục Nhân vật `.glb`) |
 | Đổi cách chọn hoạt ảnh cho nhân vật `.glb` | `stage/gltf-characters.js` |
 | Đổi cách gõ phím, cúi, chống xuyên bàn | `stage/reach.js`; kiểu gõ từng người ở `team/life.js` (`TYPING`) |
@@ -254,7 +253,7 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
 
 ## Nhân vật `.glb`
 
-`scene.json` ghi `"characters": { "*": "crew.glb" }` thì cả team dùng `crew.glb` thay cho linh vật; ghi thêm tên người (vd. `"CJ": "other.glb"`) thì người đó dùng file riêng. Mỗi file chỉ tải và đọc một lần dù nhiều người dùng chung. Thiếu file thì app giữ linh vật, không báo lỗi; file hỏng thì báo.
+`scene.json` ghi `"characters": { "*": "crew.glb" }` thì cả team dùng `crew.glb`; ghi thêm tên người (vd. `"CJ": "other.glb"`) thì người đó dùng file riêng. Mỗi file chỉ tải và đọc một lần dù nhiều người dùng chung. File được tải song song với văn phòng; người và thẻ tên ẩn cho tới khi model vào chỗ. Thiếu file thì chỉ còn thẻ tên, không báo lỗi; file hỏng thì báo. "Bỏ nhân vật đã thả" mặc lại model ban đầu cho cả team.
 
 - **Tên hoạt ảnh.** `stage/gltf-characters.js` đọc tên clip: Idle, Walk, Sit, Typing, Talk, SitTalk, Wave, Cheer, SitCheer, SitDeep, SitDeepTalk, SitDeepCheer. Thiếu clip nào thì dùng clip gần nhất. Người đang ngồi không bao giờ chuyển sang clip đứng, vì như thế sẽ đứng lên giữa ghế. Clip được dời cho khoá đầu tiên nằm ở 0 giây, để vòng lặp không khựng một khung hình.
 - **Ngồi.** Tới ghế, `seating.js` đo mặt ghế cao bao nhiêu và đệm còn dài bao nhiêu phía trước người. Người được hạ xuống đúng mặt ghế. Ghế thấp có đệm dài từ 25 cm trở lên (sofa, ghế bành) thì dùng clip SitDeep: duỗi chân trên đệm (crewmate ngồi thẳng lưng, vì ngả ra thì ba lô lún vào lưng tựa). Ghế bàn làm việc, ghế ăn thì ngồi thả chân.
@@ -309,7 +308,7 @@ blender -b --factory-startup --disable-autoexec amongus.blend --python-exit-code
   - tay không lọt vào thân: tay nào lọt thì được xoay ra ở vai vừa đủ, làm mượt qua các khung hình lân cận.
 
   Crewmate cao 0,92 m: đủ thấp để thân lọt giữa hai tay vịn ghế, đủ cao để kính mũ nhìn qua mặt bàn.
-- **Bản quyền.** Crewmate là nhân vật có bản quyền (Among Us, Innersloth) và mô hình tải từ BlenderKit (có trả phí). `*.glb` nằm trong `.gitignore`: `crew.glb` chỉ đăng làm asset của artifact riêng tư, không đẩy lên repo công khai. Các script Minion cũ (`export_minion.py`, `minion_clips.py`) vẫn giữ trong `blender/`.
+- **Bản quyền.** Crewmate là nhân vật có bản quyền (Among Us, Innersloth) và mô hình tải từ BlenderKit (có trả phí). `*.glb` nằm trong `.gitignore`: `crew.glb` chỉ đăng làm asset của artifact riêng tư, không đẩy lên repo công khai. Script Minion cũ (`export_minion.py`) đã bỏ; `minion_clips.py` còn giữ vì `crew_clips.py` dùng lại.
 
 ## three.js
 

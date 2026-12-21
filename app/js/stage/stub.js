@@ -47,6 +47,7 @@ function makeStub(reason = '') {
     },
     useDefault() {},
     resetCharacters() {},
+    holdPeople() {},
     info: () => null,
   };
 }

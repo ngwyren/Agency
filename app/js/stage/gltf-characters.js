@@ -1,8 +1,8 @@
-/* Optional glTF characters with clips (Idle, Walk, Sit, Typing, Talk, Wave, …) in place of the mascots.
+/* The glTF characters with clips (Idle, Walk, Sit, Typing, Talk, Wave, …) worn on each person's rig.
    A model may say, in its scene's extras, how tall to show it (height, metres), how fast its walk clip walks (walkSpeed,
    m/s), how far sitting raises its head (sitLift, metres), the seat height its sitting clips are made for (seat, metres) and
    how its face moves (face: see face.js) and how far its back bends for a feeling (bend: a share):
-   blender/export_minion.py and export_crewmate.py write them. How wide a person is, for keeping people apart, is measured off the model. */
+   blender/export_crewmate.py writes them. How wide a person is, for keeping people apart, is measured off the model. */
 import { chairHands } from './chairs.js';
 import { chars } from './characters.js';
 import { G, T } from './core.js';

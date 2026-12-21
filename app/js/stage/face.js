@@ -10,7 +10,7 @@
      mood    the lids and mouth: pleased (lower lids up, a smile), focused (lids lowered), stressed (lids tense and,
              on two eyes, tilted), tired (heavy lids, the odd yawn), surprised (eyes wide, mouth open) when work
              lands on them; angry (a scowl) and sleepy (lids all but shut) while feelings.js shows one
-   Which bones these are and how far each may turn comes from the model's extras (blender/export_minion.py: face);
+   Which bones these are and how far each may turn comes from the model's extras (blender/export_crewmate.py: face);
    a model without them keeps whatever its clips do. A face with no jaw, eyes or lids (blender/export_crewmate.py: a
    crewmate's visor) still turns its body (face.head, at most face.turn) to look, and shows its moods with shape keys
    (face.moods: sad when tired, stressed or sleepy, angry when cross). Runs right after the body's clip (glbPose), every frame. */

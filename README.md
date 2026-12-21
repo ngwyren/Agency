@@ -85,7 +85,7 @@ Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
 
 Menu còn có **Tự động**, là lựa chọn mặc định: app bắt đầu ở Medium, leo lên High khi máy giữ được 60 khung hình/giây, và khi máy chậm thì hạ độ phân giải trước, rồi mới hạ mức. Chọn một mức cố định thì app giữ mức đó; chọn lại Tự động để app tự cân. Dòng dưới menu cho biết mức đang chạy, độ phân giải, số khung hình/giây, tần số màn hình, số mili giây bộ xử lý dùng cho mỗi khung hình, và đang vẽ bằng WebGPU hay WebGL 2. Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
 
-Nhân viên là linh vật riêng của DMC, dựng bằng code, mỗi người một màu: thân tròn, mắt to viền kim loại, quần yếm.
+Nhân viên là nhân vật `.glb` (crewmate trắng, mỗi người một màu kính) nạp từ `scene/scene.json`. App không còn linh vật dựng bằng code: lúc tải, người và thẻ tên chỉ hiện khi model đã vào chỗ.
 
 **Đời sống văn phòng:** lúc không có việc, mỗi người tự sống theo nhu cầu riêng, gồm năng lượng, căng thẳng và giao tiếp.
 - Họ đọc tài liệu ở bàn, đi pha cà phê, sang bàn đồng nghiệp bàn bạc, ra sofa nghỉ khi căng thẳng. Thỉnh thoảng Michael gọi họp nhanh.
@@ -196,7 +196,7 @@ Muốn xem thử ngay thì thả file `.glb` vào app hoặc bấm nút **Cảnh
 
 `<tên>` là Michael, Tommy, CJ, Niko, Franklin, Jason, Trevor, hoặc `You` cho bàn của bạn. Thiếu điểm nào thì app tự xếp chỗ tạm.
 
-Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave (thêm SitTalk, Cheer, SitCheer nếu có). Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "crew.glb"}` cho cả team. `scene.json` trong repo đã ghi `crew.glb`: thiếu file thì app giữ linh vật.
+Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, Sit, Typing, Talk, Wave (thêm SitTalk, Cheer, SitCheer nếu có). Ghi vào `characters` theo tên người, ví dụ `{"Tommy": "Tommy.glb"}`, hoặc `{"*": "crew.glb"}` cho cả team. `scene.json` trong repo đã ghi `crew-office.glb`: thiếu file thì app vẫn chạy nhưng chỉ còn thẻ tên.
 
 **Crewmate (`crew.glb`):** nhân vật kiểu Among Us lấy từ BlenderKit (dự án thử nghiệm cá nhân, không thương mại; Among Us là thương hiệu của Innersloth). Mỗi người một màu team. File được xuất bằng `blender/export_crewmate.py`, các clip viết bằng code trong `blender/crew_clips.py`:
 - đi lắc lư hai chân gần như thẳng (gối gập tối đa 20°, chân trụ trượt 2 mm);
@@ -262,7 +262,7 @@ Thư mục `blender/`:
 - `make_delivery.py`: từ `office.blend` tạo `DMC-Office.blend` gọn nhẹ (texture tối đa 2048 px), mở ra là ở góc camera.
 - `open_rendered.py`: script nhúng trong file giao. Mở file, bấm **Allow Execution** là vào thẳng chế độ Rendered (Cycles); bấm **Continue Safely** thì nhấn Z → Rendered.
 - `daz_import.py`: ghép nhân vật xuất từ DAZ Studio (xem `daz/HUONG-DAN-DAZ.md`).
-- `export_crewmate.py` + `crew_clips.py`: biến file crewmate (BlenderKit) thành `app/scene/crew.glb` cho app (dùng lại phần IK và ghi clip của `minion_clips.py`). `export_minion.py` + `minion_clips.py`: bản Minion trước đó. `preview_glb.py`: render vài khung của từng clip trong file `.glb` để xem tư thế (Cycles CPU).
+- `export_crewmate.py` + `crew_clips.py`: biến file crewmate (BlenderKit) thành `app/scene/crew.glb` cho app (dùng lại phần IK và ghi clip của `minion_clips.py`). `minion_clips.py`: phần IK và cách ghi clip dùng chung (bản Minion cũ đã bỏ). `preview_glb.py`: render vài khung của từng clip trong file `.glb` để xem tư thế (Cycles CPU).
 - `retopo_furniture.py` + `retopo_io.cjs` (thử nghiệm): giảm lưới đồ nội thất bằng Decimate của Blender, khoá cạnh cứng, đường nối UV và ranh giới vật liệu, rồi đo sai lệch hình dạng, pháp tuyến, UV và màu so với lưới gốc. Kết quả: máy tính bỏ túi lệch hình 0,04–0,22 mm nhưng bóng sáng lệch 7–13° ngay cả khi chỉ bỏ 1–3% số mặt; ghế Embody có 69% số đỉnh phải khoá. Đã chọn **giữ lưới gốc** ở mức zoom sát nhất (L0) để không đổi thẩm mỹ; các mức xa vẫn dùng LOD của `stream_lods.cjs`.
 - `quad_meshes.py`: dựng lại lưới tứ giác cho mọi model của văn phòng và lưu thành một file `.blend` để làm việc trong Blender. Trình duyệt chỉ vẽ tam giác, nên file của app (`scene/stream/*.glb`, file nhân vật) là lưới tam giác: mỗi tứ giác của model gốc bị cắt đôi, mỗi đỉnh bị tách ra ở chỗ pháp tuyến hay UV khác nhau. Script không dời đỉnh nào và không đổi bề mặt. Nó chỉ hàn lại các đỉnh bị tách, bỏ tam giác có hai góc trùng nhau, rồi xoá đường chéo giữa hai tam giác phẳng với nhau (Tris to Quads của Blender, ngưỡng mặc định 40°) và giống nhau ở mọi thứ một góc mang (pháp tuyến, UV, màu, vật liệu). Trọng số xương và shape key nằm trên đỉnh nên giữ nguyên.
   - Chạy: `blender -b --factory-startup --disable-autoexec -P quad_meshes.py -- ../app/scene <file ra>.blend` (khoảng 2 phút). File ra gồm vỏ phòng, mọi bản sao của mọi model đúng chỗ `stream.json` đặt, các nhân vật `scene.json` ghi, kèm xương và 12 animation, mặt trời, bầu trời và camera. Thêm `--parts` thì không xếp văn phòng, mỗi model một collection. Thêm `--no-people` thì bỏ nhân vật ra khỏi file. Thêm `--step 1` để kiểm tra từng khung hình của animation (mặc định cách một khung).
