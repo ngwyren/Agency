@@ -10,10 +10,13 @@ What it does, in order:
      fitting, typing and feelings find them: the pelvis is Hips, the neck (which carries the whole bean) is Spine, the
      dome with the visor is HeadTop (not Head: the app nods a Head, and this one folds the skin past 10 degrees). It adds
      bones that carry no skin: a foot and toe under each leg (the walk plants them) and an upper arm and forearm on each
-     side, from inside the body to the wrist of the floating hand, so the app's typing IK can reach for the keys
-  2. applies the subdivision (level 2, as modelled) to both meshes, keeping the two shape keys (SAD, ANGRY: the app shows
-     them as moods), joins them into one mesh, and evens out the weights of the hip crease (as modelled, a leg turned out
-     along a seat folded the skin where it meets the body)
+     side, from inside the body to where the model's floating hand was, so the app's typing IK still has arms to pose
+  2. applies the subdivision at level 1 (modelled at 2: one level less is a quarter of the faces, 2,080 quads, and a bean
+     this size still reads round) to both meshes, keeping the two shape keys (SAD, ANGRY: the app shows
+     them as moods), joins them into one mesh, removes the two floating hands (a crewmate has none: their bones stay,
+     with no skin), checks the mesh is quads only and one closed piece, and evens out the weights of the hip crease (as
+     modelled, a leg turned out along a seat folded the skin where it meets the body) and hands the lower half of the
+     backpack to the hips (a body leaning back pressed its bottom edge into them)
   3. materials: the red leather becomes "BodyColor", a light grey copy of the leather (1k maps, tiled as modelled) that the
      app tints with each person's colour; the visor glass and the rim around it become plain glTF materials
   4. writes the clips (crew_clips.py) and checks every frame of every clip, and the turns the app lays over them, for
@@ -48,6 +51,7 @@ FPS = 24
 HEIGHT = 0.92    # metres, standing: seated, the visor still clears the desk; and between the arms of a desk chair the bean fits
 TEX = 1024       # the leather maps, tiled 2.5 times over the body as modelled
 M = 'mixamorig:'
+SUBDIV = 1  # subdivision level applied to the model's cage (modelled at 2); kept quads ("lưới 4"), but simpler
 RENAME = {
     'Bone': M + 'Root', 'spine': M + 'Hips', 'neck': M + 'Spine', 'head': M + 'HeadTop', 'mask': 'Visor',
     'backbag': 'Backpack',
@@ -193,6 +197,9 @@ def apply_subsurf(ob):
 
 
 for ob in meshes:
+    for m in ob.modifiers:
+        if m.type == 'SUBSURF':
+            m.levels = m.render_levels = SUBDIV
     ren = ob.data.uv_layers.active_render or ob.data.uv_layers.active
     for uv in [u for u in ob.data.uv_layers if u.name != ren.name]:   # the material reads one UV map
         ob.data.uv_layers.remove(uv)
@@ -269,6 +276,67 @@ mesh.name = 'Crewmate_mesh'
 rough.name, norm.name = 'leather_roughness', 'leather_normal'
 log('joined', main.name, 'vertices', len(mesh.vertices), 'triangles', sum(len(p.vertices) - 2 for p in mesh.polygons),
     'materials', [s.material.name for s in main.material_slots], 'shapes', [k.name for k in mesh.shape_keys.key_blocks])
+
+# no hands: a crewmate has none, so the two floating gloves this model gives it go. Each is a piece of its own (the body
+# never touches them), so the body is left as it was: one closed piece. Their bones stay, carrying no skin: the app's
+# typing, chair and feelings code still poses them, unseen.
+import bmesh  # noqa: E402
+
+
+def drop_hands():
+    gi = {g.index: g.name for g in main.vertex_groups}
+    domv = [gi.get(max(v.groups, key=lambda e: e.weight).group, '') if v.groups else '' for v in mesh.vertices]
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.verts.ensure_lookup_table()
+    seen, gone, kept = set(), [], 0
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        piece, stack = [], [v]
+        seen.add(v.index)
+        while stack:
+            x = stack.pop()
+            piece.append(x)
+            for e in x.link_edges:
+                o = e.other_vert(x)
+                if o.index not in seen:
+                    seen.add(o.index)
+                    stack.append(o)
+        if sum('Hand' in domv[x.index] for x in piece) > 0.9 * len(piece):
+            gone += piece
+        else:
+            kept += 1
+    bmesh.ops.delete(bm, geom=gone, context='VERTS')
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    log('hands removed:', len(gone), 'vertices;', kept, 'piece(s) left')
+    if kept != 1:
+        raise SystemExit('expected the body alone once the hands are gone, found %d pieces' % kept)
+
+
+def audit(where):
+    """The mesh as it must be: quads only ("lưới 4"), one closed piece (every edge between exactly two faces)."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    sides = {}
+    for f in bm.faces:
+        sides[len(f.verts)] = sides.get(len(f.verts), 0) + 1
+    res = {'vertices': len(bm.verts), 'faces': len(bm.faces), 'sides': sides,
+           'open_edges': sum(1 for e in bm.edges if e.is_boundary),
+           'nonmanifold_edges': sum(1 for e in bm.edges if not e.is_manifold and not e.is_boundary),
+           'loose_vertices': sum(1 for v in bm.verts if not v.link_edges)}
+    bm.free()
+    log('mesh audit', where, res)
+    report.setdefault('audit', {})[where] = res
+    if set(sides) != {4} or res['open_edges'] or res['nonmanifold_edges'] or res['loose_vertices']:
+        raise SystemExit('mesh audit failed (%s): %s' % (where, res))
+
+
+drop_hands()
+audit('joined, hands removed')
+log('shapes kept', [k.name for k in mesh.shape_keys.key_blocks], 'groups', len(main.vertex_groups))
 report['triangles'] = sum(len(p.vertices) - 2 for p in mesh.polygons)
 
 # the size: standing height -> scale; where the bean rests on a seat: the lowest point the hips carry (legs left out)
@@ -321,7 +389,32 @@ def even_out(names, lo, hi, iters=120, k=0.6):
     log('weights of', [n.replace(M, '') for n in names], 'evened over', len(region), 'vertices')
 
 
-even_out([M + 'Hips', M + 'LeftHipJoint', M + 'RightHipJoint', M + 'LeftUpLeg', M + 'RightUpLeg'], 0.04, 0.30)
+# (over a band from just above the soles to the belly, and evened far: less, and seated with the app's bow and turn on top
+# a few faces where the thigh meets the bean still folded past 100 degrees and some 200 were squeezed under a third)
+even_out([M + 'Hips', M + 'LeftHipJoint', M + 'RightHipJoint', M + 'LeftUpLeg', M + 'RightUpLeg'], 0.02, 0.36, iters=500, k=0.7)
+
+
+# the backpack's lower edge. Its weight is the backpack bone's (which rides the Spine) down to its last row, so a body
+# leaning back (a stretch, 0.12) pressed that edge into the hips below it and two faces there folded past 100 degrees.
+# Below the backpack's middle its weight goes over to the hips, gradually (all the hips' at its lowest point, 0.16, all its
+# own from 0.30 up, smoothly between): the bottom of the pack now stays with the hips and the bend spreads over its height.
+def backpack_to_hips(lo, hi):
+    bp, hp = main.vertex_groups['Backpack'], main.vertex_groups[M + 'Hips']
+    n = 0
+    for v in mesh.vertices:
+        w = next((e.weight for e in v.groups if e.group == bp.index), 0.0)
+        if w <= 0 or v.co.z >= hi:
+            continue
+        t = max(0.0, (v.co.z - lo) / (hi - lo))
+        give = w * (1 - t * t * (3 - 2 * t))
+        h = next((e.weight for e in v.groups if e.group == hp.index), 0.0)
+        bp.add([v.index], w - give, 'REPLACE')
+        hp.add([v.index], h + give, 'REPLACE')
+        n += 1
+    log('backpack weight handed to the hips below', hi, 'over', n, 'vertices')
+
+
+backpack_to_hips(0.16, 0.30)
 
 # 4. ---------------------------------------------------------------- clips
 ad = arm.animation_data_create()
@@ -463,8 +556,9 @@ def clear_hands(name, poses):
     return out, left
 
 
-for name in list(clips):
-    clips[name], _ = clear_hands(name, clips[name])
+if any(len(v) for v in hand_pts.values()):     # (none once the hands are gone: drop_hands)
+    for name in list(clips):
+        clips[name], _ = clear_hands(name, clips[name])
 actions = {name: write_action(name, poses) for name, poses in clips.items()}
 set_action(None)
 
@@ -507,13 +601,14 @@ def folds():
 
 
 # the app's own turns over the clips, at the most it lays on this body (bend 0.5 and TURN, below), each alone and a
-# bow with a turn together: walking, its gait leans the body in (up to 0.19) and turns it with each step (0.13) and the
-# face leaves it be; standing, a feeling bows it (a slump and a nod, half a Minion's) or leans it back (a stretch), and the
+# bow with a turn together: walking, its gait leans the body in (up to 0.19) and turns it with each step (0.13), and to
+# be safe a walk is also checked with everything a standing body gets (a feeling's lean back, the face's turn); standing, a feeling bows it (a slump and a nod, half a Minion's) or leans it back (a stretch), and the
 # face turns it to a partner (TURN) and tips it (0.12); seated, the lean to the keys stands in for some of the bow
 X_, Z_ = Vector((1, 0, 0)), Vector((0, 0, 1))
 TURN = 0.22      # radians: the most the face turns the body to look (talking, the two turn to each other anyway)
 OVER = {
-    'walk': [[(X_, 0.2)], [(X_, -0.05)], [(Z_, 0.13)], [(Z_, -0.13)], [(X_, 0.2), (Z_, 0.13)]],
+    'walk': [[(X_, 0.2)], [(X_, -0.05)], [(X_, -0.12)], [(Z_, 0.13)], [(Z_, -0.13)], [(Z_, TURN)], [(Z_, -TURN)], [(X_, 0.2), (Z_, 0.13)],
+             [(X_, 0.15), (Z_, TURN)], [(X_, 0.15), (Z_, -TURN)]],
     'stand': [[(X_, 0.2)], [(X_, -0.12)], [(Z_, TURN)], [(Z_, -TURN)], [(X_, 0.15), (Z_, TURN)], [(X_, 0.15), (Z_, -TURN)]],
     'seat': [[(X_, 0.15)], [(X_, -0.12)], [(Z_, TURN)], [(Z_, -TURN)], [(X_, 0.1), (Z_, TURN)], [(X_, 0.1), (Z_, -TURN)]],
 }
@@ -529,7 +624,7 @@ for name, act in actions.items():
         res['folds'] = max(res['folds'], k)
         res['stretch'] = max(res['stretch'], round(st, 3))
         res['shrink'] = min(res['shrink'], round(sh, 3))
-        if f in (f0, (f0 + f1) // 2):                    # and the app's turns on top, at two frames of each clip
+        if (f - f0) % 4 == 0:                            # and the app's turns on top, every fourth frame of each clip
             pb = arm.pose.bones[M + 'Spine']
             was = pb.rotation_quaternion.copy()
             kind = 'walk' if name == 'Walk' else 'seat' if name.startswith(('Sit', 'Typing')) else 'stand'

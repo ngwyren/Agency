@@ -201,9 +201,11 @@ Nhân vật là file `.glb` có xương và các hoạt ảnh tên Idle, Walk, S
 **Crewmate (`crew.glb`):** nhân vật kiểu Among Us lấy từ BlenderKit (dự án thử nghiệm cá nhân, không thương mại; Among Us là thương hiệu của Innersloth). Mỗi người một màu team. File được xuất bằng `blender/export_crewmate.py`, các clip viết bằng code trong `blender/crew_clips.py`:
 - đi lắc lư hai chân gần như thẳng (gối gập tối đa 20°, chân trụ trượt 2 mm);
 - ngồi, gõ phím, nói chuyện, vẫy tay, mừng (đứng và ngồi), ngồi sofa;
-- tay nổi (không có cánh tay như bản gốc): script tìm mọi khung hình tay lọt vào thân và xoay tay ra ở vai vừa đủ, nên không clip nào tay xuyên thân.
+- không có tay, đúng như crewmate gốc: model BlenderKit có hai găng tay nổi (hai mảnh rời, 61 % lưới), script xoá đi. Xương tay vẫn còn nhưng không mang lưới, nên code gõ phím, kéo ghế, cảm xúc của app vẫn chạy, chỉ không thấy tay.
 
-Lưới 42 nghìn tam giác (3 MB), da texture vải da 1k tô màu team, hai shape key buồn và giận (kính mũ và phần thân quanh kính đổi dáng). Script kiểm tra từng khung hình của mọi clip: không mặt lưới nào gập ngược (gãy lưới), không tay nào trong thân.
+Lưới 2.080 mặt tứ giác (4.160 tam giác, file khoảng 1,45 MB, phần lớn là texture), da texture vải da 1k tô màu team, hai shape key buồn và giận (kính mũ và phần thân quanh kính đổi dáng). Mỗi lần xuất, script kiểm tra lưới: toàn mặt tứ giác, một khối kín (không cạnh hở, không cạnh dùng chung cho hơn hai mặt, không đỉnh lẻ), dừng ngay nếu sai. Script cũng kiểm tra từng khung hình của mọi clip, kể cả khi app cúi và xoay thân thêm: không mặt lưới nào gập ngược (gãy lưới). Trọng số vùng háng được làm mềm để nếp đùi khi ngồi dàn đều, không gấp.
+
+Lưới gọn ("retopo") giữ đúng dòng chảy lưới tứ giác người làm model dựng (khung gốc 520 mặt) và chỉ chia Subdivision 1 lần thay vì 2. Đã so với retopo tự động QuadriFlow (1.941 mặt): QuadriFlow không chạy theo viền kính mũ nên viền bị răng cưa, rách; bản chia 1 lần giữ viền và dáng tròn, trong app nhìn như bản 8.320 mặt. Weight được chỉnh thêm ở mép dưới ba lô: nửa dưới ba lô chuyển dần trọng số sang hông, nên khi người ngả ra sau (vươn vai) đáy ba lô đi theo hông, không ép gập vào mông. Thử làm mượt weight toàn thân bằng Smooth của Blender (3 lượt) thì tệ hơn (78 chỗ gập khi gõ phím, vì weight cứng của kính mũ và ba lô bị loang), nên chỉ làm mượt có chọn vùng. Mỗi clip được kiểm tra mọi khung hình, và cứ 4 khung lại chồng thêm mọi kiểu cúi, ngả, xoay của app (đi bộ cũng thử cả kiểu của lúc đứng): 0 chỗ gập.
 
 Mặt crewmate là kính mũ nên không có miệng hay mắt:
 - nhìn người đang nói, màn hình hoặc bạn bằng cách xoay cả thân (tối đa 0,22 rad);

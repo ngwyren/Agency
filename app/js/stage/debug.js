@@ -152,6 +152,7 @@ function installDebugHooks() {
           pair: '',
           offGrid: 0,
           offAt: [],
+          overAt: [], // where two people stood inside each other: who, the time, where, and what each was doing
           walking: 0,
           ghosts: 0,
           tallest: 0,
@@ -192,7 +193,14 @@ function installDebugHooks() {
               r.minPair = d;
               r.pair = a.id + '/' + b.id;
             }
-            if (d < (a.bodyR + b.bodyR) * 0.86) r.overlaps++; // bodies pressed into each other
+            if (d < (a.bodyR + b.bodyR) * 0.86) {
+              r.overlaps++; // bodies pressed into each other
+              const what = c => (c.path ? `walk ${c.pi}/${c.path.length}` : 'still') + ` sit ${c.w.sit.toFixed(2)}`;
+              if (r.overAt.length < 6)
+                r.overAt.push(
+                  `${a.id}/${b.id} ${d.toFixed(2)} m t ${(r.frames * dt).toFixed(1)}s @${A.x.toFixed(2)},${A.z.toFixed(2)} (${what(a)}; ${what(b)})`,
+                );
+            }
           }
         }
       }

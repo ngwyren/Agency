@@ -292,9 +292,11 @@ function startAtZero(clip) {
   clip.resetDuration();
 }
 
-/* How wide the body is: half its width across the shoulders, from the vertices the hips, spine, neck and head carry
-   (arms and legs left out, they swing), in metres at the shown scale. Side to side, not front to back: goggles stick
-   out in front, but a body is as round as its sides. The 97th percentile, so a stray vertex does not widen everyone. */
+/* How wide the body is: half its width across the shoulders, from every vertex a bone of the body carries (arms, hands
+   and legs left out, they swing), in metres at the shown scale. Side to side, not front to back: goggles stick out in
+   front, but a body is as round as its sides. The 97th percentile, so a stray vertex does not widen everyone. (Every
+   vertex, and every bone but the limbs: a crewmate's bean is mostly its HeadTop's, and its backpack's lower half the
+   hips', so the hips, spine and head alone held a few dozen vertices near its middle and read it 2.5 cm too narrow.) */
 function trunkRadius(model, s) {
   const r = [];
   model.traverse(o => {
@@ -303,8 +305,8 @@ function trunkRadius(model, s) {
       si = o.geometry.attributes.skinIndex,
       sw = o.geometry.attributes.skinWeight;
     if (!pos || !si || !sw) return;
-    const trunk = o.skeleton.bones.map(b => /hips|spine|neck|head(?!top)/i.test(b.name));
-    for (let i = 0; i < pos.count; i += 3) {
+    const trunk = o.skeleton.bones.map(b => !/leg|foot|toe|arm|hand|shoulder|thumb|index|middle|ring|pinky|root/i.test(b.name));
+    for (let i = 0; i < pos.count; i++) {
       let best = 0,
         bi = -1;
       for (let k = 0; k < 4; k++) {

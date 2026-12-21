@@ -234,7 +234,7 @@ async function physics(page, fails, notes) {
   if (!(r.live.worst <= TALLEST)) fails.push(`live frames: ${r.live.who}'s body drawn out, head at ${r.live.worst} of the height`);
   else notes.push(`live frames: head at most ${r.live.worst} of the height (${r.live.who || 'no glTF body'})`);
   for (const [tag, s] of Object.entries(r.runs)) {
-    if (s.overlaps) fails.push(`physics ${tag}: people inside each other in ${s.overlaps} frame-pairs (closest ${s.minPair} m, ${s.pair})`);
+    if (s.overlaps) fails.push(`physics ${tag}: people inside each other in ${s.overlaps} frame-pairs (closest ${s.minPair} m, ${s.pair}): ${(s.overAt || []).slice(0, 3).join(' | ')}`);
     if (s.offGrid > s.walking * .01) fails.push(`physics ${tag}: ${s.offGrid} of ${s.walking} walking samples inside furniture (${s.offAt.slice(0, 4).join(' ')})`);
     else if (s.offGrid) notes.push(`physics ${tag}: ${s.offGrid} of ${s.walking} walking samples inside furniture (${s.offAt.slice(0, 4).join(' ')})`);
     if (s.stillWalking.length) fails.push(`physics ${tag}: still walking after the run: ${s.stillWalking.join(', ')}`);
