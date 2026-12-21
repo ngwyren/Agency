@@ -5,18 +5,19 @@ their UVs). The app lays the pictures over the shell's (stream.json "floorLight"
 Run (scene = the app's scene folder, with stream.json and stream/):
   blender -b --factory-startup --disable-autoexec -P bake_stream_light.py -- <scene> <out dir> [--px 2048] [--samples 96]
   [--level 1] [--only floor|walls] [--sky strength[,r,g,b]] [--sun strength[,r,g,b]] [--scale k]
-Writes <out>/floor_light.jpg (2048 x 1499) and <out>/walls_light.jpg (2048 x 2048), the sizes of the shell's own pictures.
+Writes floorLight (2048 x 1499) and wallLight (2048 x 2048) as named in stream.json, at the shell's resolution.
 """
 import bpy, json, math, os, re, sys
 from mathutils import Matrix
 
 ARGS = sys.argv[sys.argv.index('--') + 1:]
-SCENE, OUT = ARGS[0], ARGS[1]
+SCENE, OUT = map(os.path.abspath, ARGS[:2])
 def opt(k, d): return ARGS[ARGS.index(k) + 1] if k in ARGS else d
 PX, SAMPLES, LEVEL, ONLY = int(opt('--px', 2048)), int(opt('--samples', 96)), int(opt('--level', 1)), opt('--only', '')
 DIR = os.path.join(SCENE, 'stream')
 st = json.load(open(os.path.join(SCENE, 'stream.json')))
 os.makedirs(OUT, exist_ok=True)
+cobalt = st.get('look') == 'cobalt'
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 S = bpy.context.scene
@@ -30,7 +31,9 @@ for o in list(bpy.data.objects):
     if o.name in hide or o.name.startswith('SCREEN_'):        # SCREEN_ panels: the app lays its own on each computer
         bpy.data.objects.remove(o, do_unlink=True)
     elif o.name in move:
-        dx, dz = move[o.name]; o.location.x += dx; o.location.y -= dz   # plan z is Blender -y
+        dx, dz, *dy = move[o.name]  # plan z is Blender -y; optional height above the old position
+        o.location.x += dx; o.location.y -= dz
+        if dy: o.location.z += dy[0]
 floor, walls = bpy.data.objects['BAKED_Floor'], bpy.data.objects['BAKED_Walls']
 
 def bake_target(o, name, colour, rough, w, h):
@@ -41,8 +44,8 @@ def bake_target(o, name, colour, rough, w, h):
     tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = img; nt.nodes.active = tn
     o.data.materials.clear(); o.data.materials.append(m)
     return img
-floor_img = bake_target(floor, 'floor_light', rgb('#e7e4de'), .8, PX, round(PX * 1499 / 2048))
-walls_img = bake_target(walls, 'walls_light', rgb('#f6f5f2'), .9, PX, PX)
+floor_img = bake_target(floor, 'floor_light', rgb('#e0e6ef' if cobalt else '#e7e4de'), .8, PX, round(PX * 1499 / 2048))
+walls_img = bake_target(walls, 'walls_light', rgb('#f6f8ff' if cobalt else '#f6f5f2'), .9, PX, PX)
 
 # ---------- the furniture: each model once (its level-`LEVEL` file), then every copy as a collection instance ----------
 C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # glTF (y up) to Blender (z up)
@@ -74,13 +77,14 @@ w = bpy.data.worlds.new('w'); S.world = w; w.use_nodes = True
 def light(k, d):
     v = [float(x) for x in opt(k, d).split(',')]
     return v[0], (v[1:4] if len(v) >= 4 else [1, 1, 1])
-SKY, SKYC = light('--sky', '1.2,.95,.95,.96'); SUN, SUNC = light('--sun', '3.2')
+SKY, SKYC = light('--sky', '.89,.66,.76,1' if cobalt else '1.2,.95,.95,.96')
+SUN, SUNC = light('--sun', '4.1,1,.98,.95' if cobalt else '3.2')
 # --scale k: bake the light k times dimmer, and the app (stream.json "lightScale") multiplies it back. An 8-bit picture stops
 # at 1: at full strength two thirds of the floor came out pure white, sun patch and shade alike, and the room looked flat.
-SCALE = float(opt('--scale', 1)); SKY /= SCALE; SUN /= SCALE
+SCALE = float(opt('--scale', st.get('lightScale', 1))); SKY /= SCALE; SUN /= SCALE
 w.node_tree.nodes['Background'].inputs[0].default_value = (*SKYC, 1); w.node_tree.nodes['Background'].inputs[1].default_value = SKY
-sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = SUN; sun.data.color = SUNC; sun.data.angle = .2
-sun.rotation_euler = (math.radians(50), 0, math.radians(-35)); S.collection.objects.link(sun)
+sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN')); sun.data.energy = SUN; sun.data.color = SUNC; sun.data.angle = .54 if cobalt else .2
+sun.rotation_euler = (math.radians(38 if cobalt else 50), 0, math.radians(-35)); S.collection.objects.link(sun)
 S.view_settings.view_transform = 'AgX'
 
 def bake(o, img, margin, file):
@@ -90,5 +94,5 @@ def bake(o, img, margin, file):
     img.filepath_raw = os.path.join(OUT, file); img.file_format = 'JPEG'
     S.render.image_settings.quality = 92; img.save()
     print('baked', file, img.size[:])
-if ONLY in ('', 'floor'): bake(floor, floor_img, 4, 'floor_light.jpg')
-if ONLY in ('', 'walls'): bake(walls, walls_img, 6, 'walls_light.jpg')
+if ONLY in ('', 'floor'): bake(floor, floor_img, 4, os.path.basename(st.get('floorLight') or 'floor_light.jpg'))
+if ONLY in ('', 'walls'): bake(walls, walls_img, 6, os.path.basename(st.get('wallLight') or 'walls_light.jpg'))

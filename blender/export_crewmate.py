@@ -3,7 +3,7 @@
 Run it on the downloaded file, with the file's scripts switched off:
   blender -b --factory-startup --disable-autoexec amongus.blend --python-exit-code 1 \
           --python /abs/path/blender/export_crewmate.py -- /abs/path/staff.glb [--save /abs/path/prepared.blend] \
-          [--report /abs/path/report.json]
+          [--report /abs/path/report.json] [--studio]
 
 What it does, in order:
   1. renames the rig's bones to the Minions' (mixamorig:Hips, Spine, LeftUpLeg, LeftHand...), so the app's walk, seat
@@ -11,13 +11,13 @@ What it does, in order:
      dome with the visor is HeadTop (not Head: the app nods a Head, and this one folds the skin past 10 degrees). It adds
      bones that carry no skin: a foot and toe under each leg (the walk plants them) and an upper arm and forearm on each
      side, from inside the body to where the model's floating hand was, so the app's typing IK still has arms to pose
-  2. applies the subdivision at level 1 (modelled at 2: one level less is a quarter of the faces, 2,080 quads, and a bean
-     this size still reads round) to both meshes, keeping the two shape keys (SAD, ANGRY: the app shows
+  2. applies subdivision to both meshes (2,080 quads by default, 8,320 for the white studio),
+     keeping the two shape keys (SAD, ANGRY: the app shows
      them as moods), joins them into one mesh, removes the two floating hands (a crewmate has none: their bones stay,
      with no skin), checks the mesh is quads only and one closed piece, and evens out the weights of the hip crease (as
      modelled, a leg turned out along a seat folded the skin where it meets the body) and hands the lower half of the
      backpack to the hips (a body leaning back pressed its bottom edge into them)
-  3. materials: the red leather becomes "BodyColor", a light grey copy of the leather (1k maps, tiled as modelled) that the
+  3. materials: the studio uses white porcelain and a tinted lens. Otherwise the red leather becomes "BodyColor", a light grey copy of the leather (1k maps, tiled as modelled) that the
      app tints with each person's colour; the visor glass and the rim around it become plain glTF materials
   4. writes the clips (crew_clips.py) and checks every frame of every clip, and the turns the app lays over them, for
      folded skin: two neighbouring faces that face the same way at rest must not face apart
@@ -51,7 +51,8 @@ FPS = 24
 HEIGHT = 0.92    # metres, standing: seated, the visor still clears the desk; and between the arms of a desk chair the bean fits
 TEX = 1024       # the leather maps, tiled 2.5 times over the body as modelled
 M = 'mixamorig:'
-SUBDIV = 1  # subdivision level applied to the model's cage (modelled at 2); kept quads ("lưới 4"), but simpler
+STUDIO = '--studio' in argv
+SUBDIV = 2 if STUDIO else 1  # The source cage's full Catmull-Clark surface for close-ups.
 RENAME = {
     'Bone': M + 'Root', 'spine': M + 'Hips', 'neck': M + 'Spine', 'head': M + 'HeadTop', 'mask': 'Visor',
     'backbag': 'Backpack',
@@ -209,45 +210,48 @@ for ob in meshes:
 
 
 # 3. ---------------------------------------------------------------- materials
-def image_of(mat, word):
-    return next(n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and word in n.image.name)
+def leather():
+    def image_of(mat, word):
+        return next(n.image for n in mat.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image and word in n.image.name)
 
 
-red = bpy.data.materials['red']
-diff, rough, norm = (image_of(red, w) for w in ('diffuse', 'roughness', 'normal'))
-for img in (diff, rough, norm):
-    img.scale(TEX, TEX)
-px = np.array(diff.pixels[:]).reshape(-1, 4)
-lum = px[:, :3] @ np.array([0.2126, 0.7152, 0.0722])
-gain = 0.8 / max(float(np.median(lum)), 1e-3)      # the leather's grain around a light grey: the tint reads clearly
-grey = np.clip(lum * gain, 0, 1)
-base = bpy.data.images.new('body_grey', TEX, TEX)
-base.pixels[:] = np.column_stack([grey, grey, grey, np.ones_like(grey)]).ravel().tolist()
-for img in (base, rough, norm):
-    img.pack()
-log('leather grey gain', round(gain, 2))
+    red = bpy.data.materials['red']
+    diff, rough, norm = (image_of(red, w) for w in ('diffuse', 'roughness', 'normal'))
+    for img in (diff, rough, norm):
+        img.scale(TEX, TEX)
+    px = np.array(diff.pixels[:]).reshape(-1, 4)
+    lum = px[:, :3] @ np.array([0.2126, 0.7152, 0.0722])
+    gain = 0.8 / max(float(np.median(lum)), 1e-3)      # the leather's grain around a light grey: the tint reads clearly
+    grey = np.clip(lum * gain, 0, 1)
+    base = bpy.data.images.new('body_grey', TEX, TEX)
+    base.pixels[:] = np.column_stack([grey, grey, grey, np.ones_like(grey)]).ravel().tolist()
+    for img in (base, rough, norm):
+        img.pack()
+    log('leather grey gain', round(gain, 2))
 
-body = bpy.data.materials.new('BodyColor')
-body.use_nodes = True
-nt = body.node_tree
-bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
-uvn = nt.nodes.new('ShaderNodeTexCoord')
-mp = nt.nodes.new('ShaderNodeMapping')
-mp.inputs['Scale'].default_value = (2.5, 2.5, 2.5)
-nt.links.new(uvn.outputs['UV'], mp.inputs['Vector'])
-for img, sock, cs in ((base, 'Base Color', 'sRGB'), (rough, 'Roughness', 'Non-Color'), (norm, None, 'Non-Color')):
-    t = nt.nodes.new('ShaderNodeTexImage')
-    t.image = img
-    img.colorspace_settings.name = cs
-    nt.links.new(mp.outputs['Vector'], t.inputs['Vector'])
-    if sock:
-        nt.links.new(t.outputs['Color'], bsdf.inputs[sock])
-    else:
-        nm = nt.nodes.new('ShaderNodeNormalMap')
-        nm.inputs['Strength'].default_value = 0.6
-        nt.links.new(t.outputs['Color'], nm.inputs['Color'])
-        nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
-bsdf.inputs['Metallic'].default_value = 0.0
+    body = bpy.data.materials.new('BodyColor')
+    body.use_nodes = True
+    nt = body.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    uvn = nt.nodes.new('ShaderNodeTexCoord')
+    mp = nt.nodes.new('ShaderNodeMapping')
+    mp.inputs['Scale'].default_value = (2.5, 2.5, 2.5)
+    nt.links.new(uvn.outputs['UV'], mp.inputs['Vector'])
+    for img, sock, cs in ((base, 'Base Color', 'sRGB'), (rough, 'Roughness', 'Non-Color'), (norm, None, 'Non-Color')):
+        t = nt.nodes.new('ShaderNodeTexImage')
+        t.image = img
+        img.colorspace_settings.name = cs
+        nt.links.new(mp.outputs['Vector'], t.inputs['Vector'])
+        if sock:
+            nt.links.new(t.outputs['Color'], bsdf.inputs[sock])
+        else:
+            nm = nt.nodes.new('ShaderNodeNormalMap')
+            nm.inputs['Strength'].default_value = 0.6
+            nt.links.new(t.outputs['Color'], nm.inputs['Color'])
+            nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+    bsdf.inputs['Metallic'].default_value = 0.0
+    rough.name, norm.name = 'leather_roughness', 'leather_normal'
+    return body
 
 
 def plain(name, color, rough_v, metal):
@@ -260,8 +264,9 @@ def plain(name, color, rough_v, metal):
     return m
 
 
+body = plain('BodyColor', (1, 1, 1), 0.53, 0.0) if STUDIO else leather()
 visor = plain('Visor', (0.36, 0.62, 0.76), 0.1, 0.0)      # the crewmate's pale blue glass, opaque and glossy
-rim = plain('VisorRim', (0.42, 0.44, 0.47), 0.35, 0.8)     # the brushed-steel rim around it
+rim = plain('VisorRim', (1, 1, 1), 0.32, 0.0) if STUDIO else plain('VisorRim', (0.42, 0.44, 0.47), 0.35, 0.8)
 for ob in meshes:
     for slot in ob.material_slots:
         n = slot.material.name if slot.material else ''
@@ -273,7 +278,6 @@ with bpy.context.temp_override(object=main, active_object=main, selected_objects
 main.name = 'Crewmate_mesh'
 mesh = main.data
 mesh.name = 'Crewmate_mesh'
-rough.name, norm.name = 'leather_roughness', 'leather_normal'
 log('joined', main.name, 'vertices', len(mesh.vertices), 'triangles', sum(len(p.vertices) - 2 for p in mesh.polygons),
     'materials', [s.material.name for s in main.material_slots], 'shapes', [k.name for k in mesh.shape_keys.key_blocks])
 
@@ -335,6 +339,10 @@ def audit(where):
 
 
 drop_hands()
+if STUDIO:
+    # Smooth the full joined surface before glTF splits it into material primitives.
+    mesh.polygons.foreach_set('use_smooth', np.ones(len(mesh.polygons), dtype=np.bool_))
+    mesh.update()
 audit('joined, hands removed')
 log('shapes kept', [k.name for k in mesh.shape_keys.key_blocks], 'groups', len(main.vertex_groups))
 report['triangles'] = sum(len(p.vertices) - 2 for p in mesh.polygons)
@@ -358,6 +366,43 @@ log('height', round(z1 - z0, 4), 'scale', round(S, 3), 'seat contact', round(bot
 # bend spreads over the whole crease. Standing, nothing moves: these weights only matter once a joint turns.
 ev = np.array([e.vertices[:] for e in mesh.edges])
 deg = np.bincount(ev.ravel(), minlength=len(mesh.vertices)).astype(float)
+
+
+quads = np.array([p.vertices[:] for p in mesh.polygons], dtype=np.int32)
+
+
+def folded_quads(xyz):
+    # A twisted quad can hide behind a reasonable average face normal.
+    # Check both possible diagonals before the viewer triangulates it.
+    points = xyz[quads]
+    edges = np.roll(points, -1, axis=1) - points
+    corners = np.cross(edges, np.roll(edges, -1, axis=1))
+    agree = np.einsum('ijk,ijk->ij', corners[:, :2], corners[:, 2:])
+    return ~(agree > 0).all(axis=1)
+
+
+def relax_pack_seam():
+    # Two narrow quads on the top seam are twisted even at rest. Move only
+    # their corners towards their neighbours, preserving the shape key deltas.
+    seam = folded_quads(co) & (dom[quads] == 'Backpack').all(axis=1)
+    ids = np.unique(quads[seam])
+    if not len(ids):
+        return
+    neighbours = np.zeros_like(co)
+    np.add.at(neighbours, ev[:, 0], co[ev[:, 1]])
+    np.add.at(neighbours, ev[:, 1], co[ev[:, 0]])
+    offsets = .75 * (neighbours[ids] / deg[ids, None] - co[ids])
+    for i, offset in zip(ids, offsets):
+        delta = Vector(offset)
+        mesh.vertices[i].co += delta
+        for key in mesh.shape_keys.key_blocks:
+            key.data[i].co += delta
+        co[i] = mesh.vertices[i].co[:]
+    mesh.update()
+    log('pack seam', len(ids), 'vertices, maximum displacement (mm)', round(np.linalg.norm(offsets, axis=1).max() * S * 1000, 3))
+
+
+relax_pack_seam()
 
 
 def even_out(names, lo, hi, iters=120, k=0.6):
@@ -416,6 +461,48 @@ def backpack_to_hips(lo, hi):
 
 backpack_to_hips(0.16, 0.30)
 
+if STUDIO:
+    # Each of these helpers stays fixed with respect to its parent in every
+    # clip. Combine identical transforms before the four-joint glTF limit,
+    # otherwise the least important influence can jump across a face.
+    for name in (M+'LeftHipJoint', M+'RightHipJoint', 'Visor', 'Backpack'):
+        group = main.vertex_groups[name]
+        parent = main.vertex_groups[PAR[name]]
+        for v in mesh.vertices:
+            weight = next((e.weight for e in v.groups if e.group == group.index), 0.)
+            if weight:
+                parent.add([v.index], weight, 'ADD')
+        group.remove(list(range(len(mesh.vertices))))
+    # Fade the head's residual weight out below the chest, and the lower
+    # legs' above the knees. Preserve the sum at each vertex. No per-face
+    # discontinuities from picking a different fourth bone across an edge.
+    def fade_joint(name, begin, end):
+        group=main.vertex_groups[name]
+        parent=main.vertex_groups[PAR[name]]
+        for v in mesh.vertices:
+            w=next((e.weight for e in v.groups if e.group==group.index),0.)
+            if not w:continue
+            t=max(0.,min(1.,(v.co.z-begin)/(end-begin)))
+            give=w*t*t*(3.-2.*t)
+            if give<=0:continue
+            if t==1: group.remove([v.index])
+            else: group.add([v.index],w-give,'REPLACE')
+            parent.add([v.index],give,'ADD')
+    fade_joint(M+'HeadTop',.435,.355)
+    for side in ('Left','Right'):
+        fade_joint(M+side+'Leg',.085,.14)
+    # Blender keeps empty links to groups on some subdivided vertices.
+    for v in mesh.vertices:
+        groups=[(e.group,e.weight) for e in v.groups]
+        total=sum(w for _,w in groups if w>1e-6)
+        assert total>0
+        for group,w in groups:
+            if w<=1e-6:main.vertex_groups[group].remove([v.index])
+            else:main.vertex_groups[group].add([v.index],w/total,'REPLACE')
+    joints=max(len(v.groups) for v in mesh.vertices)
+    log('studio joints per vertex',joints)
+    assert joints<=4
+
 # 4. ---------------------------------------------------------------- clips
 ad = arm.animation_data_create()
 
@@ -456,7 +543,7 @@ def write_action(name, poses):
 
 rest_pose = {n: REST[n].copy() for n in DEF}
 rig = minion_clips.Rig(DEF, PAR, REL, REST, rest_pose)
-clips, walk_rate = crew_clips.author(rig, seat=SEAT / S, bottom=bottom, fps=FPS, log=log)
+clips = crew_clips.author(rig, seat=SEAT / S, bottom=bottom, fps=FPS)
 
 
 # the hands float: a pose may bring one into the bean or its legs (resting on the knees, waving by the head). Every frame
@@ -486,6 +573,40 @@ INV = np.array([np.array(REST[n].inverted()) for n in DEF], np.float32)
 def skin(pose, idx):
     A = np.array([np.array(pose[n]) for n in DEF], np.float32) @ INV           # bone skinning matrices
     return np.einsum('vb,bij,vj->vi', Wv[idx], A, co1[idx])[:, :3]
+
+
+# The ankle helper is above the rounded sole. Measure the deformed skin before
+# baking keys so the supporting boot, not the bone, touches the walking plane.
+def ground_stride(name):
+    sole = np.flatnonzero(co[:, 2] < z0 + .15)
+    heights, travel = [], []
+    previous = None
+    for frame, pose in enumerate(clips[name]):
+        points = skin(pose, sole)
+        low = float(points[:, 2].min() - z0)
+        # The two split-stride samples between toe-off and landing are airborne.
+        air = name == 'Run' and frame % 8 in (6, 7)
+        # A rounded boot rolls as it lands. Measure the displacement of the
+        # same patch of skin at both ends of each grounded interval. The
+        # lowest vertex alone changes identity, giving a false slide.
+        if previous is not None and not air:
+            i = np.argmin(previous[:, 2] + points[:, 2])
+            travel.append(float(points[i, 1] - previous[i, 1]))
+        previous = None if air else points
+        dz = max(0., .027 - low) if air else -low
+        if abs(dz) > 1e-7:
+            adjust = Matrix.Translation(Vector((0, 0, dz)))
+            for key in DEF:
+                pose[key] = adjust @ pose[key]
+        heights.append(round(float((low+dz)*S),5))
+    report.setdefault('soles', {})[name] = heights
+    speed = sum(travel) / len(travel) * FPS * S
+    log(name, 'sole heights (m)', heights, 'ground speed (m/s)', round(speed, 4))
+    return speed
+
+
+walk_speed = ground_stride('Walk')
+run_speed = ground_stride('Run')
 
 
 def inside(pose):
@@ -574,7 +695,7 @@ for p in mesh.polygons:
 pairs = np.array([f[:2] for f in edge_faces.values() if len(f) == 2])
 
 
-def normals():
+def normals(check_quads=False):
     bpy.context.view_layer.update()
     e = main.evaluated_get(bpy.context.evaluated_depsgraph_get())
     m = e.to_mesh()
@@ -582,22 +703,27 @@ def normals():
     m.polygons.foreach_get('normal', n)
     a = np.empty(nf)
     m.polygons.foreach_get('area', a)
+    invalid = 0
+    if check_quads:
+        xyz = np.empty(len(m.vertices) * 3)
+        m.vertices.foreach_get('co', xyz)
+        invalid = int(folded_quads(xyz.reshape(-1, 3)).sum())
     e.to_mesh_clear()
-    return n.reshape(-1, 3), a
+    return n.reshape(-1, 3), a, invalid
 
 
 arm.data.pose_position = 'REST'
-n0, a0 = normals()
+n0, a0, _ = normals()
 arm.data.pose_position = 'POSE'
 near = np.einsum('ij,ij->i', n0[pairs[:, 0]], n0[pairs[:, 1]]) > 0.5
 pairs = pairs[near & (a0[pairs[:, 0]] > 1e-9) & (a0[pairs[:, 1]] > 1e-9)]
 
 
-def folds():
-    n, a = normals()
+def folds(check_quads=False):
+    n, a, invalid = normals(check_quads)
     d = np.einsum('ij,ij->i', n[pairs[:, 0]], n[pairs[:, 1]])
     ok = a0 > 1e-9
-    return int((d < -0.17).sum()), float((a[ok] / a0[ok]).max()), float((a[ok] / a0[ok]).min())
+    return invalid + int((d < -0.17).sum()), float((a[ok] / a0[ok]).max()), float((a[ok] / a0[ok]).min())
 
 
 # the app's own turns over the clips, at the most it lays on this body (bend 0.5 and TURN, below), each alone and a
@@ -618,22 +744,27 @@ for name, act in actions.items():
     set_action(act)
     f0, f1 = (int(v) for v in act.frame_range)
     res = {'frames': f1 - f0 + 1, 'folds': 0, 'stretch': 1.0, 'shrink': 1.0, 'over': 0}
-    for f in range(f0, f1 + 1):
-        scene.frame_set(f)
-        k, st, sh = folds()
+    # Sample the weight transfer between walk keys too, including the loop seam.
+    walking = name == 'Walk'
+    samples = 4 if walking else 1
+    res['samples'] = (f1 - f0) * samples + 1
+    for i in range(res['samples']):
+        frame, sub = divmod(i, samples)
+        scene.frame_set(f0 + frame, subframe=sub / samples)
+        k, st, sh = folds(walking)
         res['folds'] = max(res['folds'], k)
         res['stretch'] = max(res['stretch'], round(st, 3))
         res['shrink'] = min(res['shrink'], round(sh, 3))
-        if (f - f0) % 4 == 0:                            # and the app's turns on top, every fourth frame of each clip
+        if walking or frame % 4 == 0:
             pb = arm.pose.bones[M + 'Spine']
             was = pb.rotation_quaternion.copy()
-            kind = 'walk' if name == 'Walk' else 'seat' if name.startswith(('Sit', 'Typing')) else 'stand'
+            kind = 'walk' if name in ('Walk', 'Run') else 'seat' if name.startswith(('Sit', 'Typing')) else 'stand'
             for turns in OVER[kind]:
                 q = was.copy()
                 for ax, ang in turns:
                     q = Matrix.Rotation(ang, 4, ax).to_quaternion() @ q
                 pb.rotation_quaternion = q
-                res['over'] = max(res['over'], folds()[0])
+                res['over'] = max(res['over'], folds(walking)[0])
             pb.rotation_quaternion = was
     checks[name] = res
     worst = max(worst, res['folds'], res['over'])
@@ -644,9 +775,8 @@ for pb in arm.pose.bones:
 report['checks'] = checks
 report['folds'] = worst
 
-walk_speed = walk_rate * S
 sit_lift = SEAT - bottom * S
-META = {'height': HEIGHT, 'walkSpeed': round(float(walk_speed), 3), 'sitLift': round(float(sit_lift), 3), 'seat': SEAT,
+META = {'height': HEIGHT, 'groundedStride': True, 'walkSpeed': round(float(walk_speed), 3), 'runSpeed': round(float(run_speed), 3), 'sitLift': round(float(sit_lift), 3), 'seat': SEAT,
         'bend': 0.5,
         'face': {'head': M + 'Spine', 'turn': TURN, 'moods': {'sad': 'SAD', 'angry': 'ANGRY'}, 'eyeHeight': round(eye_h, 3)}}
 report['extras'] = META
@@ -654,6 +784,8 @@ log('extras', META)
 if REPORT:
     with open(REPORT, 'w') as f:
         json.dump(report, f, indent=1)
+if checks['Walk']['folds'] or checks['Walk']['over']:
+    raise RuntimeError('Walk deforms the mesh: %s' % checks['Walk'])
 if SAVE:
     bpy.ops.wm.save_as_mainfile(filepath=SAVE, compress=True)
     log('saved', SAVE)

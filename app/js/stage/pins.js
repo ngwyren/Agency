@@ -13,7 +13,8 @@ function placePins() {
   const w = canvas.clientWidth,
     hh = canvas.clientHeight,
     agentPins = [],
-    compact = w < 560;
+    compact = w < 560,
+    small = pinsEl.parentElement.classList.contains('clean');
   pinsEl.classList.toggle('compact', compact);
   pinsEl.classList.toggle('tiny', !!G.fc && G.fc.h < 220);
   for (const p of pins) {
@@ -35,9 +36,9 @@ function placePins() {
   }
   agentPins.sort((a, b) => b.y - a.y); // keep name tags from sitting on top of each other
   const placed = [],
-    k = clamp(1 + (camera.zoom - 1) * 0.1, 1, 1.25),
-    TW = (compact ? 50 : 92) * k,
-    TH = 31 * k;
+    k = small ? clamp(0.82 + camera.zoom * 0.09, 0.84, 1.13) : clamp(1 + (camera.zoom - 1) * 0.1, 1, 1.25),
+    TW = (small ? 66 : compact ? 50 : 92) * k,
+    TH = (small ? 23 : 31) * k;
   for (const p of agentPins) {
     let dy = 0;
     for (let tries = 0; tries < 8; tries++) {

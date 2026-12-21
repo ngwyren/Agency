@@ -70,10 +70,10 @@ function tick(now) {
   ring.visible = !!sc;
   hoverRing.visible = !!hc;
   if (sc) {
-    ring.position.set(sc.root.position.x, G.floorY + 0.02, sc.root.position.z);
+    ring.position.set(sc.root.position.x, sc.root.position.y + 0.02, sc.root.position.z);
     ring.material.opacity = 0.75 + Math.sin(now / 260) * 0.2;
   }
-  if (hc) hoverRing.position.set(hc.root.position.x, G.floorY + 0.02, hc.root.position.z);
+  if (hc) hoverRing.position.set(hc.root.position.x, hc.root.position.y + 0.02, hc.root.position.z);
   if (!G.still) lifeTick(now);
   updateScreens(now);
   // no frame cap: every frame the browser offers is drawn, as fast as the screen refreshes (60, 120, 144 Hz...) and the

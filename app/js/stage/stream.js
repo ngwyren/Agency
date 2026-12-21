@@ -6,6 +6,7 @@ import { dpr } from './graphics.js';
 import { SHADOW_LAYER } from './lighting.js';
 import { wake } from './loop.js';
 import { C, prepMaterials, tameMaterials } from './materials.js';
+import { studioMaterials } from './studio.js';
 import { makeHob } from './hob.js';
 import { NAMES, parseGlb } from './office.js';
 import { engine } from './pipeline.js';
@@ -186,7 +187,8 @@ function makeStreamer(st, fetchFile, root) {
       }
       if (fine) unquantize(g.scene);
       prepMaterials(g.scene);
-      tameMaterials(g.scene);
+      if (st.look === 'cobalt') studioMaterials(g.scene, m.id);
+      else tameMaterials(g.scene);
       g.scene.updateMatrixWorld(true);
       const parts = [];
       g.scene.traverse(o => {
@@ -375,7 +377,7 @@ function makeStreamer(st, fetchFile, root) {
       /* A level's first draw uploads its textures and vertices and builds its shaders: several models arriving together
          cost a frame of 50-400 ms (mostly the textures), a visible hitch. So their textures go up a few a frame, and a
          level is drawn once all of its are there, one level a frame; until then the nearest level already drawn stands in. */
-      for (let px = 0, shown = false; arrived.length; ) {
+      for (let px = 0, shown = false; arrived.length;) {
         const [m, L, e] = arrived[0];
         if (m.lv[L] !== e) {
           arrived.shift(); // let go meanwhile
@@ -468,7 +470,7 @@ function makeStreamer(st, fetchFile, root) {
   const ready = (async () => {
     const todo = models.slice();
     const worker = async () => {
-      for (let m; (m = todo.shift()); ) {
+      for (let m; (m = todo.shift());) {
         await load(m, coarse);
         got++;
         if (note) {

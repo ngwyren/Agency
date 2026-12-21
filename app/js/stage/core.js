@@ -92,6 +92,9 @@ controls.mouseButtons = { LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.ROTATE, RIGHT: T.MO
 
 const G = {
   office: null,
+  rugs: [],
+  cobalt: false,
+  standing: false, // this layout has no seats, including at the meeting table
   floorY: 0,
   bounds: new T.Box3(),
   center: new T.Vector3(),

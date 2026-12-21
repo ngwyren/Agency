@@ -2,6 +2,8 @@
  * is drawn: every triangle of a seated person's skin against every triangle of the furniture round them (the middle level
  * of detail), and the length of the curve where the two cut each other. Before seats were measured and bodies fitted,
  * that was 3 to 17 metres per person at a desk (boots in the cushion, armrests through the hips, the belly in the desk).
+ * For the standing layout, check the same skin against the desks while typing and the table after walking to it.
+ * For a seated layout:
  *   at their desks      everyone, both bodies: no more than a graze, and the fit within its limits;
  *   steady              seated and settled, nobody's body moves more than a few millimetres from one frame to the next
  *                       (the lean to the keyboard apart, which comes and goes with typing);
@@ -239,7 +241,7 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
         d.sim(gap);
         for (const id of ids) {
           const c = chars[id];
-          if (!(c.w.sit > 0.9)) continue;
+          if (!G.standing && !(c.w.sit > 0.9)) continue;
           const m = await cuts(c);
           if (!out[id] || m.total > out[id].total) out[id] = m;
         }
@@ -270,6 +272,159 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
         if (done()) break;
       }
       return { most, spot };
+    }
+
+    if (G.standing) {
+      d.api.setAmbient(false);
+      const ids = Object.keys(chars);
+      const meeting = ids.filter(id => G.anchors['MEET_' + id]);
+      const issues = [];
+      if (d.chairs().length || d.spareSeats().length || d.places().some(p => p.sit)) issues.push('unexpected seating');
+      if (st.look === 'cobalt') {
+        if (Object.keys(st.models).some(k => /^plant-/.test(k)) || st.instances.some(o => /^plant-/.test(o.m)))
+          issues.push('unexpected plant in the standing studio');
+        if (
+          document.querySelectorAll('#pins .agent .tag .nm').length !== ids.length ||
+          document.querySelector('#pins .agent .tag .dot')
+        )
+          issues.push('expected one name and no dot on each badge');
+        const lenses = new Set();
+        for (const id of ids) {
+          const tint = {};
+          chars[id].model.traverse(o => {
+            if (o.isSkinnedMesh && o.visible) tint[o.material.name] = o.material.color.getHex();
+          });
+          if (tint.BodyColor !== 0xffffff || tint.VisorRim !== 0xffffff) issues.push(id + ' needs a white suit and rim');
+          if (tint.Visor == null || tint.Visor === 0xffffff || lenses.has(tint.Visor))
+            issues.push(id + ' needs a distinct tinted visor');
+          lenses.add(tint.Visor);
+        }
+        // Check the actual markers, including visits and hand-ins. Every hop
+        // between two designated stops must exist in the painted network.
+        const { spans, tiles, tracks, spacing } = await import('/js/stage/studio-routes.js');
+        const { pitch, columns, rows, offset } = tiles;
+        if (columns * pitch >= 22.4 || rows * pitch >= 16.4 || offset !== pitch / 2)
+          issues.push('the grid must leave a complete white perimeter');
+        const aligned = (n, step) => Math.abs(n / step - Math.round(n / step)) < 1e-5;
+        for (const { m, t } of st.instances) {
+          if (!aligned(t[12], pitch / 16) || !aligned(t[14], pitch / 16)) issues.push('off-grid asset ' + m);
+          if (!m.endsWith('-keyboard')) continue;
+          // All eight paired peripherals share the monitor axis. Check in the
+          // display frame so both desk rows and the rotated Mac are covered.
+          const screens = st.instances.filter(item => item.m + '-keyboard' === m);
+          const matched = screens.filter(({ t: u }) => {
+            const dx = t[12] - u[12],
+              dz = t[14] - u[14];
+            return Math.abs(dx * u[0] + dz * u[2]) < 0.001 && Math.abs(dx * u[8] + dz * u[10] - pitch / 4) < 0.001;
+          });
+          if (matched.length !== 1) issues.push('keyboard alignment at ' + t[12] + ',' + t[14]);
+        }
+        const key = p => Math.round(p.x * 10000) + ',' + Math.round(p.z * 10000);
+        const links = new Set();
+        for (const line of spans)
+          for (let j = 1; j < line.length; j++) {
+            const a = key(line[j - 1]),
+              b = key(line[j]);
+            links.add(a + '>' + b);
+            links.add(b + '>' + a);
+          }
+        if (
+          ['bk-water-dispenser', 'bk-water-bottle'].some(name => st.models[name] || st.instances.some(o => o.m === name)) ||
+          d.places().some(p => p.kind === 'coffee') ||
+          st.marks.ZONE_Pantry
+        )
+          issues.push('unexpected water prop or dispenser destination');
+        for (const { points, offset, orange } of tracks) {
+          let metres = 0;
+          for (let i = 1; i < points.length; i++) {
+            const a = points[i - 1],
+              b = points[i];
+            if (!links.has(key(a) + '>' + key(b))) issues.push('strip off the lane at ' + key(b));
+            metres += Math.hypot(b.x - a.x, b.z - a.z);
+          }
+          if (offset < 0 || offset + metres / spacing > 2.00001) issues.push('strip distance exceeds the flow map');
+          if (orange && (key(points[0]) !== key(points.at(-1)) || Math.abs(metres - 2 * spacing) > 1e-5))
+            issues.push('discontinuous orange loop');
+        }
+        const stops = [
+          ...ids.map(d.homeOf),
+          ...meeting.map(id => d.meetSpot(id)),
+          ...d.places(),
+          G.anchors.STAND_Report,
+          ...ids.map(id => G.nav.visitStop(id, d.seatOf(id))),
+        ];
+        const unique = [...new Map(stops.map(p => [key(p), p])).values()];
+        for (const a of unique)
+          for (const b of unique) {
+            if (a === b) continue;
+            const route = G.nav.path(a, b, false);
+            if (route.length < 2 || route.some((p, i) => i && !links.has(key(route[i - 1]) + '>' + key(p))))
+              issues.push('unmarked route from ' + key(a) + ' to ' + key(b));
+          }
+        // Reproduce the mid-aisle turn in both directions, including a
+        // reassignment between two waypoints on the way home.
+        const cj = chars.CJ,
+          home = d.homeOf('CJ'),
+          destination = d.meetSpot('CJ');
+        d.goHome('CJ');
+        d.sim(25);
+        const onLine = p =>
+          spans.some(line =>
+            line.some((b, i) => {
+              if (!i) return false;
+              const a = line[i - 1],
+                x = b.x - a.x,
+                z = b.z - a.z;
+              const t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.z - a.z) * z) / (x * x + z * z)));
+              return Math.hypot(p.x - a.x - t * x, p.z - a.z - t * z) < 0.002;
+            }),
+          );
+        for (const target of [destination, home]) {
+          d.goTo('CJ', target);
+          for (let frame = 0; frame < 720 && cj.path; frame++) {
+            if (target === home && frame === 133) d.goHome('CJ');
+            d.sim(1 / 30);
+            if (!onLine(cj.root.position)) {
+              issues.push('CJ left the marked aisle at ' + key(cj.root.position));
+              break;
+            }
+          }
+          if (cj.path || key(cj.root.position) !== key(target)) issues.push('CJ missed ' + key(target));
+        }
+      }
+      if (Object.values(G.anchors).some(a => a.sit)) issues.push('a standing anchor asks for a seated pose');
+      const check = (id, spot) => {
+        const c = chars[id],
+          a = spot === 'desk' ? d.seatOf(id) : d.meetSpot(id);
+        if (c.w.sit > 0.01 || c.tw.sit || c.seat || c.ch) issues.push(id + ' sat at ' + spot);
+        if (c.path || c.spot !== spot || Math.hypot(c.root.position.x - a.x, c.root.position.z - a.z) > 0.15)
+          issues.push(id + ' missed ' + spot);
+      };
+      for (const id of ids) d.goHome(id);
+      d.sim(25);
+      for (const id of ids) {
+        Object.assign(chars[id], { st: 'work', mode: 'type', modeUntil: Infinity });
+      }
+      d.sim(2);
+      for (const id of ids) {
+        check(id, 'desk');
+        const c = chars[id],
+          clip = c.current?.getClip();
+        if (!G.keys[id]?.glass || G.keys[id].top < 0.48 || G.keys[id].top > 0.54) issues.push(id + ' has no fitted keyboard');
+        if (clip?.name !== 'StandTyping' || clip.tracks.some(t => /hip|leg|foot/i.test(t.name)))
+          issues.push(id + ' typing with ' + clip?.name);
+      }
+      const desks = await worst(ids, 3, 0.67);
+      for (const id of meeting) {
+        const a = d.meetSpot(id);
+        d.goTo(id, { ...a, spot: 'meet' });
+        d.sim(0.75);
+      }
+      d.sim(30);
+      for (const id of meeting) check(id, 'meet');
+      const table = await worst(meeting, 2, 1.3);
+      if (ids.length !== 8 || meeting.length !== 7) issues.push('some desks or meeting spots were not checked');
+      return { standing: true, issues, desks, table };
     }
 
     // --- at their desks
@@ -445,6 +600,22 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
     return res;
   });
 
+  if (r.standing) {
+    for (const [place, cuts] of [
+      ['desk', r.desks],
+      ['meeting', r.table],
+    ]) {
+      for (const [id, cut] of Object.entries(cuts)) {
+        if (!(cut.total <= 0.01)) r.issues.push(id + ' at ' + place + ' intersects ' + cut.most);
+      }
+      console.log(place, Object.keys(cuts).length, 'people, worst cut (m)', Math.max(...Object.values(cuts).map(m => m.total)));
+    }
+    await browser.close();
+    srv.close();
+    if (errs.length || r.issues.length) throw new Error([...errs, ...r.issues].join('\n'));
+    console.log('standing: ok');
+    return;
+  }
   // --- the verdict
   const fails = [],
     cm = x => (x * 100).toFixed(1) + ' cm',

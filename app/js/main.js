@@ -70,7 +70,12 @@ async function loadManifestScene() {
         }
         return fetchBuf('scene/stream/' + f, label);
       };
-      await Stage.loadOffice(await fetchFile(st.shell, 'văn phòng 3D'), 'Văn phòng DMC', { st, fetchFile: f => fetchFile(f) });
+      await Stage.loadOffice(
+        await fetchFile(st.shell, 'văn phòng 3D'),
+        'Văn phòng DMC',
+        { st, fetchFile: f => fetchFile(f) },
+        man.standing === true,
+      );
       opened = true;
     } catch (e) {
       console.warn('stream office:', e);
@@ -88,7 +93,7 @@ async function loadManifestScene() {
       return fetchBuf('scene/' + model, 'văn phòng 3D');
     };
     try {
-      await Stage.loadOffice(await fetchOffice(), model);
+      await Stage.loadOffice(await fetchOffice(), model, null, man.standing === true);
     } catch (e) {
       Stage.useDefault();
       toast(

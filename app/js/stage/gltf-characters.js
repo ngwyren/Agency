@@ -5,7 +5,8 @@
    blender/export_minion.py and export_crewmate.py write them. How wide a person is, for keeping people apart, is measured off the model. */
 import { chairHands } from './chairs.js';
 import { chars } from './characters.js';
-import { T } from './core.js';
+import { G, T } from './core.js';
+import { studioCrew } from './studio.js';
 import { rigFace, unturnHead, updateFace } from './face.js';
 import { feelPose } from './feelings.js';
 import { disposeTree } from './geometry.js';
@@ -30,6 +31,7 @@ const CLIPS = [
   ['sitcheer', /sit.?cheer|seated.?cheer/i],
   ['type', /typ|keyboard|desk|work/i],
   ['sit', /sit/i],
+  ['run', /^run$/i],
   ['walk', /walk|run|jog/i],
   ['cheer', /cheer|danc|celebr|happy|victory/i],
   ['wave', /wave|greet|hello/i],
@@ -54,7 +56,10 @@ const num = (v, lo, hi, d) => (Number.isFinite(+v) && +v >= lo && +v <= hi ? +v 
 // the clip a person's state calls for; someone seated only ever gets a seated clip
 function clipFor(c) {
   const w = c.w;
-  if (w.walk > 0.5) return 'walk';
+  // The studio stride starts on contact. Trigger it as soon as the path
+  // advances, instead of waiting for the procedural walk weight to rise.
+  if (c.glb.groundedStride ? c.tw.walk && c.go > 0 : w.walk > 0.5)
+    return c.hurry && c.actions.run && c.actions.walk ? 'run' : 'walk';
   if (c.tw.sit > 0.5) {
     const seat = c.seatDeep ? 'sitdeep' : 'sit'; // a sofa or an armchair: legs out along the cushion
     if (w.cheer > 0.5) return seat + 'cheer';
@@ -63,7 +68,8 @@ function clipFor(c) {
   }
   if (w.cheer > 0.5) return 'cheer';
   if (w.wave > 0.5) return 'wave';
-  return w.talk > 0.5 ? 'talk' : 'idle';
+  if (w.talk > 0.5) return 'talk';
+  return G.standing && w.type > 0.5 && c.actions.standType ? 'standType' : 'idle';
 }
 /* How each walks, laid over the shared walk clip (WALKS, team/life.js). Read from the feet as the clip moves them: the
    one lower is the one stood on (stance, −1 left … +1 right). The whole body rocks over that foot, turned about the
@@ -121,9 +127,12 @@ function gait(c, dt) {
     up = i => (c.soles[i] < Infinity ? foot[i].y - c.soles[i] : 0),
     raw = clamp((up(0) - up(1)) / lift, -1, 1);
   c.stance += (raw - c.stance) * (1 - Math.exp(-dt * 16));
+  // The studio clips already transfer weight at the hips. Only add a little
+  // personal sway here so the boot doesn't tip off its supporting edge.
+  const style = c.glb.groundedStride ? 0.26 : G.standing && c.current === c.actions.run ? 0.34 : 1;
   const st = c.stance,
     side = Math.sign(foot[1].x - foot[0].x) || -1,
-    roll = -g.sway * st * side * walk * MECH.swing;
+    roll = -g.sway * st * side * walk * MECH.swing * style;
   // rocked over the standing foot: turned about its sole, which stays where it is (none of it left as st crosses 0)
   c.model.rotation.set(0, 0, roll);
   pivot.copy(foot[st > 0 ? 1 : 0]).setY(0);
@@ -135,7 +144,7 @@ function gait(c, dt) {
   hips.updateWorldMatrix(true, false);
   hips.getWorldQuaternion(hipsQ);
   c.root.getWorldQuaternion(rootQ);
-  ge.set(g.lean * walk, g.twist * st * walk * MECH.swing, 0);
+  ge.set(g.lean * walk * style, g.twist * st * walk * MECH.swing * style, 0);
   bend.setFromEuler(ge);
   hipsQ.invert().multiply(rootQ); // the person's frame, seen from the hips
   // kept as the clip left it, to go back before the next frame (unGait): the mixer writes a bone only when the clip's
@@ -160,13 +169,22 @@ function glbPose(c, dt, now) {
   const act = A[k] || (c.tw.sit > 0.5 && A.sit) || A.idle || Object.values(A)[0];
   if (act !== c.current) {
     act.reset();
-    act.time = ((c.seed * 0.618) % 1) * act.getClip().duration; // the team does not breathe, blink or step in time
-    act.fadeIn(BLEND).play();
-    if (c.current) c.current.fadeOut(BLEND);
+    // Choose a leading foot at touchdown, never a random point in the air.
+    const entering = c.glb.groundedStride && (act === A.walk || act === A.run),
+      leaving = c.glb.groundedStride && c.current && (c.current === A.walk || c.current === A.run),
+      fade = entering ? 0.12 : leaving ? 0.15 : BLEND;
+    act.time = (entering ? (Math.round(c.seed) % 2) * 0.5 : (c.seed * 0.618) % 1) * act.getClip().duration;
+    act.fadeIn(fade).play();
+    if (c.current) c.current.fadeOut(fade);
     c.current = act;
   }
-  if (A.walk) A.walk.timeScale = clamp((c.speed * c.go) / c.glb.walkSpeed, 0.5, 4); // the feet keep up with the walk (paceOf keeps it in reach)
+  // Include acceleration and braking. A minimum playback rate would move
+  // the supporting foot backwards when the crew waits or starts to move.
+  const minRate = c.glb.groundedStride ? 0 : 0.5;
+  if (A.walk) A.walk.timeScale = clamp((c.speed * c.go) / c.glb.walkSpeed, minRate, 4);
+  if (A.run) A.run.timeScale = clamp((c.speed * c.go) / c.glb.runSpeed, minRate, 4);
   if (A.type) A.type.timeScale = 1 + 0.35 * skillOf(S.growth[c.id]); // practised hands type quicker (team/growth.js)
+  if (A.standType) A.standType.timeScale = A.type.timeScale;
   // down onto a low seat or up onto a high one: the sitting clip is made for one seat height (seat), this seat's is seatTop;
   // and from there as the body itself was measured to need on this seat (seatfit.js): onto the cushion, clear of the backrest
   const lower = c.seatTop != null && c.glb.seat ? clamp(c.seatTop - c.glb.seat, -0.3, 0.2) : 0,
@@ -221,6 +239,8 @@ function useCharacterModel(id, gltf) {
     meta = gltf.scene.userData || {};
   const g = {
     height: num(meta.height, 0.3, 3, PERSON.height),
+    groundedStride: meta.groundedStride === true,
+    runSpeed: num(meta.runSpeed, 0.05, 5, PERSON.walkSpeed),
     walkSpeed: num(meta.walkSpeed, 0.05, 5, PERSON.walkSpeed),
     sitLift: num(meta.sitLift, -1, 1, PERSON.sitLift),
     seat: num(meta.seat, 0.2, 1, 0), // the seat height its sitting clip is made for (0: unknown, sit as made)
@@ -239,6 +259,11 @@ function useCharacterModel(id, gltf) {
     o.receiveShadow = true;
     o.frustumCulled = false;
     if (Array.isArray(o.material)) return;
+    const finish = (G.cobalt || G.standing) && studioCrew(o, id);
+    if (finish) {
+      o.material = finish;
+      return;
+    }
     if (o.material && /shirt|top|body.?col|cloth|uniform/i.test(o.material.name || '')) {
       const mm = o.material.clone();
       mm.color = new T.Color(WHO[id].hue);
@@ -262,7 +287,7 @@ function useCharacterModel(id, gltf) {
   c.root.add(model);
   c.proc.visible = false;
   c.glb = g;
-  c.top = g.height + 0.2;
+  c.top = g.height + (G.cobalt ? 0.135 : 0.2);
   c.face = face;
   if (c.bodyR0 === undefined) c.bodyR0 = c.bodyR;
   c.bodyR = trunkRadius(model, s) || c.bodyR0;
@@ -274,6 +299,14 @@ function useCharacterModel(id, gltf) {
     startAtZero(clip);
     const hit = CLIPS.find(([key, re]) => re.test(clip.name) && !c.actions[key]);
     if (hit) c.actions[hit[0]] = c.mixer.clipAction(clip);
+  }
+  if (c.actions.run && !c.actions.walk) c.actions.walk = c.actions.run;
+  // The supplied Typing clip lifts the pelvis onto a chair and swings both legs forward.
+  // Keep only the gestures above the hips. Feet stay in their standing rest pose, even while the clip fades in.
+  if (c.actions.type && c.actions.idle) {
+    const type = c.actions.type.getClip(),
+      gestures = type.tracks.filter(tr => /(?:Spine\d*|Neck|Head(?:Top)?|Arm|Hand\w*)\./i.test(tr.name));
+    if (gestures.length) c.actions.standType = c.mixer.clipAction(new T.AnimationClip('StandTyping', type.duration, gestures));
   }
   if (!Object.keys(c.actions).length && gltf.animations && gltf.animations[0])
     c.actions.idle = c.mixer.clipAction(gltf.animations[0]);

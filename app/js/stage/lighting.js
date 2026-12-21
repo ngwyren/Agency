@@ -61,6 +61,20 @@ function lookFor(custom) {
   // the floor and walls (baked, so they keep their own light) stay as bright as before. Turning the sky down further
   // made the room murky.
   scene.environment = custom ? studioEnv() : null;
+  sun.color.set(G.cobalt ? 0xfffbf5 : 0xfff0dc);
+  hemi.color.set(G.cobalt ? 0xc3e6ff : 0xf0f4ff);
+  hemi.groundColor.set(G.cobalt ? 0xa7bdea : 0xd4dae6);
+  fill.color.set(G.cobalt ? 0x98c5ff : 0xe4ebff);
+  shadowSpread.value.setScalar((G.cobalt ? 6.2 : SHADOW_SOFT) / sun.shadow.mapSize.x);
+  if (G.cobalt) {
+    scene.environmentIntensity = 0.3;
+    renderer.toneMapping = T.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    hemi.intensity = 0.53;
+    sun.intensity = 3.48;
+    fill.intensity = 0.54;
+    return;
+  }
   scene.environmentIntensity = custom ? 0.64 : 1;
   renderer.toneMapping = custom ? T.AgXToneMapping : T.NeutralToneMapping;
   renderer.toneMappingExposure = custom ? 1.25 : 1;
@@ -201,7 +215,7 @@ function setShadows(on) {
    one corner of the old 2048 texture, and High chosen while the app ran lost nearly all its shadows. */
 function setShadowMapSize(n) {
   sun.shadow.mapSize.set(n, n); // the refit (key cleared below) draws the new map
-  shadowSpread.value.setScalar(SHADOW_SOFT / n);
+  shadowSpread.value.setScalar((G.cobalt ? 6.2 : SHADOW_SOFT) / n);
   shadowFit.key = '';
   const rt = sun.shadow.map,
     im = rt && rt.depthTexture && rt.depthTexture.image;

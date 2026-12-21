@@ -204,7 +204,7 @@ function pickLook(c, f, now) {
     }
     return { kind: 'ahead', until: now + 1200 + Math.random() * 1800 };
   }
-  if (c.spot === 'desk' && c.w.sit > 0.5 && G.screens[c.id] && (working(c.st) || Math.random() < 0.5)) {
+  if (c.spot === 'desk' && (G.standing || c.w.sit > 0.5) && G.screens[c.id] && (working(c.st) || Math.random() < 0.5)) {
     if (!f.look || f.look.kind !== 'screen') f.readT0 = now;
     return { kind: 'screen', until: now + 2500 + Math.random() * 4000 };
   }

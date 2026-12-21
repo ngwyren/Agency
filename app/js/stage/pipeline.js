@@ -1,6 +1,6 @@
 /* DMC Render, the frame graph on the GPU: one scene pass, GTAO, SSR, TRAA, glow, SMAA, colour grade. */
 import { clamp } from '../lib/util.js';
-import { T, camera, renderer, scene } from './core.js';
+import { G, T, camera, controls, renderer, scene } from './core.js';
 import { gfx, gfxStart } from './graphics.js';
 import { setShadowMapSize } from './lighting.js';
 
@@ -133,6 +133,30 @@ function makeEngine() {
   let traa = null,
     resetIn = 0; // kept so its history can be dropped (see resetHistory)
   const beauty = finite(F.vec4(shaded.rgb.add(ssr), color.a));
+  // A shallow focus for the miniature, in metres from the plane through the orbit target. The orthographic
+  // depth buffer is linear. Read the resolved image so fine glass frames are stable even at the edge of focus.
+  const focus = F.uniform(new T.Vector2());
+  const miniature = image => {
+    const depth = preDepth.mul(camera.far - camera.near).add(camera.near);
+    const radius = F.smoothstep(1.75, 8, depth.sub(focus.x).abs()).mul(focus.y);
+    const step = F.vec2(radius).div(F.screenSize);
+    const source = traa.getTextureNode();
+    return F.Fn(() => {
+      const out = F.vec4(image.rgb, traa.a).toVar();
+      F.If(radius.greaterThan(0.12), () => {
+        let sum = traa;
+        const samples = level > 1 ? 16 : 8;
+        for (let i = 0; i < samples; i++) {
+          const r = Math.sqrt((i + 0.5) / samples),
+            angle = i * 2.399963;
+          const uv = F.screenUV.add(step.mul(F.vec2(Math.sin(angle) * r, Math.cos(angle) * r)));
+          sum = sum.add(source.sample(uv).level(0));
+        }
+        out.addAssign(sum.mul(1 / (samples + 1)).sub(traa));
+      });
+      return out;
+    })();
+  };
   const outputs = {
     // (RCAS sharpening after TRAA was tried here: the shading audit measured more grain and flicker on High, so no)
     2: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))).add(glow()),
@@ -148,7 +172,8 @@ function makeEngine() {
     // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
     // jittered and never averaged, so the office's outline used to crawl (the shading audit's flicker map lit it up red)
     const o = outputs[level]();
-    rp.outputNode = F.vec4(grade(o.rgb), traa ? traa.a : plainColor.a);
+    const picture = traa ? miniature(o) : o;
+    rp.outputNode = F.vec4(grade(picture.rgb), traa ? picture.a : plainColor.a);
     rp.needsUpdate = true;
     (level ? plain : main).renderTarget.dispose(); // the scene pass this level does not draw gives its GPU memory back
   }
@@ -166,6 +191,11 @@ function makeEngine() {
     },
     render() {
       if (resetIn && --resetIn === 0 && traa) traa.setSize(1, 1);
+      // Keep a close-up crisp, regardless of where it is on screen.
+      focus.value.set(
+        camera.position.distanceTo(controls.target),
+        G.cobalt ? (level > 1 ? 3.7 : 2.65) * clamp(3.2 - camera.zoom, 0, 1) : 0,
+      );
       rp.render();
     },
     // 0 while the view moves, 1 once it has rested: TRAA then keeps more history on pixels that do not move, so sub-pixel

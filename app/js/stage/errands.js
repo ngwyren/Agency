@@ -143,7 +143,9 @@ function placeHome(id) {
     prev = c.onArrive;
   c.path = null;
   c.onArrive = null;
-  c.dest = null;
+  c.dest = G.standing ? homeOf(id) : null; // restore the desk facing after a visitor leaves (faceTalker)
+  c.turnedTo = null;
+  c.ch = c.perch = null;
   c.root.position.set(a.x, G.floorY, a.z);
   c.yaw = c.tyaw = a.yaw || 0;
   c.w.sit = c.tw.sit = a.sit !== false ? 1 : 0;

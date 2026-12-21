@@ -23,7 +23,7 @@ const GO0 = 0.3,
 // how far along a walk of L metres (its last leg `last` long) someone is, every 1/30 s from setting off to arriving
 function walkCurve(L, last, speed) {
   const out = [0];
-  for (let d = 0, go = GO0; d < L && out.length < 9000; ) {
+  for (let d = 0, go = GO0; d < L && out.length < 9000;) {
     const rem = L - d;
     go = paced(go, rem <= last ? slowTo(rem) : 1, 1 / 30);
     d = Math.min(L, d + (speed * go) / 30);
@@ -69,6 +69,11 @@ function steer(c, ux, uz, now) {
       w2 = wx * wx + wz * wz,
       tca = w2 > 1e-6 ? (rx * wx + rz * wz) / w2 : 0;
     if (tca <= 0 || tca > 1.6 || (rx * ux + rz * uz) / d < -0.2) continue; // moving apart, far off, or behind us
+    // A stationary person beyond our next turn does not obstruct this aisle.
+    // Restrict the prediction to the part of the guide actually traversed.
+    const aim = c.path[c.pi];
+    if (aim.guide && !o.path && sp * tca > Math.hypot(aim.x - P.x, aim.z - P.z) && Math.hypot(aim.x - Q.x, aim.z - Q.z) >= space)
+      continue;
     const miss = Math.hypot(rx - wx * tca, rz - wz * tca);
     if (miss >= space) continue;
     const side = rx * rx0 + rz * rz0,
@@ -107,6 +112,9 @@ function passedBy(c) {
     const a = c.path[c.pi],
       b = c.path[c.pi + 1],
       past = (P.x - a.x) * (b.x - a.x) + (P.z - a.z) * (b.z - a.z) > 0;
+    // Stay on the sampled curve. Skip a missed sample only when avoidance
+    // has already carried us past it, not a quarter metre before a bend.
+    if (a.guide && !past) return;
     if (!(past || Math.hypot(P.x - a.x, P.z - a.z) < 0.25) || !nav.walkable(P.x, P.z) || !nav.los(P, b)) return;
     c.pi++;
     c.prog = null;
@@ -129,14 +137,26 @@ function inTheirWay(c, nx, nz) {
 }
 function stepAlong(c, dt, now) {
   passedBy(c);
-  const p = c.path[c.pi],
-    P = c.root.position,
+  const P = c.root.position;
+  let p = c.path[c.pi],
     dx = p.x - P.x,
     dz = p.z - P.z,
-    dist = Math.hypot(dx, dz),
-    end = c.pi === c.path.length - 1;
-  c.go = paced(c.go, end ? slowTo(dist) : 1, dt);
-  const step = c.speed * c.go * dt;
+    dist = Math.hypot(dx, dz);
+  c.go = paced(c.go, c.pi === c.path.length - 1 ? slowTo(dist) : 1, dt);
+  let step = c.speed * c.go * dt;
+  // A rounded turn can contain several short spans in one tick. Spend the
+  // rest of this frame's stride on the next span so the feet keep their pace.
+  while (p.guide && c.pi < c.path.length - 1 && dist <= step) {
+    step -= dist;
+    P.x = p.x;
+    P.z = p.z;
+    c.prog = null;
+    p = c.path[++c.pi];
+    dx = p.x - P.x;
+    dz = p.z - P.z;
+    dist = Math.hypot(dx, dz);
+  }
+  const end = c.pi === c.path.length - 1;
   if (dist <= step) {
     P.x = p.x;
     P.z = p.z;
@@ -274,11 +294,21 @@ function animateChar(c, dt, now) {
       moving = stepAlong(c, dt, now);
     }
   }
+  // Follow the top of a rug, easing onto the lip over the last few centimetres of a step.
+  if (G.rugs.length) {
+    const pos = c.root.position;
+    let y = G.floorY;
+    for (const { min, max } of G.rugs) {
+      const inside = Math.min(pos.x - min[0], max[0] - pos.x, pos.z - min[2], max[2] - pos.z);
+      y = Math.max(y, G.floorY + (max[1] - G.floorY + 0.00025) * clamp((inside + 0.19) / 0.11, 0, 1));
+    }
+    pos.y = y;
+  }
   if (!c.path) faceTalker(c); // standing and talking: turned to the other
   if (!moving) c.go = GO0; // the next walk sets off from a slower first step
   c.vx = moving ? Math.sin(c.tyaw) * c.speed * c.go : 0;
   c.vz = moving ? Math.cos(c.tyaw) * c.speed * c.go : 0;
-  const atDesk = c.spot === 'desk' && !c.path && c.w.sit > 0.5;
+  const atDesk = c.spot === 'desk' && !c.path && !c.turnedTo && (G.standing || c.w.sit > 0.5);
   if (atDesk && now > c.modeUntil) pickMode(c, now);
   c.tw.walk = moving ? 1 : 0;
   c.tw.type = atDesk && (working(c.st) || c.deskWork) && c.mode === 'type' ? 1 : 0;
@@ -297,10 +327,12 @@ function animateChar(c, dt, now) {
     if (Math.abs(d) > 0.004) settling = true;
     c.w[key] += key === 'sit' ? clamp(d * k, -most, most) : d * k;
   }
-  // turning: a critically damped spring, so a turn eases in and out instead of starting at full speed
+  // The short stride needs to face the path within the first footfall,
+  // including the turn away from a standing desk. Keep idle turns gentle.
+  const turn = moving && c.glb?.groundedStride ? 25 : TURN;
   for (let n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n, off; n > 0; n--) {
     off = angLerp(c.yaw, c.tyaw, 1) - c.yaw;
-    c.yawV += (TURN * TURN * off - 2 * TURN * c.yawV) * h;
+    c.yawV += (turn * turn * off - 2 * turn * c.yawV) * h;
     c.yaw += c.yawV * h;
   }
   c.root.rotation.y = c.yaw;
@@ -350,7 +382,7 @@ function animateChar(c, dt, now) {
   const s = Math.sin(c.phase),
     walk = c.w.walk,
     sit = c.w.sit,
-    typ = c.w.type * sit,
+    typ = c.w.type * (G.standing ? 1 : sit),
     talk = c.w.talk,
     cheer = c.w.cheer,
     wave = c.w.wave;
@@ -364,7 +396,7 @@ function animateChar(c, dt, now) {
     let ax = sg * s * 0.5 * sw;
     ax = lerp(ax, c.bodyR ? -1.0 : -0.32, sit * (1 - c.w.type));
     ax = lerp(ax, -1.08 + Math.sin(t * 19 + i * 2.1) * 0.07, typ);
-    ax = lerp(ax, c.bodyR ? -1.15 : -0.75, c.w.read * sit * 0.6);
+    ax = lerp(ax, c.bodyR ? -1.15 : -0.75, c.w.read * (G.standing ? 1 : sit) * 0.6);
     if (i === 1) {
       ax = lerp(ax, -2.15, c.w.sip);
       ax = lerp(ax, -0.6 - Math.abs(Math.sin(t * 3.2)) * 0.4, talk * (1 - typ));
@@ -378,7 +410,7 @@ function animateChar(c, dt, now) {
     lerp(Math.abs(Math.sin(c.phase)) * 0.045 * walk * MECH.bounce, c.sitY != null ? c.sitY : SIT_Y, sit) +
     Math.sin(t * 1.7 + c.seed) * 0.006 +
     Math.max(0, Math.sin(t * 10)) * 0.07 * cheer * (1 - sit) * MECH.jump;
-  c.torso.rotation.x = 0.06 * walk + 0.1 * c.w.read * sit;
+  c.torso.rotation.x = 0.06 * walk + 0.1 * c.w.read * (G.standing ? 1 : sit);
   c.head.rotation.x = Math.sin(t * 8.5) * 0.06 * talk + 0.22 * c.w.read + 0.4 * c.w.down;
   c.lookT = lerp(c.lookT, atDesk ? c.look : 0, 1 - Math.exp(-dt * 3));
   c.head.rotation.y = c.lookT + (1 - walk) * (1 - typ) * Math.sin(t * 0.37 + c.seed) * 0.12;

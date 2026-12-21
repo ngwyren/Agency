@@ -83,6 +83,9 @@ button {
   overflow: clip;
   background: radial-gradient(120% 95% at 55% 10%, #fff 0%, #f3f5f9 58%, #e5e9f1 100%);
 }
+#app.cobalt {
+  background: #fff;
+}
 #gl {
   position: absolute;
   inset: 0;
@@ -138,7 +141,10 @@ button {
 .clean #strip,
 .clean .viewctl,
 .clean .dock-wrap,
-.clean #pins,
+.clean #pins .zone,
+.clean #pins .bub,
+.clean #pins .quest,
+.clean #pins .tag .s,
 .clean #card,
 .clean #panel {
   display: none !important;

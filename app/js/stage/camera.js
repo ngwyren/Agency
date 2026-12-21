@@ -77,16 +77,24 @@ function tween(ms, fn, done, curve) {
   tweens.push({ t0: performance.now(), ms: REDUCE ? 1 : ms, fn, done, curve: curve || ease });
   wake();
 }
-function resetView(animate) {
+function resetView(animate, opening = false) {
   const tgt = G.center.clone();
-  tgt.y = G.floorY + 0.5;
-  const off = new T.Vector3().setFromSphericalCoords(60, 0.99, Math.PI / 4);
+  tgt.y = G.floorY + (G.cobalt ? 1.15 : 0.5);
+  // The first view frames the team. Home, 0 and a double right click always show the entire plan.
+  const off = new T.Vector3().setFromSphericalCoords(60, G.cobalt ? 1.07 : 0.99, Math.PI / 4);
   const apply = () => {
     controls.target.copy(tgt);
     camera.position.copy(tgt).add(off);
     camera.zoom = 1;
     camera.lookAt(tgt);
     measureExtent();
+    if (opening) {
+      const staff = G.zoneCenter.staff || G.center;
+      controls.target.set(staff.x - 1.49, G.floorY + 1, staff.z - 1.34);
+      camera.position.setFromSphericalCoords(60, 1.15, 0.775).add(controls.target);
+      camera.lookAt(controls.target);
+      camera.zoom = 2.14;
+    }
     layoutCamera();
     controls.update();
   };

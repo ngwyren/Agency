@@ -4,7 +4,7 @@
    this browser. key, group, label, min, max, step, default, unit ('' = an on/off switch) */
 const MECH_DEFS = [
   ['walk', 'Đi lại', 'Tốc độ đi bộ', 0.4, 3.5, 0.1, 0.9, 'm/s'],
-  ['hurry', 'Đi lại', 'Tốc độ khi đi xa hơn 9 m', 0.4, 4, 0.1, 1.2, 'm/s'],
+  ['hurry', 'Đi lại', 'Tốc độ khi đi xa hơn 9 m', 0.4, 4, 0.1, 1.3, 'm/s'],
   ['space', 'Đi lại', 'Khoảng cách giữ với người khác', 0.45, 1.2, 0.05, 0.6, 'm'],
   ['avoid', 'Đi lại', 'Né nhau, không chen nhau ở cửa', 0, 1, 1, 1, ''],
   ['wander', 'Lúc rảnh', 'Ra pantry, sofa khi rảnh', 0, 1, 1, 1, ''],

@@ -199,7 +199,9 @@ async function physics(page, fails, notes) {
     for (const [k, a] of Object.entries(G.anchors)) {
       if (!/^(SEAT|MEET)_/.test(k)) continue;
       const fx = Math.sin(a.yaw || 0), fz = Math.cos(a.yaw || 0);
-      let front = Infinity; for (const y of [.5, .62, .7, .74, .78, .95]) front = Math.min(front, d.ray(a.x, G.floorY + y, a.z, fx, fz, 1.4, .28));
+      // The low meeting tabletop spans 50.5–51.5 cm at its centre joint.
+      // A ray at 50 cm alone can pass just below its bevel.
+      let front = Infinity; for (const y of [.5, .51, .62, .7, .74, .78, .95]) front = Math.min(front, d.ray(a.x, G.floorY + y, a.z, fx, fz, 1.4, .28));
       out.seats.push({ k, front: Number.isFinite(front) ? +front.toFixed(2) : null });
     }
     const B = G.bounds, fl = G.floorY, boxes = d.boxes(); out.copies = boxes.length;
@@ -249,12 +251,12 @@ async function physics(page, fails, notes) {
   const deep = r.legs.filter(l => l.out > 1 || l.in > 1);
   if (deep.length) fails.push(`paths through furniture (over 1 m): ${deep.map(l => `${l.tag} ${l.id} out ${l.out} in ${l.in}`).join('; ')}`);
   const blind = r.seats.filter(s => s.front == null);
-  if (blind.length) fails.push(`chairs with no desk or table ahead: ${blind.map(s => s.k).join(', ')}`);
+  if (blind.length) fails.push(`spots with no desk or table ahead: ${blind.map(s => s.k).join(', ')}`);
   for (const t of r.things) fails.push(`furniture ${t.why}: ${t.key} at ${t.at}` + (t.why === 'sinks' ? ` (${t.by} m under the floor)` : ` (${t.gap == null ? 'nothing' : t.gap + ' m'} under it, bottom at ${t.bottom} m)`));
   const R = r.rules;
   if (!R.clamped) fails.push('rules: values are not kept within their limits'); if (!R.saved) fails.push('rules: not saved'); if (!R.reset) fails.push('rules: reset did not restore the defaults');
   if (!(R.dust > 0)) fails.push('rules: no dust while walking'); if (!(R.confetti > 0)) fails.push('rules: no confetti on a cheer'); if (!R.pop) fails.push('rules: the name tag did not pop');
-  notes.push(`physics: ${r.seats.length} chairs, ${r.copies} furniture copies checked; longest way out of a chair ${Math.max(...r.legs.map(l => l.out))} m, into one ${Math.max(...r.legs.map(l => l.in))} m through furniture`);
+  notes.push(`physics: ${r.seats.length} desk and meeting spots, ${r.copies} furniture copies checked; longest way out of a spot ${Math.max(...r.legs.map(l => l.out))} m, into one ${Math.max(...r.legs.map(l => l.in))} m through furniture`);
   return r;
 }
 
@@ -311,6 +313,8 @@ async function runScene(sc, url, mock) {
       else if (bad.nan + bad.inf) notes.push(`${tag}: lit frame ${bad.w}x${bad.h} has ${bad.nan} NaN and ${bad.inf} infinite texels (made harmless before glow and TRAA): ` + bad.at.map(a => `${a.n} on ${a.what}`).join('; '));
       return s;
     };
+    await page.evaluate(() => window.__debug.api.reset());
+    await page.waitForTimeout(1000);
     await look('overview');
     if (sc.level >= 1) {
       const g = result.smearGuard = await smearGuard(page, 12, 'Jason');

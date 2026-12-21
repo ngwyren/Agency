@@ -217,6 +217,33 @@ Cách chạy và các thông số trong file (`height`, `walkSpeed`, `sitLift`, 
 File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công khai mà mô hình thường chứa asset có bản quyền.
 
 ## Văn phòng 3D (Blender 5.3)
+
+### Bản studio làm việc đứng
+
+Để chạy bản đã dựng, giải nén `Agency-Claude-3D.zip` vào thư mục gốc sau khi lấy mã nguồn. Xem [hướng dẫn mở cảnh](HANDOFF.md) để cập nhật artifact trên Claude.
+
+Bản này dùng `standing` trong `app/scene/scene.json` và `look` bằng `cobalt` trong `app/scene/stream.json`. Sơ đồ hiện tại có 28 mẫu nội thất với 56 vị trí, đã bỏ ghế, cây, máy nước cạnh cửa sổ và chai nước trên bàn. Phím **0** đưa camera về toàn phòng. Thẻ tên bằng HTML đi theo nhân vật trong bản web. Tám nhân vật dùng chung màu trắng sứ cho thân và ba lô. Mỗi người có một màu kính riêng trong `studioHues` ở `app/js/stage/studio.js` và `palette` ở `blender/finish_quads.py`. Bản web vẽ sơ đồ bảng bằng Canvas. Blender đóng gói bản tương ứng từ `blender/agenda.png`.
+
+Sàn trắng, khe gạch và tuyến đi lại dùng chung lưới vuông 0,90 m (24 cột và 17 hàng) trong `app/js/stage/studio-routes.js`. Khi đổi điểm đứng, cập nhật cả `marks` trong `stream.json` và đầu tuyến tương ứng. Bản web vẽ họa tiết từ `studio-art.js`. Blender dùng `blender/inlays.png` cho nền và `blender/ribbons.png` cho màn hình. Hai vạch cam chạy quanh bàn và các vạch xanh chạy trên ba nhánh. Đường đi và vạch sáng dùng chung các đỉnh của tuyến. Một vòng hiệu ứng kéo dài 12,5 giây (300 khung hình ở 24 fps), gồm năm nhịp sáng của các chấm xanh ngọc. Khi sửa tuyến, xuất lại các canvas `inlays` (3072 × 2304), `beaconMap` (1536 × 1152) và `flowMap` (2048 × 1536) từ `studio-art.js` lần lượt thành `inlays.png`, `beacons.png` và `flow.png` trong `blender/`. Hai bản đồ ánh sáng dùng dữ liệu màu tuyến tính.
+
+Các tệp mô hình và bản đồ ánh sáng được dựng cục bộ. Chạy từ thư mục gốc với Blender 5.3, Node.js, glTF Transform 4 (core, extensions và functions), meshoptimizer 1.3 và sharp. Dùng thư mục riêng cho các tệp tạo ra. Giữ lại bộ GLB nguồn tại `app/scene/stream`, gồm `shell.glb` và các mức `<tên mẫu>.0.glb` tới `<tên mẫu>.3.glb` từ bộ dữ liệu gốc.
+
+1. Chạy `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P blender/build_sideboard.py -- app/scene/stream` để tạo tủ với cánh phẳng và cạnh bo. Bản Blender dùng trực tiếp `Sideboard.blend`.
+2. Chạy `node blender/optimize_studio.cjs app/scene app/scene`. Công cụ đọc GLB nguồn, ghi các bản `studio-*.glb`, kiểm tra lại cả bốn mức rồi cập nhật danh mục. Giữ nguyên sơ đồ đang dùng khi chạy lại.
+3. Chạy `python blender/layout_studio.py app/scene` để căn 56 vật dụng, cửa và vị trí đứng theo lưới. Sau đó chạy `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P blender/bake_stream_light.py -- app/scene app/scene/stream --level 1 --samples 144` sau khi đổi vị trí đồ đạc.
+4. Chạy `blender -b --factory-startup --disable-autoexec <đường-dẫn-đến-amongus.blend> --python-exit-code 1 -P blender/export_crewmate.py -- app/scene/crew-office.glb --studio --save crew-office.blend` với tệp nhân vật riêng của dự án.
+5. Dựng và kiểm tra bản chỉnh sửa trong Blender bằng các lệnh dưới đây.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P blender/quad_meshes.py -- app/scene studio-pairs.blend --no-people --flat 0.00015
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P blender/finish_quads.py -- studio-pairs.blend app/scene crew-office.blend Agency-Quads.blend app/scene/stream/Sideboard.blend
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P blender/check_studio.py -- Agency-Quads.blend
+```
+
+Bản chỉnh sửa dùng mặt tứ giác và chia sẻ dữ liệu lưới giữa các bản sao. Các tấm mỏng như kính vẫn có thể có cạnh hở. Trình duyệt vẽ các tam giác của từng mức chi tiết. Dùng `node app/test/shading-audit.cjs` để kiểm tra nhấp nháy, `node app/test/shadow-test.cjs` để kiểm tra bóng khi lia camera và `node app/test/sit-test.cjs` để đo giao cắt lúc đứng.
+
+### Quy trình tạo bộ nguồn ban đầu
+
 Thư mục `blender/`:
 - **Văn phòng tải theo luồng (cách app dùng):** mỗi model giữ nguyên lưới gốc như tác giả thấy trong viewport. Mọi modifier được áp (Bevel, Solidify, Mirror, Array, Subdivision, Smooth by Angle), không giảm lưới.
   1. `blender -b --factory-startup -P build_office_plan.py -- --stream <thư mục> --glb <thư mục>/shell.glb` xuất ba thứ: `models/<id>.glb` (một file cho mỗi model), vỏ phòng `shell.glb` (tường, sàn, kính, ánh sáng nướng sẵn, điểm neo) và `layout.json` (chỗ đặt từng món). Bước nướng ánh sáng với model gốc mất khoảng 45 phút trên 4 nhân CPU và cần khoảng 9 GB RAM, nên chạy một mình. Cycles chỉ đọc texture ở cỡ tối đa 1024 px khi nướng (đổi bằng biến môi trường `DMC_TEX_LIMIT`), file texture gốc vẫn giữ nguyên.

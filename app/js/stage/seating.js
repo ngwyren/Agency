@@ -148,11 +148,13 @@ function seatYaw(x, z, pref, own) {
   return best;
 }
 function fitSpot(d) {
+  // A low desk or coffee table has the height of a seat. In a standing office it is always an obstacle.
+  if (d && d.sit && G.standing) d = { ...d, sit: false };
   if (!d || d.sit || !G.nav || !G.office || G.nav.isOpen(d.x, d.z)) return d;
   world.updateMatrixWorld(true);
   const h = rayDown(d.x, G.floorY + 1.3, d.z, 1.3),
     top = h ? 1.3 - h.d : 0;
-  if (top > 0.3 && top < 0.62) return { ...d, sit: true, yaw: seatYaw(d.x, d.z, d.yaw) };
+  if (!G.standing && top > 0.3 && top < 0.62) return { ...d, sit: true, yaw: seatYaw(d.x, d.z, d.yaw) };
   const cell = G.nav.nearestFree(...G.nav.cellOf(d));
   if (!cell) return d;
   const p = G.nav.centre(...cell);

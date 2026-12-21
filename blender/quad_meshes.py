@@ -308,7 +308,9 @@ def quadify(o, A, P):
         try: d02 = original(Q)
         except RuntimeError: bm.free(); raise
         Qr = np.where(d02[:, None], Q, np.roll(Q, -1, 1))             # corners in the order they will be numbered
-        undo = folds(P, A.rep[Qr])
+        # A concave quad can make the tessellator choose the other diagonal and
+        # invert a corner. Check both before letting a quad into the editable mesh.
+        undo = folds(P, A.rep[Qr]) | folds(P, A.rep[np.roll(Qr, 1, axis=1)])
         if FLAT > 0: undo |= bend(P, A.rep[Qr]) > FLAT
         for i in np.nonzero(undo)[0]:
             f = quads[i]; va, vb = (f.verts[0], f.verts[2]) if d02[i] else (f.verts[1], f.verts[3])
@@ -510,7 +512,9 @@ if want('room'):
     for o in list(room.all_objects):
         if o.name in hide: bpy.data.objects.remove(o, do_unlink=True)
         elif o.name in move:
-            dx, dz = move[o.name]; o.location.x += dx; o.location.y -= dz   # plan z is Blender -y
+            dx, dz, *dy = move[o.name]
+            o.location.x += dx; o.location.y -= dz  # plan z is Blender -y
+            if dy: o.location.z += dy[0]
     rows = convert_all(list(room.all_objects)); report['room'] = dict(total=total(rows), objects=rows); say('room', report['room']['total'])
 
 # the furniture: each model once, then every copy of it where stream.json puts it, sharing the one mesh

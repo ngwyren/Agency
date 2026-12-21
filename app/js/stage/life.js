@@ -207,6 +207,12 @@ function besideDesk(host, id) {
   const a = seatOf(host),
     yaw = a.yaw || 0,
     bodies = (chars[host].bodyR || 0.24) + ((chars[id] && chars[id].bodyR) || 0.24);
+  if (G.nav?.visitStop) {
+    const { x, z } = G.nav.visitStop(host, a);
+    if (!G.nav.isOpen(x, z) || Object.values(chars).some(o => Math.hypot(o.root.position.x - x, o.root.position.z - z) < 0.6))
+      return null;
+    return { x, z, yaw: Math.atan2(a.x - x, a.z - z), sit: false, spot: 'visit' };
+  }
   for (const [ang, r] of [
     [Math.PI / 2, 0.62],
     [-Math.PI / 2, 0.62],

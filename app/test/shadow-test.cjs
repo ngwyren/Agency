@@ -104,7 +104,36 @@ async function frames(page, n) { await page.evaluate(n => new Promise(r => { con
   // At the app's own sizes a texel is under a pixel here and even an unsnapped window barely shows.
   // (through the app's own setShadowMapSize: a resize that lost the shadow would fail the "in shadow" check below)
   await page.evaluate(() => window.__debug.shadowMapSize(512));
-  await page.evaluate(() => { const d = window.__debug, G = d.G(), c = d.camera(), ctl = d.controls(), a = G.anchors.SEAT_Tommy || G.center, r = c.position.distanceTo(ctl.target); ctl.target.set(a.x, G.floorY, a.z); c.position.set(a.x + r * .55, G.floorY + r * .7, a.z + r * .45); c.zoom = 2.6; c.updateProjectionMatrix(); c.lookAt(ctl.target); d.api.wake(60000); });
+  await page.evaluate(() => {
+    const d = window.__debug, G = d.G(), c = d.camera(), ctl = d.controls(), T = window.THREE;
+    const a = G.cobalt ? (G.zoneCenter.staff || G.center) : (G.anchors.SEAT_Tommy || G.center);
+    const r = c.position.distanceTo(ctl.target);
+    ctl.target.set(a.x, G.floorY, a.z);
+    c.position.set(a.x + r * .55, G.floorY + r * .7, a.z + r * .45);
+    c.zoom = G.cobalt ? 6 : 2.6;
+    c.updateProjectionMatrix();
+    c.lookAt(ctl.target);
+    if (G.cobalt) {
+      // The studio has little unbaked shadow on the bare floor. Add a calibration
+      // strip beside the desks for this test only, so a half-texel slip is visible
+      // under the softer filter. The same strip is in every compared frame.
+      const plate = new T.Mesh(new T.PlaneGeometry(2.6, 1.5),
+        new T.MeshStandardMaterial({color:0xadb5c6,roughness:1}));
+      plate.rotation.x = -Math.PI/2;
+      plate.position.set(a.x-.75, G.floorY+.012, a.z+1.9);
+      plate.receiveShadow = true;
+      const slats = new T.InstancedMesh(new T.BoxGeometry(.074,.06,1.2), new T.MeshBasicMaterial(), 14);
+      slats.layers.set(2); // the shadow-only layer in stage/lighting.js
+      slats.castShadow = true;
+      for (let i=0; i<14; i++) {
+        const matrix = new T.Matrix4().makeRotationY(.09);
+        matrix.setPosition(a.x-2.07+.18*i,G.floorY+.3,a.z+2.05);
+        slats.setMatrixAt(i,matrix);
+      }
+      G.office.add(plate,slats);
+    }
+    d.api.wake(60000);
+  });
   await page.waitForTimeout(6000);
   await page.waitForFunction(() => !window.__debug.api.info().stream.loading, null, { timeout: 300000 });
   await page.waitForTimeout(1500);

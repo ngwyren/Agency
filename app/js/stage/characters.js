@@ -54,9 +54,17 @@ const footBlob = (() => {
   return () => {
     if (!m) {
       const F = T.TSL;
-      g = new T.PlaneGeometry(0.78, 0.78).rotateX(-Math.PI / 2);
-      m = new T.MeshBasicNodeMaterial({ color: 0x1b2a4a, transparent: true, depthWrite: false });
-      m.opacityNode = F.smoothstep(0.5, 0.06, F.uv().sub(0.5).length()).mul(0.32);
+      g = new T.PlaneGeometry(0.92, 0.84).rotateX(-Math.PI / 2);
+      m = new T.MeshBasicNodeMaterial({ color: 0x243d74, transparent: true, depthWrite: false });
+      const d = F.uv().sub(0.5).length();
+      m.opacityNode = F.float(1)
+        .sub(F.smoothstep(0.06, 0.5, d))
+        .mul(0.35)
+        .add(
+          F.float(1)
+            .sub(F.smoothstep(0, 0.26, d))
+            .mul(0.18),
+        );
       shared.add(m);
     }
     const o = new T.Mesh(g, m);
@@ -176,8 +184,8 @@ function makeChar(t, k) {
     sitY: 0.17,
     top: 1.25,
     bodyR: 0.24, // how wide the body is (a glTF model's own is measured: gltf-characters.js), for keeping people apart
-    w: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
-    tw: { sit: 1, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
+    w: { sit: 0, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
+    tw: { sit: 0, type: 0, talk: 0, walk: 0, cheer: 0, down: 0, read: 0, sip: 0, wave: 0 },
     yaw: 0,
     tyaw: 0,
     yawV: 0, // how fast it is turning (movement.js)
@@ -218,7 +226,7 @@ function makeChar(t, k) {
     sq: 0,
     sqv: 0,
     moved: false,
-    sat: true,
+    sat: false,
     cheered: false,
     stepN: 0,
     popT: 0,
@@ -228,7 +236,6 @@ function makeChar(t, k) {
   const tag = h(
     'button',
     { class: 'tag', type: 'button', tabindex: '-1', onclick: () => api.onPick && api.onPick(t.id) },
-    h('i', { class: 'dot' }),
     h('b', { class: 'nm', text: t.id === 'You' ? 'Bạn' : t.id }),
     h('b', { class: 'ab', text: t.id === 'You' ? 'Bạn' : t.ab }),
     s,

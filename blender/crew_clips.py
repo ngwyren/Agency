@@ -12,10 +12,8 @@ import math
 
 from mathutils import Vector
 
-from minion_clips import FWD, X, Y, Z, L, R, add, b, frames, side
+from minion_clips import X, Y, Z, L, R, add, b, frames, side
 
-WALK_CYCLE = 0.6   # seconds a cycle (two steps) as written: short legs, quick steps
-KNEE_MAX = math.radians(20)   # the most a knee bends: past 25 degrees the stubs' skin folds
 SIT_LEG = (0.0, -1, -0.12)    # the legs on a seat: straight out along the cushion (splayed, the thighs meet the armrests), a little down
 HEAD_MAX = 0.15    # radians: the most HeadTop ever turns in a clip (the skin folds past 10 degrees, 0.17)
 
@@ -53,89 +51,67 @@ def seated(ops, lift):
         add(ops, b(s + 'Leg'), 'aim', side(SIT_LEG, s))
 
 
-def walk(rig, fps, seconds, log, body, swing=0.42, duty=0.58, roll=0.1, lift=0.006):
-    """The walk: short steps on straight legs, the bean rocking from foot to foot (a crewmate's waddle). A knee bent past
-    25 degrees folds the skin of these stubs, so each leg swings from the hip, nearly straight: on the ground the foot
-    slides back under the body at exactly the walking speed while the hips ride over it, as high as that leg holds them;
-    in the air it swings forward, the hips' roll lifting that side clear of the floor. Returns the poses and the speed
-    (rig units a second at the clip's own rate)."""
-    legs = {}
+def stride(rig, running):
+    """Two mirrored steps facing -Y. Walk exchanges support on the floor.
+    Run cuts contact short, with two airborne samples before the next landing.
+    """
+    thigh, shin, feet = {}, {}, {}
     for s in (L, R):
-        up, kn, an, toe = (rig.head_of(b(s + n)) for n in ('UpLeg', 'Leg', 'Foot', 'ToeBase'))
-        legs[s] = dict(ankle=an, l1=(kn - up).length, l2=(an - kn).length, d0=(an - up).length, half=abs(up.x),
-                       thigh=rig.local(b(s + 'UpLeg'), kn - up), shin=rig.local(b(s + 'Leg'), an - kn),
-                       foot=rig.local(b(s + 'Foot'), toe - an), sole=(toe - an).normalized())
-    d0 = legs[L]['d0']
-    reach = d0 * math.sin(swing)                  # how far ahead of the hip a foot lands, and behind it leaves
-    sway = 0.1 * legs[L]['half']
+        a, k, f, toe = [rig.head_of(b(s + n)) for n in ('UpLeg', 'Leg', 'Foot', 'ToeBase')]
+        thigh[s] = rig.local(b(s + 'UpLeg'), k - a)
+        shin[s] = rig.local(b(s + 'Leg'), f - k)
+        feet[s] = rig.local(b(s + 'Foot'), toe - f)
+    half = abs(a.x)
+    # Fore-aft angles from vertical. Carry the loaded boot back at an even
+    # pace, pick up the heel, pass the standing foot, then lead with the toe.
+    if running:
+        contact, yaw, rock, counter = 5, .095, .139, .088
+        reach = (.34, .207, .071, -.071, -.207, -.34, -.75, -1.025, -1.04, -.9, -.47, .24, .69, .87, .775, .54)
+        flex = (4, 7, 10, 9, 6, 4, 6, 9, 11, 12, 13, 12, 9, 6, 4, 4)
+    else:
+        # Short, quick steps. Let the whole bean tip over the support leg
+        # by reducing the counter-rotation instead of twisting the waist.
+        contact, yaw, rock, counter = 8, .078, .219, .116
+        reach = (.343, .238, .135, .037, -.058, -.151, -.245, -.345, -.453, -.63, -.69, -.54, .045, .47, .614, .51)
+        flex = (3, 6, 9, 10, 9, 8, 6, 4, 3, 6, 10, 13, 14, 10, 6, 4)
 
-    def phase(s, t):
-        return (t + (0.5 if s == R else 0)) % 1
-
-    def foot(s, t):
-        a = legs[s]['ankle']
-        ph = phase(s, t)
-        if ph < duty:
-            return Vector((a.x, a.y - reach + 2 * reach * ph / duty, a.z)), True
-        u = (ph - duty) / (1 - duty)
-        return Vector((a.x, a.y + reach - 2 * reach * (1 - math.cos(math.pi * u)) / 2, a.z + lift * math.sin(math.pi * u))), False
-
-    def upper(t, up=0.0):
+    poses = []
+    for i in range(17):
+        p = i % 16
+        phase = math.tau * (p - contact / 2) / 16
+        support, swing = math.cos(phase), -math.sin(phase)
         ops = {}
-        c = math.cos(2 * math.pi * t)
-        over = math.cos(2 * math.pi * (t - duty / 2))
-        add(ops, b('Hips'), 'move', Vector((sway * over, 0, up)))
-        add(ops, b('Hips'), 'turn', Z, -0.16 * c)
-        add(ops, b('Hips'), 'turn', Y, roll * over)
-        body(ops, t, c, over, 0.16, roll)
-        return ops
+        # Settle over each boot a little longer on the walk. Leave the
+        # forward timing alone to keep the contact patch from skating.
+        if not running:
+            support *= 1 + .13 * swing ** 2
+        shift = (.105 if running else .155) * half * support
+        add(ops, b('Hips'), 'move', Vector((shift, 0, 0)))
+        add(ops, b('Hips'), 'turn', Z, -yaw * swing)
+        # Bias the leading hip down a little at the walking handover. The
+        # sculpted toe is higher than the heel at equal and opposite angles.
+        land = 0 if running else .036 * swing
+        add(ops, b('Hips'), 'turn', Y, rock * support + land)
+        add(ops, b('Hips'), 'turn', X, .055 if running else .012)
+        add(ops, b('Spine'), 'turn', Z, (.119 if running else .07) * swing)
+        add(ops, b('Spine'), 'turn', Y, -counter * support - land)
+        add(ops, b('Spine'), 'turn', X, (.081 if running else .017) + .014 * math.cos(2 * phase + .24))
+        head(ops, X, -.026 if running else -.009)
+        for s, j, sign in ((L, p, 1), (R, (p + 8) % 16, -1)):
+            lean, bend = reach[j], math.radians(flex[j])
 
-    def solve(ops, P, t):
-        bends = []
-        for s in (L, R):
-            g = legs[s]
-            A, _ = foot(s, t)
-            H = P[b(s + 'UpLeg')].translation
-            D = A - H
-            d = min(D.length, 0.9995 * (g['l1'] + g['l2']))
-            u = D.normalized()
-            pole = (FWD - u * u.dot(FWD)).normalized()
-            ca = max(-1, min(1, (g['l1'] ** 2 + d * d - g['l2'] ** 2) / (2 * g['l1'] * d)))
-            th = u * ca + pole * math.sqrt(1 - ca * ca)
-            K = H + th * g['l1']
-            add(ops, b(s + 'UpLeg'), 'point', g['thigh'], th)
-            add(ops, b(s + 'Leg'), 'point', g['shin'], (H + u * d) - K)
-            add(ops, b(s + 'Foot'), 'point', g['foot'], g['sole'])
-            bends.append(math.degrees(th.angle((H + u * d) - K)))
-        return bends
+            # Sweep the unloaded boot in a small arc out from the hip.
+            # The extra angle and its velocity vanish at both handovers.
+            spread = .032 if running else .032 + .105 * max(0, -sign * support) ** 2
 
-    poses, knee, err = [], 0, 0
-    for t in frames(fps, seconds):
-        P = rig.pose(upper(t))
-        # the hips as high as the planted legs hold them: no higher than each reaches straight, no lower than each reaches
-        # with its knee bent KNEE_MAX; when the two cannot both be had (one foot far ahead, the other far behind), the
-        # front one, landing, is the one that bends
-        hi, lo = [], []
-        for s in (L, R):
-            A, planted = foot(s, t)
-            if not planted:
-                continue
-            g, H = legs[s], P[b(s + 'UpLeg')].translation
-            flat2 = (A - H).xy.length ** 2
-            bent = g['l1'] ** 2 + g['l2'] ** 2 + 2 * g['l1'] * g['l2'] * math.cos(KNEE_MAX)
-            hi.append(math.sqrt(max(0, (0.9995 * (g['l1'] + g['l2'])) ** 2 - flat2)) + A.z - H.z)
-            lo.append(math.sqrt(max(0, bent - flat2)) + A.z - H.z)
-        up = min(hi) if min(hi) >= max(lo) else max(lo)
-        ops = upper(t, up)
-        knee = max(knee, *solve(ops, rig.pose(ops), t))
-        pose = rig.pose(ops)
-        for s in (L, R):
-            err = max(err, (pose[b(s + 'Foot')].translation - foot(s, t)[0]).xy.length if foot(s, t)[1] else 0)
-        poses.append(pose)
-    speed = 2 * reach / (duty * seconds)
-    log('walk: leg', round(d0, 4), 'step', round(2 * reach, 4), 'most knee bend', round(knee, 1), 'deg; planted foot slip',
-        round(err, 5), 'speed', round(speed, 4), 'rig units/s')
-    return poses, speed
+            def axis(angle):
+                return Vector((sign * spread, -math.sin(angle), -math.cos(angle)))
+
+            add(ops, b(s + 'UpLeg'), 'point', thigh[s], axis(lean + .48 * bend))
+            add(ops, b(s + 'Leg'), 'point', shin[s], axis(lean - .52 * bend))
+            add(ops, b(s + 'Foot'), 'point', feet[s], Vector((0, -1, lean * .55 if j > contact else 0)))
+        poses.append(rig.pose(ops))
+    return poses
 
 
 def lap(ops, s):
@@ -143,22 +119,14 @@ def lap(ops, s):
     arms(ops, s, (0.45, -0.55, -0.7), (0.25, -0.85, -0.45))
 
 
-def author(rig, seat, bottom, fps, log=print):
-    """({clip name: [armature-space pose per frame]}, the walk's speed in rig units a second). seat: chair-top height,
+def author(rig, seat, bottom, fps):
+    """{clip name: [armature-space pose per frame]}. seat: chair-top height,
     bottom: where the bean rests on a seat at rest (rig units). Every clip loops: its last pose is its first."""
     lift = Vector((0, 0, seat - bottom + 0.004))
     clips = {}
 
     def clip(name, seconds, build):
         clips[name] = [rig.pose(build(t)) for t in frames(fps, seconds)]
-
-    def walk_body(ops, t, c, over, yaw, roll):
-        add(ops, b('Spine'), 'turn', Z, 0.8 * yaw * c)          # the bean faces ahead while the hips swing
-        add(ops, b('Spine'), 'turn', Y, -0.4 * roll * over)
-        add(ops, b('Spine'), 'turn', X, -0.06)                  # leaning into the walk
-        head(ops, Z, 0.15 * yaw * c)
-        for s, k in ((L, c), (R, -c)):                          # each hand swings with the opposite foot
-            arms(ops, s, (0.72, 0.3 * k, -0.62), (0.76, -0.1 + 0.42 * k, -0.52))
 
     def idle(t):
         ops = {}
@@ -239,7 +207,8 @@ def author(rig, seat, bottom, fps, log=print):
         add(ops, b('Spine'), 'turn', X, -0.06)
         return ops
 
-    clips['Walk'], speed = walk(rig, fps, WALK_CYCLE, log, walk_body)
+    clips['Walk'] = stride(rig, running=False)
+    clips['Run'] = stride(rig, running=True)
     clip('Idle', 4, idle)
     clip('Sit', 4, sit)
     clip('Typing', 2, typing)
@@ -251,4 +220,4 @@ def author(rig, seat, bottom, fps, log=print):
     clip('SitDeep', 4, sit)                     # on a sofa: the same, upright (seated)
     clip('SitDeepTalk', 2, lambda t: sit_talk(t, True))
     clip('SitDeepCheer', 2, sit_cheer)
-    return clips, speed
+    return clips

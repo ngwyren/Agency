@@ -1,0 +1,473 @@
+/* The DMC miniature. Apply the same finishes at every detail level, including levels first seen on zoom.
+   Stylized finishes use the same palette on every streamed mesh. */
+import { REDUCE } from '../lib/util.js';
+import { T } from './core.js';
+import { ctex } from './materials.js';
+import { inlays, ribbons, beaconMap, flowMap } from './studio-art.js';
+import { spacing } from './studio-routes.js';
+
+const studioHues = {
+  Michael: '#273961',
+  Tommy: '#2570ff',
+  CJ: '#ff5c52',
+  Niko: '#00bddd',
+  Franklin: '#ffbd17',
+  Jason: '#f56cb1',
+  Trevor: '#13aa50',
+  You: '#8951eb',
+};
+
+// Ceramic suits share one finish. A visor is opaque under its clear coat, so it
+// stays saturated over the white face. Put the reflections in the mesh's bind
+// coordinates: they follow the head through every bone pose and expression.
+function studioCrew(o, id) {
+  const src = o.material;
+  if (!src || !/^(BodyColor|Visor|VisorRim)$/i.test(src.name)) return null;
+  const F = T.TSL,
+    lens = /^Visor$/i.test(src.name),
+    frame = /^VisorRim$/i.test(src.name);
+  const m = new T.MeshPhysicalNodeMaterial({
+    name: src.name,
+    side: src.side,
+    color: lens ? studioHues[id] : 0xffffff,
+    roughness: lens ? 0.24 : frame ? 0.32 : 0.53,
+    metalness: lens ? 0.14 : 0,
+    clearcoat: lens ? 0.68 : 0.19,
+    clearcoatRoughness: lens ? 0.16 : 0.38,
+    envMapIntensity: lens ? 0.52 : 0.8,
+  });
+  const rim = F.pow(F.float(1).sub(F.normalView.z.clamp(0, 1)), 2.6);
+  if (frame) {
+    m.colorNode = F.mix(F.color(0x8196be), F.color(0xfcffff), F.smoothstep(-0.63, 0.64, F.normalWorld.y));
+    return m;
+  }
+  if (!lens) {
+    // Cool bounce on the turned-away side of the white porcelain. Keep the
+    // shoulder highlight soft and the edge clear against the pale floor.
+    const sky = F.smoothstep(-0.62, 0.67, F.normalWorld.y);
+    const height = F.smoothstep(0, 0.48, F.positionWorld.y);
+    const white = F.mix(F.color(0x99b3e2), F.vec3(1), sky.mul(0.68).add(height.mul(0.32)));
+    const edge = F.smoothstep(0.08, 0.87, rim).mul(sky);
+    m.colorNode = F.mix(white, F.color(0xa6badb), edge.mul(0.88));
+    m.emissiveNode = F.mix(F.color(0x597edb), F.color(0xb2c4de), sky).mul(rim.mul(0.3).add(0.024));
+    return m;
+  }
+  if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+  const { min, max } = o.geometry.boundingBox;
+  const uv = F.positionGeometry.xy.sub(F.vec2(min.x, min.y)).div(F.vec2(max.x - min.x, max.y - min.y).max(0.0001));
+  const tint = F.materialColor.rgb,
+    y = uv.y,
+    x = uv.x;
+  const band = F.smoothstep(0.58, 0.72, y.add(x.mul(0.16)).sub(F.normalView.x.mul(0.045)));
+  const spot = uv.sub(F.vec2(0.33, 0.742)).mul(F.vec2(5.2, 9.8)).length();
+  const glint = F.float(1).sub(F.smoothstep(0.54, 1.1, spot));
+  const foot = F.float(1).sub(F.smoothstep(0.0, 0.19, y));
+  m.colorNode = tint.mul(y.mul(0.76).add(0.22));
+  m.emissiveNode = tint
+    .mul(y.mul(0.46).add(0.21))
+    .add(F.mix(tint, F.vec3(1), 0.35).mul(band.mul(0.56)))
+    .add(F.vec3(1.5, 1.72, 1.84).mul(glint))
+    .add(F.mix(tint, F.vec3(0.65, 0.87, 1), 0.4).mul(rim.mul(0.3).add(foot.mul(0.42))));
+  return m;
+}
+
+function finish(model, name) {
+  if (!model) {
+    if (name === 'felt') return 0x3156e7;
+    if (name === 'trim') return 0xd6efff;
+    if (name === 'floor') return 0xffffff;
+  }
+  if (model.startsWith('kit-rug')) return 0x94baf8;
+  if (model.startsWith('kit-books')) return 0xccdfff;
+  if (model === 'kit-billy' && /Medium/.test(name)) return 0x62b3fc;
+  if (model === 'kit-reception' && /Wood/.test(name)) return 0x098bfa;
+  if (model === 'executive-office-desk' && /blue/.test(name)) return 0x58bdff;
+  if (model === 'bk-fluted-sideboard') {
+    if (/recess/i.test(name)) return 0x7495c3;
+    if (/lacquer/i.test(name)) return 0xb1cdf4;
+    if (/chrome/i.test(name)) return 0x9ab5dc;
+  }
+  if (model === 'bk-tv-55') return /plane/i.test(name) ? 0x0070f8 : 0x3c89ed;
+  if (/apple-imac|mac-studio/.test(model)) {
+    if (/second color|logo|black/i.test(name)) return 0x1662ed;
+    if (/screen|display/i.test(name)) return 0x839fe0;
+  }
+  if (model === 'bk-whiteboard' && /metal|aluminum|adjustment/i.test(name)) return 0x5380da;
+  if (model === 'bk-notebook' && /pen/i.test(name)) return 0xff8c61;
+  if (model === 'bk-notebook' || model === 'bk-calculator') return 0x92bdfa;
+  if (/keyboard/.test(model) && /keys|keyboard|mouse/i.test(name)) return 0x93c2ff;
+  if (/stand|frame|silver/i.test(name) && /apple-imac|mac-studio/.test(model)) return 0xd6e7ff;
+  if (/^bk-(ip-phone|ipad-stand|charger-stand)$/.test(model)) return 0xa0c9ff;
+  if (/notebook_mat_2|Buttons_Display/i.test(name)) return 0x729efe;
+  return 0xf2f6ff;
+}
+
+// The agenda follows the four existing paper notes. Use metres in the board's
+// local frame, before instancing, so it never slides when a level is swapped.
+function agenda(g, w, h) {
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = '#c3d7f6';
+  for (let x = 25; x < w; x += 25) for (let y = 25; y < h; y += 25) g.fillRect(x, y, 2.5, 2.5);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.strokeStyle = '#668ce3';
+  g.lineWidth = 6;
+  g.stroke(
+    new window.Path2D(
+      'M 245 156 H 590 m -17 -14 l 17 14 -17 14 M 170 218 Q 173 321 252 325 m -14 -16 l 14 16 -18 10 M 386 326 C 470 325 519 370 607 370 m -16 -15 l 16 15 -17 13 M 675 226 V 300 m -14 -16 l 14 16 14 -16',
+    ),
+  );
+  g.strokeStyle = '#a0b6e2';
+  g.lineWidth = 8;
+  g.stroke(new window.Path2D('M 263 432 H 408 M 263 461 H 374 M 263 490 H 320'));
+  for (const [i, colour] of ['#afd5ff', '#6aceee', '#4d73f3'].entries()) {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.roundRect(515 + 36 * i, 461 - 20 * i, 23, 33 + 20 * i, 6);
+    g.fill();
+  }
+}
+
+function studioMaterials(root, model = '') {
+  const finishes = new Map();
+  function paint(m) {
+    if (!m || !m.color || /^BAKED_/i.test(m.name)) return m;
+    if (finishes.has(m)) return finishes.get(m);
+    const F = T.TSL,
+      glass = m.transparent && m.opacity < 0.9,
+      color = glass ? 0x9ec7ff : finish(model, m.name);
+    const mat =
+      !model && (glass || m.name === 'felt')
+        ? studioPane(m.name)
+        : new T.MeshStandardNodeMaterial({
+            name: m.name,
+            side: m.side,
+            color,
+            roughness: glass ? 0.2 : 0.85,
+            metalness: 0,
+            transparent: glass,
+            depthWrite: !glass,
+            opacity: glass ? 0.26 : 1,
+          });
+    // The printed image on a cutout also supplies its outline. Keep only alpha.
+    if (m.alphaTest && m.map) {
+      mat.map = m.map;
+      mat.alphaTest = m.alphaTest;
+      mat.colorNode = F.vec4(F.color(color), F.materialColor.a);
+    }
+    if (model === 'bk-whiteboard' && m.name === 'Plane.004_Baked') {
+      const xy = F.positionGeometry.xy.sub(F.vec2(0, 1.33)).div(F.vec2(1.8, 1.2)).add(0.5);
+      mat.map = ctex(900, 600, agenda).tex;
+      const design = F.texture(mat.map, xy).rgb;
+      mat.colorNode = design;
+      mat.emissiveNode = design.mul(0.53);
+      mat.roughness = 0.36;
+    }
+    if (model === 'bk-whiteboard' && /^Paint /.test(m.name)) {
+      const paper = [0x47ccef, 0x829cff, 0xffaf79, 0x6b9aff][Number(m.name.match(/[0-9]+/)?.[0] || 0)];
+      mat.color.setHex(paper);
+      mat.emissive.setHex(paper).multiplyScalar(0.59);
+    }
+    const y = F.positionWorld.y;
+    if (model.startsWith('kit-rug')) {
+      const centre = F.positionGeometry.xz.div(F.vec2(0.8, 1.15)).abs();
+      const edge = F.max(centre.x, centre.y);
+      const margin = F.float(1).sub(F.smoothstep(0.003, 0.019, edge.sub(0.94).abs()));
+      mat.colorNode = F.mix(F.color(0x789fee), F.color(0xc1e3ff), margin);
+      mat.emissiveNode = mat.colorNode.mul(0.33);
+    }
+    if (model === 'kit-reception' && /Wood/.test(m.name)) {
+      const blue = F.mix(F.color(0x1637c1), F.color(0x5dbeff), F.smoothstep(0.045, 0.52, y));
+      const stripe = F.float(1).sub(F.smoothstep(0.005, 0.022, y.sub(0.452).abs()));
+      const foot = F.smoothstep(0.074, 0.095, y);
+      mat.colorNode = F.mix(F.color(0x9baee8), blue, foot);
+      mat.emissiveNode = blue.mul(0.18).add(F.vec3(0.67, 1.1, 1.35).mul(stripe));
+      mat.roughness = 0.26;
+    }
+    if (model === 'bk-tv-55' && /plane/i.test(m.name)) {
+      const uv = F.positionGeometry.xy.sub(F.vec2(0, 0.4055)).div(F.vec2(1.2292, 0.711)).add(0.5);
+      const offset = uv.sub(0.5).abs().sub(F.vec2(0.451, 0.427));
+      const panel = offset.max(0).length();
+      const bezel = F.smoothstep(0.025, 0.033, panel);
+      mat.map = ctex(768, 432, ribbons).tex;
+      const display = F.texture(mat.map, uv).rgb;
+      mat.colorNode = F.mix(display.mul(0.12), F.color(0x1d3b88), bezel);
+      mat.emissiveNode = display.mul(F.float(1).sub(bezel)).mul(0.9);
+      mat.roughness = 0.23;
+    }
+    if (model === 'bk-fluted-sideboard' && /lacquer/i.test(m.name)) {
+      const bevel = F.float(1).sub(F.smoothstep(0.003, 0.013, y.sub(0.785).abs()));
+      mat.colorNode = F.mix(F.color(0x8babee), F.color(0xdeeeff), F.smoothstep(0.18, 0.82, y));
+      mat.emissiveNode = F.vec3(0.46, 0.8, 1.1).mul(bevel.mul(0.52));
+      mat.roughness = 0.32;
+    }
+    if (!model && m.name === 'trim') {
+      const cap = F.smoothstep(2.45, 2.58, y),
+        base = F.float(1).sub(F.smoothstep(0.01, 0.17, y));
+      mat.colorNode = F.mix(F.color(0xcddeff), F.color(0x4673de), base);
+      mat.roughness = 0.21;
+      mat.metalness = 0.33;
+      mat.emissiveNode = F.vec3(0.57, 0.94, 1.14).mul(cap.mul(0.64).add(0.078));
+    }
+    if (model === 'apple-imac-2024' && /back silver/i.test(m.name)) {
+      const p = F.positionGeometry.xy;
+      const v = p.y.sub(0.275).add(p.x.mul(0.27));
+      const flare = F.smoothstep(0.085, 0.155, v).mul(0.145);
+      mat.colorNode = F.mix(F.color(0x86b4fd), F.color(0xf3fcff), F.smoothstep(0.065, 0.45, p.y));
+      mat.emissiveNode = F.vec3(0.76, 0.94, 1).mul(flare);
+      mat.metalness = 0.22;
+      mat.roughness = 0.31;
+    }
+    if (model === 'electric-desk') {
+      const edge = F.float(1).sub(F.normalWorld.y.abs());
+      const band = F.smoothstep(0.47, 0.48, y);
+      const white = F.mix(F.color(0xe9f4ff), F.color(0xffffff), F.smoothstep(0.14, 0.36, F.positionGeometry.z.abs()));
+      const blue = F.mix(F.color(0x1745cc), F.color(0x8cd8ff), F.smoothstep(0.477, 0.499, y));
+      mat.colorNode = F.mix(white, blue, edge.mul(band));
+      mat.emissiveNode = F.vec3(0.46, 0.79, 1.1).mul(edge.mul(band).mul(0.28));
+      mat.roughness = 0.37;
+    }
+    finishes.set(m, mat);
+    return mat;
+  }
+  root.traverse(o => {
+    if (o.isMesh && !o.userData.keep) o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
+  });
+}
+
+// Broad reflections on the panes and a narrower highlight on the laminated edges.
+// The gradient and the ridges are measured in metres so they line up across panes.
+function studioPane(name) {
+  const F = T.TSL,
+    p = F.positionWorld,
+    y = p.y,
+    divider = name === 'felt',
+    outside = name === 'window',
+    ribs = name === 'fluted_glass';
+  const m = new T.MeshStandardNodeMaterial({ name, side: T.DoubleSide, transparent: true, depthWrite: false, roughness: 0.26 });
+  const across = p.x.add(p.z),
+    angle = F.normalView.z.abs().clamp(0, 1);
+  const edge = F.pow(F.float(1).sub(angle), 3);
+  const stripe = across.add(y.mul(0.56)).add(F.normalView.x.mul(0.65)).mul(0.27).fract().sub(0.5).abs();
+  const reflection = F.float(1)
+    .sub(F.smoothstep(0.018, 0.108, stripe))
+    .add(
+      F.float(1)
+        .sub(F.smoothstep(0.008, 0.028, stripe.sub(0.143).abs()))
+        .mul(0.56),
+    );
+  if (outside) {
+    // A tall wash of sky light through the frosted exterior glazing.
+    const sky = F.mix(F.color(0x619dff), F.color(0xaff6ff), F.smoothstep(0.83, 1.62, y));
+    m.colorNode = F.vec3(0);
+    m.emissiveNode = F.mix(sky, F.vec3(1.54, 1.57, 1.61), F.smoothstep(1.07, 2.45, y)).add(reflection.mul(0.22));
+    m.opacityNode = F.float(0.88);
+  } else if (divider) {
+    // Etched upper glass, a blue laminated core and two fine polished edges.
+    const lip = F.smoothstep(0.829, 0.85, y),
+      x = p.x.div(1.8).add(0.5).fract().sub(0.5).abs().mul(1.8);
+    const cap = F.smoothstep(0.87, 0.899, x);
+    const strip = F.float(1).sub(F.smoothstep(0.002, 0.01, y.sub(0.57).abs()));
+    const core = F.mix(F.color(0x193acd), F.color(0x538df8), F.smoothstep(0.495, 0.687, y));
+    const frost = F.smoothstep(0.63, 0.845, y);
+    const glass = F.mix(core, F.color(0xd2f6ff), frost);
+    m.colorNode = F.mix(glass, F.color(0xd0eaff), cap);
+    m.emissiveNode = glass
+      .mul(0.19)
+      .add(F.vec3(0.72, 0.95, 1.18).mul(lip.add(cap.mul(0.22)).add(strip.mul(0.67))))
+      .add(reflection.mul(0.36));
+    m.opacityNode = F.float(0.94).sub(frost.mul(0.5)).add(lip.mul(0.43)).add(cap.mul(0.3)).min(1);
+  } else {
+    const fade = F.smoothstep(0.1, 2.42, y),
+      foot = F.float(1).sub(F.smoothstep(0.02, 0.6, y));
+    const blue = F.mix(F.color(0x1649db), F.color(0x9ee5ff), fade);
+    const top = F.smoothstep(2.51, 2.6, y);
+    m.colorNode = blue;
+    // The centre stays optically clear. A narrow sandblasted strip along
+    // the bottom catches the same moving reflection as the polished rim.
+    const satin = F.float(1).sub(F.smoothstep(0.29, 0.36, y));
+    const lip = F.float(1).sub(F.smoothstep(0.004, 0.023, y.sub(0.335).abs()));
+    const glint = reflection.mul(0.87).add(edge.mul(0.45)).add(top).add(lip.mul(0.78));
+    m.emissiveNode = blue.mul(0.33).add(F.vec3(0.84, 1, 1.12).mul(glint));
+    m.opacityNode = F.float(0.052)
+      .add(edge.mul(0.32))
+      .add(foot.mul(0.17))
+      .add(reflection.mul(0.138))
+      .add(top.mul(0.39))
+      .add(satin.mul(0.093))
+      .add(lip.mul(0.4))
+      .min(0.94);
+    if (ribs) {
+      const phase = across.mul(83),
+        fadeAtDistance = F.float(1).sub(F.smoothstep(1.6, 4.6, F.fwidth(phase)));
+      const ridge = phase.sin().mul(fadeAtDistance).mul(0.5).add(0.5);
+      const frost = F.float(1).sub(F.smoothstep(0.32, 2.15, y));
+      m.opacityNode = frost.mul(ridge.mul(0.15).add(0.074)).add(0.015);
+      m.emissiveNode = blue.mul(0.24).add(ridge.mul(ridge).mul(0.42));
+    }
+  }
+  return m;
+}
+
+// Diffuse light through broad openings, with soft penumbras at the lintels.
+// Project in room space to keep the pools fixed during a pan or orbit.
+function daylight(p) {
+  const u = p.x.add(p.z.mul(0.63)).add(p.y.mul(0.56));
+  const patch = (centre, halfWidth, feather) =>
+    T.TSL.float(1).sub(T.TSL.smoothstep(halfWidth - feather, halfWidth + feather, u.sub(centre).abs()));
+  return patch(-8.2, 1.16, 0.6)
+    .add(patch(-4.44, 0.79, 0.53))
+    .add(patch(-1.92, 0.33, 0.29).mul(0.72))
+    .add(patch(1.72, 1.48, 0.7))
+    .add(patch(4.33, 0.42, 0.4).mul(0.64))
+    .add(patch(8.64, 1.63, 0.9))
+    .clamp(0, 1);
+}
+
+function studioWall(map, tint) {
+  const F = T.TSL,
+    m = new T.MeshBasicNodeMaterial({ map, color: tint });
+  const y = F.positionWorld.y;
+  const bounce = F.mix(F.vec3(0.72, 0.78, 0.91), F.vec3(0.94, 0.956, 1), F.smoothstep(0.04, 2.9, y));
+  const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
+  m.colorNode = bounce.mul(value.min(1.19)).add(daylight(F.positionWorld).mul(0.13));
+  return m;
+}
+
+// Decode the lane once per fragment. Using distance along the actual arc
+// lets both ends of a strip turn the corner independently.
+function movingStrips(m, uv, base) {
+  const F = T.TSL;
+  m.flow = ctex(2048, 1536, flowMap).tex;
+  m.flow.colorSpace = T.NoColorSpace;
+  const field = F.texture(m.flow, uv).rgb;
+  const phase = F.dot(field.rg, F.vec2(512 / 257, 2 / 257));
+  const lane = field.b.mul(255).sub(128).div(127);
+  const t = REDUCE ? F.float(0.165) : F.time.div(12.5).add(0.165);
+  const along = phase.sub(t).add(0.5).fract().sub(0.5).abs().mul(spacing);
+  const across = F.float(1).sub(lane.abs()).mul(0.16);
+  const d = F.vec2(along.sub(0.12).max(0), across).length();
+  const warm = F.step(0, lane);
+  const ink = F.mix(F.vec3(0.024, 0.12, 1.32), F.vec3(1.55, 0.18, 0.009), warm);
+  const core = F.float(1).sub(F.smoothstep(0.021, 0.037, d));
+  const rim = F.float(1).sub(F.smoothstep(0.034, 0.048, d));
+  const halo = F.float(1).sub(F.smoothstep(0.01, 0.147, d));
+  const plate = F.mix(base, F.vec3(0.86, 0.94, 1.14), rim);
+  return F.mix(plate, ink, core).add(ink.mul(halo.mul(halo)).mul(0.58));
+}
+
+// White ceramic with fine stippling and the recessed route pattern.
+function studioFloor(m) {
+  const F = T.TSL,
+    p = F.positionWorld.xz,
+    pixel = F.fwidth(p).max(0.0001);
+  const footprint = F.max(pixel.x, pixel.y);
+  const stroke = (v, width) =>
+    F.float(1)
+      .sub(F.smoothstep(0, footprint.mul(0.62).add(width), v.abs()))
+      .mul(
+        F.float(width * 1.55)
+          .div(footprint)
+          .min(1),
+      );
+  const dots = p.div(0.1375).fract().sub(0.5).length().mul(0.1375);
+  const stipple = stroke(dots, 0.007).mul(F.float(1).sub(F.smoothstep(0.011, 0.042, footprint)));
+  // Use just the luminance of the baked skylight. The highest values stay under
+  // the glow threshold, and a little reflected light falls into the penumbra.
+  const value = F.dot(F.materialEmissive.rgb, F.vec3(0.2126, 0.7152, 0.0722));
+  const stripe = daylight(F.positionWorld);
+  const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe).mul(value.min(1.19));
+  const detail = F.vec3(1).sub(stipple.mul(0.195));
+  // The conductors are recessed artwork, never extra coplanar meshes.
+  m.map = ctex(3072, 2304, inlays).tex;
+  const uv = p.div(F.vec2(22.4, -16.8)).add(0.5);
+  const base = light.mul(F.texture(m.map, uv).rgb).mul(detail);
+  m.emissiveNode = base;
+  if (!REDUCE) {
+    // Mint contacts keep their independent 2.5 second pulse.
+    m.beacons = ctex(1536, 1152, beaconMap).tex;
+    m.beacons.colorSpace = T.NoColorSpace;
+    const lamp = F.texture(m.beacons, uv).rgb;
+    const strength = F.max(lamp.r, F.max(lamp.g, lamp.b));
+    const phase = F.time.mul((2 * Math.PI) / 2.5).sub(F.dot(p, F.vec2(0.87, 1.19)));
+    const pulse = F.smoothstep(-0.45, 0.92, F.sin(phase));
+    const dim = strength.mul(strength.mul(0.56).add(pulse.mul(0.42)));
+    const glow = lamp.mul(pulse).mul(strength.mul(1.9).add(0.84));
+    m.emissiveNode = base.mul(F.float(1).sub(dim)).add(glow);
+  }
+  m.emissiveNode = movingStrips(m, uv, m.emissiveNode);
+  m.metalness = 0;
+  m.roughnessNode = F.float(0.54);
+}
+
+// One instanced inset under the six existing worktops. Its bevel sits within
+// the worktop outline and is independent of the editable standing anchors.
+function deskLaminates(root, desks) {
+  if (!desks.length) return;
+  const F = T.TSL;
+  const g = new T.RoundedBoxGeometry(1.756, 0.15, 0.738, 3, 0.073);
+  g.scale(1, 0.064 / 0.15, 1);
+  const mat = new T.MeshStandardNodeMaterial({ color: 0x3965ed, roughness: 0.24, metalness: 0.13 });
+  const p = F.positionGeometry;
+  const glow = F.float(1).sub(F.smoothstep(0.001, 0.006, p.y.add(0.008).abs()));
+  const foot = F.float(1).sub(F.smoothstep(-0.026, -0.018, p.y));
+  const core = F.mix(F.color(0x1235c7), F.color(0x70c4ff), F.smoothstep(-0.012, 0.032, p.y));
+  mat.colorNode = F.mix(core, F.color(0xd2e7ff), foot);
+  mat.emissiveNode = core.mul(0.16).add(F.vec3(0.57, 0.85, 1.2).mul(glow.mul(0.59)));
+  const inset = new T.InstancedMesh(g, mat, desks.length);
+  inset.name = 'Desk | Acrylic';
+  inset.userData.noNav = true;
+  inset.receiveShadow = true;
+  const matrix = new T.Matrix4();
+  desks.forEach(({ min, max }, i) => {
+    matrix.makeTranslation((min[0] + max[0]) / 2, max[1] - 0.054, (min[2] + max[2]) / 2);
+    inset.setMatrixAt(i, matrix);
+  });
+  root.add(inset);
+}
+
+// A bevelled plinth and its soft contact shadow. They lie below the walking plane and never set navigation or framing.
+function studioBase(root, boxes) {
+  deskLaminates(
+    root,
+    boxes.filter(b => b.model === 'electric-desk'),
+  );
+  const floor = root.getObjectByName('BAKED_Floor');
+  if (!floor) return;
+  const bounds = new T.Box3().setFromObject(floor),
+    c = bounds.getCenter(new T.Vector3()),
+    s = bounds.getSize(new T.Vector3());
+  const add = (g, m, h) => {
+    const o = new T.Mesh(g, m);
+    o.position.copy(c);
+    o.position.y += h;
+    o.userData.noNav = true;
+    root.add(o);
+    return o;
+  };
+  const slab = (margin, h, y, color, glow) =>
+    add(
+      new T.RoundedBoxGeometry(s.x + 2 * margin, h, s.z + 2 * margin, 3, h * 0.46),
+      new T.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.12, emissive: color, emissiveIntensity: glow }),
+      y,
+    );
+  slab(0.12, 0.26, -0.32, 0x6d99e7, 0.03);
+  slab(0.095, 0.045, -0.186, 0x68e1ff, 1.8);
+  slab(0.11, 0.16, -0.09, 0xf6faff, 0.1);
+  const F = T.TSL,
+    m = new T.MeshBasicNodeMaterial({ color: 0x576276, transparent: true, depthWrite: false });
+  const reach = F.uv()
+    .sub(0.5)
+    .mul(F.vec2(s.x + 6, s.z + 6))
+    .sub(F.vec2(0.17, 0.1))
+    .abs()
+    .sub(F.vec2(s.x * 0.5 - 0.12, s.z * 0.5 - 0.12))
+    .max(0)
+    .length();
+  m.opacityNode = F.exp(reach.mul(-1.9)).mul(0.4);
+  const shadow = add(new T.PlaneGeometry(s.x + 6, s.z + 6).rotateX(-Math.PI / 2), m, -0.46);
+  shadow.renderOrder = -1;
+}
+
+export { studioMaterials, studioCrew, studioHues, studioFloor, studioWall, studioBase };

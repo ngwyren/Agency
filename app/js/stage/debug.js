@@ -55,7 +55,7 @@ function installDebugHooks() {
     sitAt: (id, key) => {
       const c = chars[id],
         a = G.anchors[key];
-      if (!c || !a) return false;
+      if (G.standing || !c || !a) return false;
       c.path = null;
       c.onArrive = null;
       c.root.position.set(a.x, G.floorY, a.z);

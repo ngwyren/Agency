@@ -94,10 +94,11 @@ const APP = path.join(__dirname, '..');
       y0 = G.floorY,
       B = G.bounds;
 
-    // 1. the rays seats are measured with, round every chair, stool and sofa
+    // 1. The rays seats are measured with, or the same rays around lowered desks in a standing office.
+    const target = G.standing ? /desk|reception|conference/i : /chair|sofa|stool|bench|armchair|couch/i;
     const seats = d
       .boxes()
-      .filter(b => /chair|sofa|stool|bench|armchair|couch/i.test(b.key))
+      .filter(b => target.test(b.key))
       .map(b => [(b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2]);
     const level = [],
       down = [];
@@ -106,15 +107,15 @@ const APP = path.join(__dirname, '..');
         const yaw = (k / 16) * Math.PI * 2,
           fx = Math.sin(yaw),
           fz = Math.cos(yaw);
-        for (const h of [0.72, 0.88]) level.push([x + fx * 0.05, y0 + h, z + fz * 0.05, -fx, 0, -fz, 0, 0.8]);
+        for (const h of [0.47, 0.49, 0.72, 0.88]) level.push([x + fx * 0.05, y0 + h, z + fz * 0.05, -fx, 0, -fz, 0, 0.8]);
         if (k % 4) continue;
         for (const h of [0.7, 0.8, 0.95, 1.1]) level.push([x + fx * 0.05, y0 + h, z + fz * 0.05, -fx, 0, -fz, 0, 0.8]);
         for (const h of [0.66, 0.8]) level.push([x, y0 + h, z, fx, 0, fz, 0.15, 1.2]);
         for (let s = 0; s <= 5; s++) down.push([x + fx * 0.05 * s, y0 + 1, z + fz * 0.05 * s, 0, -1, 0, 0, 1]);
       }
     }
-    compare('round the seats, level', level);
-    compare('round the seats, down (glass counts)', down, real);
+    compare('around workstations, level', level);
+    compare('around workstations, down (glass counts)', down, real);
 
     // 2. at random through the office
     const anyLevel = [],
@@ -159,11 +160,11 @@ const APP = path.join(__dirname, '..');
     compare('at random, straight down', anyDown, real);
     compare('at random, any way', anyWay);
 
-    // 3. a chair that has just been moved: the rays must meet it where it now is
-    const chair = G.stream.copies(k => /chair/i.test(k))[0];
-    if (chair) {
-      const p = new T.Vector3().setFromMatrixPosition(chair.M),
-        moved = chair.M.clone().setPosition(p.x + 0.31, p.y, p.z + 0.17),
+    // 3. a piece of furniture that has just been moved: the rays must meet it where it now is
+    const piece = G.stream.copies(() => true).find(cp => (G.standing ? /whiteboard/i.test(cp.id) : /chair/i.test(cp.key)));
+    if (piece) {
+      const p = new T.Vector3().setFromMatrixPosition(piece.M),
+        moved = piece.M.clone().setPosition(p.x + 0.31, p.y, p.z + 0.17),
         round = (cx, cz) => {
           const rays = [];
           for (let k = 0; k < 24; k++) {
@@ -174,14 +175,14 @@ const APP = path.join(__dirname, '..');
           for (let i = 0; i < 60; i++) rays.push([cx + between(-0.4, 0.4), y0 + 1.3, cz + between(-0.4, 0.4), 0, -1, 0, 0, 1.3]);
           return rays;
         };
-      quick([p.x, y0 + 0.8, p.z + 1, 0, 0, -1, 0, 2], solid); // (so the chair's place is known before it moves)
-      G.stream.move(chair.id, chair.i, moved);
+      quick([p.x, y0 + 0.8, p.z + 1, 0, 0, -1, 0, 2], solid); // (so the piece's place is known before it moves)
+      G.stream.move(piece.id, piece.i, moved);
       world.updateMatrixWorld(true);
-      compare('a chair just moved', [...round(p.x + 0.31, p.z + 0.17), ...round(p.x, p.z)]);
-      G.stream.move(chair.id, chair.i, chair.M);
+      compare('a piece of furniture just moved', [...round(p.x + 0.31, p.z + 0.17), ...round(p.x, p.z)]);
+      G.stream.move(piece.id, piece.i, piece.M);
       world.updateMatrixWorld(true);
-      compare('the chair put back', round(p.x, p.z));
-    } else out.noChair = true;
+      compare('the piece put back', round(p.x, p.z));
+    } else out.noMovable = true;
 
     // 4. made-up meshes of kinds the office does not have, well above the roof so nothing else is near
     const top = B.max.y + 20,
@@ -236,7 +237,7 @@ const APP = path.join(__dirname, '..');
     // 5. the spare seats: worked out once, and the same list again
     const s1 = d.spareSeats(),
       s2 = d.spareSeats();
-    out.seats = { count: s1.length, kept: s1 === s2 };
+    out.seats = { standing: G.standing, count: s1.length, kept: s1 === s2 };
     return out;
   }, +process.env.RAYS || 3000);
 
@@ -249,8 +250,8 @@ const APP = path.join(__dirname, '..');
     if (!s.hit) fails.push(`${name}: no ray met anything, so nothing was compared`);
   }
   for (const w of r.wrong) console.log('   differs:', JSON.stringify(w));
-  if (r.noChair) fails.push('no chair among the furniture to move');
-  if (!r.seats.count) fails.push('no spare seats found');
+  if (r.noMovable) fails.push('no movable furniture for the test');
+  if (r.seats.standing ? r.seats.count !== 0 : !r.seats.count) fails.push('spare seats do not match the layout');
   if (!r.seats.kept) fails.push('the spare seats were worked out again on the next call');
 
   // finer furniture loading (zoom in close) must not make the spare seats be worked out again

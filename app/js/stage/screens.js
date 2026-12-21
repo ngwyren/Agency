@@ -10,6 +10,7 @@
    by state. Repainted only when what is shown changes (twice a second at most while it moves). */
 import { chars } from './characters.js';
 import { G, T } from './core.js';
+import { studioHues } from './studio.js';
 import { seatOf } from './errands.js';
 import { FONT, ctex } from './materials.js';
 import { working } from '../state.js';
@@ -18,6 +19,7 @@ import { WHO } from '../team/team.js';
 
 const W = 320,
   H = 180;
+const screenHue = id => (G.cobalt && studioHues[id]) || WHO[id]?.hue || '#2f5bff';
 const GLOW = { done: '#0aac23', error: '#dc3c3d', wait: '#f2a600' };
 const BANNER = {
   done: ['#0aac23', '✓ Đã nộp kết quả'],
@@ -74,7 +76,7 @@ function chrome(g, id, title, hue) {
 
 // the app's own view: placeholders only, the topic names as headings or tabs
 function appView(g, id, s, topic, scroll, cursor) {
-  const hue = WHO[id] ? WHO[id].hue : '#2f5bff',
+  const hue = screenHue(id),
     sd = seedOf(topic || s.title);
   chrome(g, id, s.title, hue);
   g.font = `500 10px ${FONT}`;
@@ -182,7 +184,7 @@ function page(g, topic, sd, y0, scroll, cursor) {
 }
 // writing: the app's bar, then the last lines of what is being written
 function writing(g, id, s, t, cursor) {
-  const hue = WHO[id] ? WHO[id].hue : '#2f5bff';
+  const hue = screenHue(id);
   chrome(g, id, s.title, hue);
   g.fillStyle = hue;
   g.beginPath();
@@ -204,7 +206,7 @@ function writing(g, id, s, t, cursor) {
   }
 }
 function lock(g, id) {
-  const hue = WHO[id] ? WHO[id].hue : '#2f5bff',
+  const hue = screenHue(id),
     gr = g.createLinearGradient(0, 0, W, H);
   gr.addColorStop(0, '#0b1220');
   gr.addColorStop(1, hue + '55');
@@ -312,7 +314,7 @@ function paintScreen(id, now) {
   if (!panel(id, m)) {
     // not a flat panel: a glow by state, no picture
     const st = chars[id] ? chars[id].st : 'idle';
-    m.material.emissive.set(GLOW[st] || (working(st) ? WHO[id].hue : '#2a3a5c'));
+    m.material.emissive.set(GLOW[st] || (working(st) ? screenHue(id) : '#2a3a5c'));
     m.material.emissiveIntensity = working(st) || GLOW[st] ? 1.1 : 0.6;
     return;
   }

@@ -38,9 +38,13 @@ function paceOf(c, hurry) {
   const mood = c.feelMood,
     own = (WALKS[c.id] || WALKS.You).pace * (mood === 'tired' || mood === 'sleepy' ? 0.88 : mood === 'angry' ? 1.08 : 1),
     want = (hurry ? MECH.hurry : MECH.walk) * own,
-    clip = c.glb && c.actions && c.actions.walk && c.actions.walk.getClip();
-  if (!clip) return want;
-  return Math.min(want, (own * c.glb.walkSpeed * (hurry ? CADENCE.hurry : CADENCE.walk) * clip.duration) / 2);
+    run = hurry && c.actions?.run,
+    clip = (run || c.actions?.walk)?.getClip();
+  if (!clip || !c.glb) return want;
+  return Math.min(
+    want,
+    (own * (run ? c.glb.runSpeed : c.glb.walkSpeed) * (hurry ? CADENCE.hurry : CADENCE.walk) * clip.duration) / 2,
+  );
 }
 
 // read the rules, change some (the rest stay), or go back to the defaults

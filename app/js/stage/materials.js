@@ -54,13 +54,6 @@ const C = {
   light: mat(0xdde2ea, { roughness: 0.7 }),
   mid: mat(0xb3bccb, { roughness: 0.55 }),
   dark: mat(0x252c3d, { roughness: 0.45 }),
-  chair: mat(0xc6d2ea, { roughness: 0.85 }),
-  chairDark: mat(0x353d52, { roughness: 0.7 }),
-  pot: mat(0xf3f4f6, { roughness: 0.65 }),
-  soil: mat(0x6b5a4a, { roughness: 1 }),
-  leaf: mat(0x4caf7a, { roughness: 0.9, flatShading: true }),
-  leaf2: mat(0x2f8f5c, { roughness: 0.9, flatShading: true }),
-  sofa: mat(0xd3dbea, { roughness: 0.95 }),
   glass: (() => {
     const m = new T.MeshStandardMaterial({
       color: 0xd9e5ff,
@@ -126,30 +119,6 @@ function ctex(w, hh, draw) {
   return o;
 }
 const FONT = '"Be Vietnam Pro", system-ui, sans-serif';
-function plant(parent, x, z, s, y, rnd) {
-  const g = grp(parent, x, z, 0, y || 0);
-  g.scale.setScalar(s);
-  cyl(g, 0.21, 0.16, 0.44, 0, 0.22, 0, C.pot, 20);
-  cyl(g, 0.19, 0.19, 0.02, 0, 0.43, 0, C.soil, 16);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + rnd(),
-      r = 0.07 + rnd() * 0.12;
-    const b = new T.Mesh(new T.IcosahedronGeometry(0.17 + rnd() * 0.1, 0), i % 2 ? C.leaf : C.leaf2);
-    b.position.set(Math.cos(a) * r, 0.62 + rnd() * 0.45, Math.sin(a) * r);
-    b.rotation.set(rnd() * 3, rnd() * 3, 0);
-    b.castShadow = b.receiveShadow = true;
-    g.add(b);
-  }
-  return g;
-}
-function chair(parent, x, z, yaw, m = C.chair, tall = false) {
-  const g = grp(parent, x, z, yaw); // the sitter faces +Z in chair space
-  cyl(g, 0.27, 0.27, 0.025, 0, 0.02, 0, C.chairDark, 18);
-  cyl(g, 0.025, 0.025, 0.4, 0, 0.23, 0, C.mid, 8);
-  box(g, 0.5, 0.07, 0.48, 0, 0.45, 0, m, 0.03);
-  box(g, 0.48, tall ? 0.72 : 0.52, 0.07, 0, tall ? 0.86 : 0.76, -0.23, m, 0.03);
-  return g;
-}
 function screenMesh(parent, w, hh, x, y, z) {
   const m = new T.Mesh(
     new T.PlaneGeometry(w, hh),
@@ -270,7 +239,16 @@ function tameMaterials(root, skip) {
    without it a caster wheel's shadow meets the wheel on the floor instead of starting a few centimetres away. */
 function shadowCatcher(color, opacity) {
   const F = T.TSL,
-    m = new T.ShadowNodeMaterial({ color, opacity, transparent: true });
+    // A vertical wall shares the plane of its shadow receiver. A tiny depth
+    // bias keeps it stable when orbiting without writing over the opaque wall.
+    m = new T.ShadowNodeMaterial({
+      color,
+      opacity,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetUnits: -2,
+    });
   m.receivedShadowPositionNode = F.positionWorld.sub(
     F.normalWorld.mul(F.reference('normalBias', 'float', sun.shadow).sub(0.002)), // 2 mm left, for the catcher's own lift
   );
@@ -282,14 +260,12 @@ export {
   FONT,
   bakedFloor,
   box,
-  chair,
   ctex,
   cyl,
   grp,
   hitBox,
   lumFrom,
   mat,
-  plant,
   prepMaterials,
   screenMesh,
   shadowCatcher,

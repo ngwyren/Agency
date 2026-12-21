@@ -1,7 +1,23 @@
-# Bàn giao: việc còn dở (app văn phòng 3D, `app/`)
+# Bàn giao văn phòng 3D
 
-Cập nhật 21/12/2026. Mọi code đã ở nhánh `main`. Đọc `app/ARCHITECTURE.md` trước khi sửa: các luật tầng, chú thích đầu file
-và test cấu trúc ở đó.
+## Studio làm việc đứng
+
+Mã nguồn ở `app/`. Đọc `app/ARCHITECTURE.md` trước khi sửa. Bản đang dùng có `standing: true`, `look: "cobalt"`, 8 nhân vật và 56 vật dụng thuộc 28 mẫu. Sàn trắng, bàn làm việc đứng, kính nhân vật khác màu, thẻ tên trong và vạch sáng chạy theo tuyến. Đã bỏ ghế, cây, cây nước cạnh cửa sổ và chai nước trên bàn CJ.
+
+### Mở đúng cảnh trong Claude
+
+1. Dùng mã từ nhánh `codex/standing-office`. Giải nén **`Agency-Claude-3D.zip` ở thư mục gốc của repo**. Gói riêng chứa `app/scene/crew-office.glb`, các mức chi tiết và hai bản đồ ánh sáng trong `app/scene/stream/`, cùng năm ảnh cho Blender. Gói này không ghi đè mã nguồn hay JSON. Giữ các tệp nhị phân ngoài repo công khai.
+2. Từ gốc repo chạy `python -m http.server 8766 --bind 127.0.0.1 --directory app`, rồi mở <http://127.0.0.1:8766/>. Bấm **0** để xem toàn phòng. Kiểm tra bàn CJ và góc cửa sổ bên phải đều đã bỏ bình nước.
+3. Khi cập nhật artifact riêng của Claude, dùng nội dung `app/` và các tệp 3D đi kèm. Nếu lưu tệp lớn dưới dạng asset, ánh xạ đúng tên tệp vào `urls` trong `scene.json` cho nhân vật và `stream.json` cho nội thất. Dùng tên mới `crew-office.glb` và `studio-shell.glb`. Không chép đè hai JSON từ bộ gốc.
+4. Chạy `node app/test/structure-test.cjs`. Khi có Playwright và gói 3D, chạy thêm `node app/test/sit-test.cjs` và `node app/test/engine-test.cjs`. Quy trình dựng lại được mô tả ở mục “Bản studio làm việc đứng” trong README.
+
+Đường đi và ánh sáng dùng chung hình học trong `app/js/stage/studio-routes.js`. Màu và hiệu ứng nằm trong `studio.js` và `studio-art.js`. Khi đổi nội thất, giữ `blender/layout_studio.py` đồng bộ với `app/scene/stream.json`.
+
+---
+
+## Ghi chú cũ cho bản có ghế
+
+Các ghi chú bên dưới mô tả bản trước khi chuyển sang văn phòng đứng. Chỉ dùng để tra cứu nguồn model và lịch sử xử lý lỗi.
 
 ## Bối cảnh cần biết
 

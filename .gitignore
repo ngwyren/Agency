@@ -10,6 +10,13 @@ blender/DMC-Office-quads.json
 blender/quad-truoc-sau.png
 # 3D models usually hold licensed assets and this repo is public; zips are uploads/backups
 *.glb
+app/scene/stream/*.jpg
+# Generated studio maps are packed with the private 3D files.
+blender/agenda.png
+blender/beacons.png
+blender/flow.png
+blender/inlays.png
+blender/ribbons.png
 *.zip
 # engine test screenshots and report
 app/test/out/

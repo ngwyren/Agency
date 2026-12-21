@@ -1,6 +1,6 @@
 /* Shading audit: a graphics tester for the office, next to engine-test.cjs (which covers loading, levels, physics).
  *
- * For each graphics level (Low, Medium, High) and three views (whole office, desks up close, kitchen close-up) it hides
+ * For each graphics level (Low, Medium, High) and three views (whole office, desks up close, kitchen or printer close-up) it hides
  * the people, holds the camera still and takes four screenshots 1.5 s apart. With nothing moving, any change between them
  * is the renderer itself: anti-aliasing that never settles, noise that crawls, shadows that shimmer. It reports:
  *   flickOver4 / flickOver12  % of pixels whose brightness changes by more than 4 / 12 levels (of 255) between shots
@@ -66,12 +66,15 @@ async function stats(browser, pngs) {
     await page.goto(url + 'index.html');
     await page.waitForFunction(() => document.getElementById('stage-note').hidden && window.__debug.api && window.__debug.api.info().stream && !window.__debug.api.info().stream.loading, null, { timeout: 900000 });
     // nothing may move but the renderer: no wandering, people hidden
-    await page.evaluate(() => { const d = window.__debug, G = d.G(); G.ambient = false; for (const id in d.chars) d.chars[id].root.visible = false; });
-    for (const view of VIEWS) {
+    await page.evaluate(() => { const d = window.__debug, G = d.G(); G.ambient = false; for (const id in d.chars) d.chars[id].root.visible = false; document.getElementById('pins').hidden = true; });
+    const studio = await page.evaluate(() => !!window.__debug.G().cobalt);
+    for (const view of VIEWS.map(v => studio && v === 'kitchen' ? 'printer' : v)) {
       await page.evaluate(v => {
         const d = window.__debug, G = d.G(), c = d.camera(), ctl = d.controls();
         const poi = G.pois.find(p => /coffee|kitchen/i.test(p.key));
-        const at = v === 'desks' ? (G.anchors.SEAT_Tommy || G.center) : v === 'kitchen' ? (poi || G.center) : G.center;
+        const at = v === 'desks' ? (G.anchors.SEAT_Tommy || G.center)
+          : v === 'printer' ? { x: -3.3, z: -3.25 }
+          : v === 'kitchen' ? (poi || G.center) : G.center;
         G.follow = null; const dx = at.x - ctl.target.x, dz = at.z - ctl.target.z;
         ctl.target.x += dx; ctl.target.z += dz; c.position.x += dx; c.position.z += dz;
         c.zoom = v === 'overview' ? 1 : v === 'desks' ? 2.6 : 5; c.updateProjectionMatrix(); ctl.update(); d.api.wake(60000);

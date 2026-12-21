@@ -19,6 +19,8 @@ import { placeZoneTags } from './pins.js';
 import { engine } from './pipeline.js';
 import { rc, rcD, rcO, real, seatCache } from './seating.js';
 import { makeStreamer } from './stream.js';
+import { studioNav } from './studio-routes.js';
+import { studioMaterials, studioBase, studioFloor, studioWall } from './studio.js';
 import { A } from '../state.js';
 import { STAFF } from '../team/team.js';
 
@@ -134,6 +136,8 @@ function useOffice(built) {
   }
   Object.assign(G, {
     office: built.root,
+    standing: !!built.standing,
+    cobalt: !!built.cobalt,
     anchors: built.anchors,
     pois: built.pois,
     screens: built.screens,
@@ -148,6 +152,7 @@ function useOffice(built) {
   });
   world.add(built.root);
   lookFor(!!built.custom);
+  $('#app').classList.toggle('cobalt', G.cobalt);
   G.bounds.copy(boundsOf(built.root));
   if (G.bounds.isEmpty()) G.bounds.set(new T.Vector3(-10, 0, -8), new T.Vector3(10, 3, 8));
   G.bounds.getCenter(G.center);
@@ -155,6 +160,7 @@ function useOffice(built) {
   const size = G.bounds.getSize(new T.Vector3());
   G.radius = Math.max(4, Math.hypot(size.x, size.z) / 2);
   if (built.stream) kitchenWalls(built.root, built.stream);
+  if (G.cobalt) studioBase(built.root, built.stream?.boxes() || []);
   let tris = 0,
     meshes = 0;
   built.root.traverse(o => {
@@ -167,7 +173,9 @@ function useOffice(built) {
   G.tris = Math.round(tris);
   G.meshes = meshes;
   fitLights();
+  G.rugs = built.stream && G.standing ? built.stream.boxes().filter(b => /rug/i.test(b.model)) : [];
   G.nav = buildNav(built.root, G.bounds, G.floorY);
+  if (G.cobalt) G.nav = studioNav(G.nav);
   G.zoneCenter = {};
   for (const z of built.zones) G.zoneCenter[z.key] = { x: z.x, z: z.z };
   G.fallback = {};
@@ -191,7 +199,7 @@ function useOffice(built) {
   for (const id in cols) setColumn(id, null, 'idle');
   for (const id in chars) if (A[id]) api.agent(id, A[id]);
   G.fc = null;
-  resetView(false);
+  resetView(false, G.cobalt);
   $('#stage-note').hidden = true;
   pinsEl.style.visibility = '';
   api.boards(api.lastBoards || []);
@@ -373,7 +381,7 @@ function moveMarks(marks, anchors, zones, pois) {
 }
 /* Parts of the shell changed since it was made, by their node names as Blender wrote them. "shellHide": taken away, such
    as a screen divider left standing where a desk island was cleared (out of the scene, so nothing draws them or walks round
-   them). "shellMove": name → [dx, dz] metres along the floor, such as the divider of a desk island that moved. */
+   them). "shellMove": name → [dx, dz, optional dy] metres, such as the divider of a desk island that moved. */
 function fixShell(root, hide, move) {
   const gone = new Set(Array.isArray(hide) ? hide.filter(n => typeof n === 'string') : []),
     by = move && typeof move === 'object' ? move : {},
@@ -382,10 +390,11 @@ function fixShell(root, hide, move) {
     const name = String((o.userData && o.userData.name) || o.name),
       d = by[name];
     if (gone.has(name)) drop.push(o);
-    else if (Array.isArray(d) && d.length === 2 && d.every(Number.isFinite)) {
+    else if (Array.isArray(d) && (d.length === 2 || d.length === 3) && d.every(Number.isFinite)) {
       const k = o.parent ? o.parent.getWorldScale(new T.Vector3()).x || 1 : 1; // shell parts hang from the unrotated root
       o.position.x += d[0] / k;
       o.position.z += d[1] / k;
+      o.position.y += (d[2] || 0) / k;
       o.updateMatrixWorld(true);
     }
   });
@@ -473,7 +482,7 @@ function fitScreens(screens, st, anchors) {
      desk's top and front edge (the keyboard lies KB_IN in from it: blender/place_keyboards.py) and the keyboard's own footprint,
      which a typing Minion's body and hands must stay out of (reach.js) */
   for (const id in screens) {
-    const seat = anchors['SEAT_' + id];
+    const seat = anchors['SEAT_' + id] || anchors['STAND_' + id];
     if (!seat) continue;
     let best = null,
       bd = 1;
@@ -507,7 +516,21 @@ function fitScreens(screens, st, anchors) {
   }
   return keys;
 }
-async function loadOffice(buf, name, streamed) {
+/* The older one-file DMC backup has no manifest of furniture. Its named groups are still separate before mergeStatic.
+   Lower the desks from the floor, translating their equipment and screen panels together so their proportions stay intact. */
+function standingBackup(root) {
+  for (const o of [...root.children]) {
+    const name = o.userData.name || o.name;
+    if (/chair|sofa|stool|bench|couch|^plant[:-]/i.test(name) || /^kit:(coffee|rug|kitchen|dtable2?)$/i.test(name)) {
+      o.removeFromParent();
+    } else if (/^(desk|kit[:-]?(conf|dtable|reception))/i.test(name)) {
+      o.scale.y *= 0.7;
+    } else if (/^(Apple |SCREEN_|Divider)/i.test(name)) {
+      o.position.y -= 0.22;
+    }
+  }
+}
+async function loadOffice(buf, name, streamed, standing = false) {
   // streamed: { st: stream.json, fetchFile } when the furniture comes as separate files
   let gltf;
   try {
@@ -522,6 +545,7 @@ async function loadOffice(buf, name, streamed) {
   }
   const root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
   if (!root) throw new Error('File không có cảnh 3D nào.');
+  if (standing && !streamed) standingBackup(root);
   const rm = [];
   root.traverse(o => {
     if (o.isLight || o.isCamera) rm.push(o);
@@ -575,6 +599,7 @@ async function loadOffice(buf, name, streamed) {
   root.updateMatrixWorld(true);
   root.traverse(o => {
     const full = String((o.userData && o.userData.name) || o.name || '').trim();
+    if (streamed?.st.shellHide?.includes(full)) return;
     const m = /^(SEAT|STAND|MEET|POI|ZONE|DESK|SCREEN)[_\s.-]+(.+)$/i.exec(full);
     if (!m) return;
     const kind = m[1].toUpperCase(),
@@ -584,7 +609,7 @@ async function loadOffice(buf, name, streamed) {
       q = o.getWorldQuaternion(new T.Quaternion()),
       f = new T.Vector3(0, 0, -1).applyQuaternion(q),
       yaw = Math.atan2(f.x, f.z);
-    const spot = { x: p.x, z: p.z, yaw, sit: kind !== 'STAND' };
+    const spot = { x: p.x, z: p.z, yaw, sit: !standing && kind !== 'STAND' };
     if ((kind === 'SEAT' || kind === 'STAND') && id) {
       anchors[kind + '_' + id] = spot;
       found.push(kind + '_' + id);
@@ -649,6 +674,8 @@ async function loadOffice(buf, name, streamed) {
     fixShell(root, streamed.st.shellHide, streamed.st.shellMove);
   }
   prepMaterials(root);
+  const cobalt = streamed?.st.look === 'cobalt';
+  if (cobalt) studioMaterials(root);
   root.traverse(o => {
     if (o.isMesh) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -685,12 +712,15 @@ async function loadOffice(buf, name, streamed) {
       /floor/i.test(o.name) || /floor/i.test((src && src.name) || '')
         ? // polished floor: the baked light shows as is (emissive), and the surface still reflects (light highlights + SSR)
           bakedFloor(map, tint)
-        : new T.MeshBasicMaterial({ map, color: tint });
+        : cobalt
+          ? studioWall(map, tint)
+          : new T.MeshBasicMaterial({ map, color: tint });
+    if (cobalt && o.material.isMeshStandardNodeMaterial) studioFloor(o.material);
     if (src) src.dispose();
     o.castShadow = o.receiveShadow = false;
     o.userData.keep = true;
-    // the live shadow over the baked floor: a deep cool blue rather than grey, like shade lit by the sky
-    const catcher = new T.Mesh(o.geometry, shadowCatcher(0x1b2a4a, 0.4));
+    // Keep the studio's white tiles neutral, with a soft contact shadow.
+    const catcher = new T.Mesh(o.geometry, cobalt ? shadowCatcher(0x7286ab, 0.355) : shadowCatcher(0x1b2a4a, 0.4));
     catcher.position.y = 0.002;
     catcher.receiveShadow = true;
     catcher.visible = renderer.shadowMap.enabled;
@@ -724,6 +754,8 @@ async function loadOffice(buf, name, streamed) {
     boards: [],
     name: name || 'Mô hình của bạn',
     custom: true,
+    standing,
+    cobalt,
     floorY,
     found: [...seen],
     missing,
