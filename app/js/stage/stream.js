@@ -111,6 +111,7 @@ function makeStreamer(st, fetchFile, root) {
     smallOn = smallWanted(),
     movedAt = -1e9, // when the view last moved (update)
     moveFrom = -1e9, // when that move began
+    slidLast = false, // the picture slid in the last update
     workAt = -1e9, // when a piece of work last went through
     seenAt = 0, // when update last ran
     waiting = false; // the view is moving: finer levels are on hold
@@ -357,10 +358,14 @@ function makeStreamer(st, fetchFile, root) {
   }
   function update(now) {
     if (stopped) return false;
-    if (slide() > SLIP) {
-      if (now - movedAt >= REST) moveFrom = now;
+    const slid = slide() > SLIP;
+    if (slid) {
+      // a new move only after a frame that held still: on a slow machine (frames over REST ms) a view that keeps moving,
+      // such as one following someone who walks, used to start a "new move" every frame and never reached the trickle
+      if (!slidLast && now - movedAt >= REST) moveFrom = now;
       movedAt = now;
     }
+    slidLast = slid;
     const still = now - movedAt >= REST,
       go = still || (now - moveFrom > LONG && now - workAt >= TRICKLE),
       turns = still ? Math.min(6, Math.max(1, Math.round((now - seenAt) / PIECE))) : 1;
