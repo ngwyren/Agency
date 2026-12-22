@@ -87,8 +87,9 @@ Object.assign(controls, {
   rotateSpeed: 0.55,
   zoomSpeed: 1.1,
 });
-// left drag moves the office, the middle button (pressed, not rolled) and the right one turn it; the wheel zooms (input.js)
-controls.mouseButtons = { LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.ROTATE, RIGHT: T.MOUSE.ROTATE };
+// right drag moves the office, a left drag (and the middle button, pressed, not rolled) turns it; the wheel zooms (input.js).
+// Shift, Ctrl or Cmd with a left drag moves the office too (MapControls swaps the two while one is held)
+controls.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.ROTATE, RIGHT: T.MOUSE.PAN };
 
 const G = {
   office: null,

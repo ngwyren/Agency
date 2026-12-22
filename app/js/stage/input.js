@@ -50,9 +50,9 @@ function wheelZoom(cx, cy, notches) {
   if (!zRaf) zRaf = requestAnimationFrame(zoomStep);
 }
 /* touchpad, as on a MacBook: a pinch zooms at the cursor, two fingers sliding turn the view (sideways) and tilt it (up and
-   down), and moving the office is the left-button drag MapControls already does: on macOS that is a click-and-drag, or three
-   fingers once "Three-finger drag" is on in the system's trackpad settings (a page is never told about three fingers, the
-   system turns them into that drag); Shift with two fingers moves it too. A mouse wheel still zooms. A pinch comes as a
+   down), and the office is moved with Shift and two fingers, or with a right-button drag (on macOS: click with two fingers
+   and drag). A click-and-drag, or three fingers once "Three-finger drag" is on in the system's trackpad settings (a page is
+   never told about three fingers, the system turns them into a left-button drag), turns the view like a left mouse drag. A mouse wheel still zooms. A pinch comes as a
    wheel event with ctrlKey set (Chrome, Edge, Firefox) or as gesture events (Safari, which also reports the twist of the
    two fingers). Two-finger sliding is told from a wheel by its feel: sideways movement, fine or fractional steps, or the -3
    ratio Chrome and Safari give a touchpad; once seen, the rest of that swipe counts too. Caught before MapControls (capture

@@ -1,5 +1,5 @@
 /* Touchpad and mouse, as input.js reads them: a pinch zooms at the cursor, two fingers sliding turn and tilt the view, Shift
- * with two fingers and a left-button drag (macOS's three-finger drag) move the office, a mouse wheel zooms, Safari's
+ * with two fingers and a right-button drag move the office, a left-button drag (macOS's three-finger drag) turns it, a mouse wheel zooms, Safari's
  * gesture events zoom and twist. The gestures are made-up wheel, gesture and mouse events with the numbers a MacBook gives;
  * what a real trackpad sends beyond that (momentum, the system's own gestures) is not covered here.
  *   node test/input-test.cjs
@@ -42,6 +42,16 @@ const APP = path.join(__dirname, '..');
         r = Math.hypot(...o);
       return { x: t.x, z: t.z, theta: Math.atan2(o[0], o[2]), phi: Math.acos(o[1] / r), zoom: c.zoom };
     });
+  // wait until the view stops drifting: a drag's damping eases on for many frames, and a frame takes most of a second here
+  const still = async () => {
+    let prev = await view();
+    for (let i = 0; i < 60; i++) {
+      await page.waitForTimeout(300);
+      const v = await view();
+      if (Math.hypot(v.x - prev.x, v.z - prev.z) < 1e-4 && Math.abs(v.theta - prev.theta) < 1e-5) return;
+      prev = v;
+    }
+  };
   const wheel = (init, n = 1) =>
     page.evaluate(
       ([init, n]) => {
@@ -153,22 +163,38 @@ const APP = path.join(__dirname, '..');
     `moved ${Math.hypot(b.x - a.x, b.z - a.z).toFixed(3)} m, turned ${turn(a.theta, b.theta).toFixed(5)}`,
   );
 
-  // 5. three fingers on a MacBook (with "Three-finger drag" on) reach the page as a left-button drag
+  // 5. a right-button drag moves the office
   a = await view();
   await page.mouse.move(cx, cy);
-  await page.mouse.down();
+  await page.mouse.down({ button: 'right' });
   for (let i = 1; i <= 10; i++) await page.mouse.move(cx + i * 12, cy + i * 6);
-  await page.mouse.up();
+  await page.mouse.up({ button: 'right' });
   await settle(800);
   b = await view();
   check(
-    'a left-button drag (three-finger drag) moves the office',
+    'a right-button drag moves the office',
     Math.hypot(b.x - a.x, b.z - a.z) > 0.3 && near(turn(a.theta, b.theta), 0, 1e-3) && near(b.zoom, a.zoom, 1e-6),
     `moved ${Math.hypot(b.x - a.x, b.z - a.z).toFixed(3)} m, turned ${turn(a.theta, b.theta).toFixed(5)}`,
   );
 
+  // 5b. a left-button drag (and three fingers on a MacBook with "Three-finger drag" on) turns the view, not moves it
+  await still();
+  a = await view();
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(cx + i * 12, cy);
+  await page.mouse.up();
+  await still();
+  b = await view();
+  check(
+    'a left-button drag turns the view',
+    Math.abs(turn(a.theta, b.theta)) > 0.1 && Math.hypot(b.x - a.x, b.z - a.z) < 0.05 && near(b.zoom, a.zoom, 1e-6),
+    `turned ${turn(a.theta, b.theta).toFixed(3)}, moved ${Math.hypot(b.x - a.x, b.z - a.z).toFixed(3)} m`,
+  );
+
   // 6. a mouse wheel still zooms (a notch: whole 120s), once the last swipe is over
   await settle(600);
+  await still();
   a = await view();
   await wheel({ ...at, deltaY: -100, wheelDeltaY: 120 }, 2);
   // the zoom eases in a step per animation frame, and a frame takes most of a second here: wait for the steps, not the clock

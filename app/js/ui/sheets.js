@@ -225,13 +225,14 @@ function openScene() {
 }
 function openHelp() {
   const rows = [
-    ['Kéo chuột trái', 'Di chuyển văn phòng'],
-    ['Nhấn giữ chuột giữa (hoặc chuột phải, Shift) + kéo', 'Xoay góc nhìn'],
+    ['Kéo chuột phải (hoặc Shift + kéo chuột trái)', 'Di chuyển văn phòng'],
+    ['Kéo chuột trái (hoặc nhấn giữ chuột giữa + kéo)', 'Xoay góc nhìn'],
     ['Lăn chuột giữa', 'Phóng to, thu nhỏ'],
     ['Bấm đúp chuột phải', 'Về góc nhìn ban đầu'],
     ['Touchpad: chụm hai ngón ra, vào', 'Phóng to, thu nhỏ'],
     ['Touchpad: vuốt hai ngón', 'Xoay góc nhìn'],
-    ['Touchpad: kéo ba ngón, hoặc Shift + vuốt hai ngón', 'Di chuyển văn phòng'],
+    ['Touchpad: Shift + vuốt hai ngón, hoặc bấm hai ngón rồi kéo', 'Di chuyển văn phòng'],
+    ['Touchpad: nhấn giữ rồi kéo, hoặc kéo ba ngón', 'Xoay góc nhìn'],
     ['W A S D hoặc phím mũi tên', 'Di chuyển'],
     ['Q và E', 'Xoay 45 độ'],
     ['Bấm vào một người', 'Xem họ đang làm gì, giao việc riêng'],

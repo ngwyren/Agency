@@ -111,7 +111,7 @@ Cách nhân vật di chuyển:
 - **Ngồi:** độ ngồi sâu được đo bằng tia quét vào lưng ghế và mép bàn. Chỗ dừng nào rơi vào ghế, ghế đẩu hay sofa thì người đó ngồi xuống, quay lưng về phía tựa ghế. Chỗ rơi vào bàn hay tủ thì dời ra sàn trống gần nhất. Lúc rảnh, mọi người còn ra ngồi ở bất kỳ ghế trống nào không thuộc bàn làm việc hay phòng họp.
 - **Bếp:** cạnh sàn trống cạnh bếp được che bằng một bức tường cao bằng tường văn phòng.
 
-Điều khiển: kéo chuột để di chuyển, lăn chuột để phóng to. Trên touchpad (kiểu MacBook): chụm hai ngón để phóng to tại con trỏ, vuốt hai ngón để xoay và nghiêng góc nhìn, kéo ba ngón (bật "Kéo bằng ba ngón" trong Trợ năng của macOS) hoặc giữ Shift và vuốt hai ngón để di chuyển. App vẽ mọi khung hình trình duyệt cho phép, theo tần số màn hình (60, 120, 144 Hz…), không giới hạn thêm. Chế độ Tự động giảm chất lượng nếu máy không theo kịp. Khi đã hạ một mức, nó không tự nâng lại mức đó trong lần mở này, để không phải biên dịch lại shader liên tục.
+Điều khiển: kéo chuột phải để di chuyển, kéo chuột trái để xoay, lăn chuột để phóng to. Trên touchpad (kiểu MacBook): chụm hai ngón để phóng to tại con trỏ, vuốt hai ngón để xoay và nghiêng góc nhìn, giữ Shift và vuốt hai ngón để di chuyển. App vẽ mọi khung hình trình duyệt cho phép, theo tần số màn hình (60, 120, 144 Hz…), không giới hạn thêm. Chế độ Tự động giảm chất lượng nếu máy không theo kịp. Khi đã hạ một mức, nó không tự nâng lại mức đó trong lần mở này, để không phải biên dịch lại shader liên tục.
 
 Kiểm tra code (chạy trong 1 giây, không cần cài gì):
 

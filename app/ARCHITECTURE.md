@@ -113,7 +113,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
 | `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
 | `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. |
-| `input.js` | Chuột, touchpad, phím: chọn người, hover. Touchpad kiểu MacBook: chụm hai ngón phóng to tại con trỏ, vuốt hai ngón xoay và nghiêng góc nhìn, Shift + hai ngón di chuyển; kéo ba ngón là thao tác kéo chuột trái của macOS (bật "Kéo bằng ba ngón" trong Trợ năng), trang web không nhận được sự kiện ba ngón. Safari báo thêm góc vặn hai ngón (`gesturechange.rotation`). |
+| `input.js` | Chuột, touchpad, phím: chọn người, hover. Chuột: kéo chuột phải (hoặc Shift + kéo chuột trái) di chuyển, kéo chuột trái hoặc chuột giữa xoay. Touchpad kiểu MacBook: chụm hai ngón phóng to tại con trỏ, vuốt hai ngón xoay và nghiêng góc nhìn, Shift + hai ngón di chuyển; kéo ba ngón là thao tác kéo chuột trái của macOS (bật "Kéo bằng ba ngón" trong Trợ năng), nên nó xoay như kéo chuột trái; trang web không nhận được sự kiện ba ngón. Safari báo thêm góc vặn hai ngón (`gesturechange.rotation`). |
 | `mechanics.js` | Áp dụng, lưu, đặt lại quy luật; tốc độ đi của từng người (`paceOf`), không nhanh hơn nhịp bước của clip đi bộ cho phép. |
 | `clock.js` | Đồng hồ của nhân vật (test cho chạy nhanh hơn). |
 | `debug.js` | Móc cho các bài test (`window.__debug`). |
@@ -332,7 +332,7 @@ sh app/vendor/build/build.sh three.js
 | `cd app && npx eslint@9 js` | Tên chưa khai báo, gán vào import, biến thừa, đọc trước khi khai báo | vài giây |
 | `cd app && npx prettier@3 --check "js/**/*.js" "css/*.css"` | Định dạng | vài giây |
 | `node app/test/ui-test.cjs` | Cả quy trình trên giao diện, dùng Claude giả (`mock-runtime.js`): giao việc, họp, làm, duyệt, sửa, giao thẳng, thẻ, tab, phím, tải lại | 3–6 phút |
-| `node app/test/input-test.cjs` | Touchpad và chuột bằng sự kiện giả lập: chụm phóng to tại con trỏ, hai ngón xoay và nghiêng trong giới hạn, Shift + hai ngón và kéo chuột trái di chuyển, bánh xe chuột, sự kiện gesture của Safari | 1–2 phút |
+| `node app/test/input-test.cjs` | Touchpad và chuột bằng sự kiện giả lập: chụm phóng to tại con trỏ, hai ngón xoay và nghiêng trong giới hạn, Shift + hai ngón và kéo chuột phải di chuyển, kéo chuột trái xoay, bánh xe chuột, sự kiện gesture của Safari | 1–2 phút |
 | `node app/test/shadow-test.cjs` | Khung bóng phủ hết màn hình ở mọi góc, khi zoom và kéo; kéo camera thì bóng không trườn (người bị ẩn và đứng yên, `G.still`, để ghế họ ngồi không nhích giữa hai lần chụp) | 3–5 phút |
 | `node app/test/engine-test.cjs` | 3 mức đồ hoạ × 2 độ phân giải, NaN, vùng đen, vật lý, quy luật, chỗ nghỉ | 15–25 phút |
 | `node app/test/shading-audit.cjs` | Nhấp nháy, độ hạt khi camera đứng yên | khoảng 40 phút |
