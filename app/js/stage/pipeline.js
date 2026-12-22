@@ -166,7 +166,10 @@ function makeEngine() {
   function build() {
     const ultra = level >= 2;
     aoPass.resolutionScale = ultra ? 1 : 0.5;
-    ssrPass.resolutionScale = ultra ? 1 : 0.5;
+    // reflections at half resolution on every level: on High at full resolution they were most of the frame (measured on the
+    // CPU renderer: a 3.6 s High frame took 1.3 s with them at half), and the picture did not change beyond frame-to-frame noise
+    // (overview and close-up: 35-37 dB against full High, the same as two full-High frames against each other)
+    ssrPass.resolutionScale = 0.5;
     ssrPass.quality.value = ultra ? 0.8 : 0.5;
     setShadowMapSize(ultra ? 4096 : 2048);
     // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
@@ -212,9 +215,12 @@ function makeEngine() {
     get mainTarget() {
       return (level ? main : plain).renderTarget;
     },
+    get passes() {
+      return { ao: aoPass, ssr: ssrPass };
+    }, // test hooks: the AO and reflection passes,
     get traa() {
       return traa;
-    }, // test hooks: the TRAA node (null on Low),
+    }, // the TRAA node (null on Low),
     get history() {
       return traa ? traa._historyRenderTarget : null;
     }, // what it keeps between frames,
