@@ -1,4 +1,5 @@
 /* Saving, private to each person (window.claude db): tasks, knowledge, notes, the team's experience; loading them back. */
+import { listenChat } from './chat.js';
 import { LIVE, PILL, newTask, setAgent } from '../agents/runner.js';
 import { isClean, toast } from '../lib/dom.js';
 import { str } from '../lib/util.js';
@@ -119,7 +120,7 @@ function unpack(o) {
       questions: (o.plan.questions || []).map(q => str(q, 260)),
       meeting: (o.plan.meeting || [])
         .filter(m => m && WHO[renamed(m.who)])
-        .map(m => ({ who: renamed(m.who), say: str(m.say, 240) })),
+        .map(m => ({ who: renamed(m.who), to: WHO[renamed(m.to)] ? renamed(m.to) : null, say: str(m.say, 240) })),
       steps: o.plan.steps
         .filter(s => s && STAFF.includes(renamed(s.agent)))
         .map(s => {
@@ -178,6 +179,7 @@ async function connectStore() {
   }
   S.db = db;
   S.uid = uid;
+  listenChat();
   const timer = setTimeout(() => {
     S.histRead = true;
     if (S.tab === 'work' && S.view === 'list') renderHistory();

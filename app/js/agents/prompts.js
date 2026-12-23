@@ -41,13 +41,13 @@ Hãy lập kế hoạch và mở một cuộc họp khởi động ngắn. Trả
 {"title": "tên việc, tối đa 8 từ",
  "understanding": "1-2 câu: bạn hiểu yêu cầu thế nào và kết quả cuối cùng là gì",
  "steps": [{"id": "s1", "agent": "Tommy", "brief": "việc cụ thể giao cho người này và đầu ra mong đợi, 1-3 câu", "deliverable": "tên tài liệu đầu ra", "needs": []}],
- "meeting": [{"who": "Michael", "say": "một câu nói ngắn trong cuộc họp"}],
+ "meeting": [{"who": "Tommy", "to": "CJ", "say": "một câu nói ngắn trong cuộc họp"}],
  "questions": ["thông tin người dùng nên bổ sung, nếu có"]}
 
 Quy định:
 - 1 đến 5 bước. Chỉ gọi những người thật sự cần. "agent" là một trong: ${STAFF.join(', ')}. Mỗi người tối đa 2 bước.
 - "needs" là danh sách id của các bước phải xong trước, để người sau dùng kết quả của người trước. Bước độc lập thì để [].
-- "meeting": 3 đến 7 câu, mỗi câu tối đa 22 từ, tiếng Việt, đúng vai. Michael mở đầu và giao việc; mỗi người được giao xác nhận việc mình làm hoặc nêu một điều cần lưu ý; Michael chốt. Chỉ những người có trong "steps" và Michael được nói.
+- "meeting": 4 đến 10 câu, mỗi câu tối đa 22 từ, tiếng Việt, đúng vai; "to" là người được nói tới. Michael mở đầu và giao việc; rồi các nhân viên tự hỏi nhau về chỗ phần việc của người này cần phần của người kia, và người được hỏi trả lời ngay câu sau; điều chưa có dữ liệu thì nói rõ là chưa có; Michael chốt. Chỉ một nhân viên thì người đó hỏi Michael. Chỉ những người có trong "steps" và Michael được nói.
 - "questions": tối đa 3 câu, chỉ khi thiếu thông tin quan trọng; không có thì [].`;
 }
 function stepPrompt(task, s) {

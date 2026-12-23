@@ -88,6 +88,17 @@ Khi giao việc, Giám đốc ghi rõ skill nên dùng trong brief. Mẫu trong 
 - Ngôn ngữ: báo cáo cho người dùng bằng **tiếng Việt**; tài liệu cho khách bằng **tiếng Anh**; trao đổi với phía Hàn Quốc có thể soạn thêm bản **tiếng Hàn**.
 - Cuối mỗi nhiệm vụ lớn, cập nhật `workspace/crm/nhat-ky-giam-doc.md`.
 
+## Họp trước khi làm (việc cần từ 2 nhân viên trở lên)
+- Sau khi chia việc, Giám đốc gửi kế hoạch cho từng nhân viên. Mỗi người **tự nêu câu hỏi cho đồng nghiệp** mà phần việc của mình phụ thuộc vào; Giám đốc chuyển câu hỏi, người được hỏi trả lời thật từ phần việc và dữ liệu của mình.
+- Câu trả lời đưa vào brief của người hỏi. Chỗ nào chưa có dữ liệu thì trả lời là chưa có và đánh dấu `[CẦN XÁC MINH]`, không đoán. Điều chỉ người dùng biết thì Giám đốc gom lại hỏi người dùng.
+- Tóm tắt hỏi đáp cho người dùng trong chat, và ghi vào `meeting` của bảng "Tiến độ" (mỗi câu tối đa 22 từ, `to` là người được hỏi).
+
+## Bảng "Tiến độ" trong app 3D (việc giao qua chat)
+Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Giám đốc ghi tiến độ vào database của artifact "Agency" (công cụ `db_write`), tài liệu `data/users/<id của người dùng, lấy từ db_whoami>/chat`:
+`{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4 } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "..." }], "at": <mili giây hiện tại> }`
+- Ghi khi: lập kế hoạch, họp, mỗi người bắt đầu, xong một phần, xong hẳn, rà soát, chờ duyệt (`review`), người dùng đã duyệt (`done`).
+- `prog` là phần việc đã xong thật (số mục xong / tổng số mục), không đoán. Chỉ liệt kê người có tham gia.
+
 ## Thông tin doanh nghiệp (người dùng điền vào)
 - Tên công ty: Công ty TNHH DMC (thông tin chi tiết: ...)
 - Danh mục sản phẩm BLACK ROUGE / CAT'S LAB (xem `workspace/products/`): ...

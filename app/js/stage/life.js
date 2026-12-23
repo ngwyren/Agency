@@ -368,13 +368,21 @@ function runHuddle(h, now) {
         h.lines.push([t, id, line(CHAT.huddleSay, id), 2300]);
         t += 2600;
       }
+    // then they ask each other: each a question to the next one round the table, who answers
+    const staff = here.filter(id => id !== 'Michael');
+    if (staff.length > 1)
+      staff.forEach((id, i) => {
+        const to = staff[(i + 1) % staff.length];
+        h.lines.push([t, id, line(CHAT.huddleAsk, to), 2400, to], [t + 2700, to, pick(CHAT.huddleReply), 2200, id]);
+        t += 5300;
+      });
     h.lines.push([t, 'Michael', pick(CHAT.huddleClose), 2000]);
     h.end = t + 2300;
   }
   const t = now - h.t0;
   while (h.k < h.lines.length && t >= h.lines[h.k][0]) {
-    const [, id, text, ms] = h.lines[h.k++];
-    if (here.includes(id)) api.say(id, text, 'say', ms);
+    const [, id, text, ms, to] = h.lines[h.k++];
+    if (here.includes(id)) api.say(id, text, 'say', ms, to);
   }
   if (t >= h.end) {
     // back to the desks, the way a meeting breaks up

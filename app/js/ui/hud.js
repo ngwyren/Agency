@@ -1,5 +1,5 @@
 /* The progress HUD: a glass card over the office with each staff member's share of the running task, in per cent, and the whole
-   task's. It moves only while a real task runs; otherwise it stands at 0% and says there is no task. */
+   task's: a task given in the chat with Claude (S.chat, data/chat.js) or in the app (S.run). Otherwise it stands at 0%. */
 import { $, app, h, icon } from '../lib/dom.js';
 import { clamp } from '../lib/util.js';
 import { A, S } from '../state.js';
@@ -75,6 +75,7 @@ function inTask(id, a) {
   const plan = S.run && S.run.plan;
   if (plan && plan.steps) return plan.steps.some(s => s.agent === id);
   if (S.run && S.run.direct) return S.run.direct === id;
+  if (S.chat && !S.run) return !!S.chat.people[id];
   return a.st !== 'idle';
 }
 function share(a) {
@@ -100,13 +101,15 @@ function renderHud() {
       n++;
     }
   }
-  const busy = !!S.run,
-    step = busy ? STEPS[S.run.status] || '' : '',
-    total = n ? sum / n : 0;
-  el.classList.toggle('busy', busy);
-  $('.hp', el).textContent = busy ? step : 'Chưa có việc';
-  $('.hn', el).textContent = `${pct(busy ? total : 0)}%`;
-  setBar(el._total, busy ? total : 0);
+  const task = S.run || S.chat,
+    busy = !!task,
+    ready = busy && task.status === 'review',
+    step = busy ? STEPS[task.status] || '' : '',
+    total = ready ? 1 : busy && n ? sum / n : 0;
+  el.classList.toggle('busy', busy && !ready);
+  $('.hp', el).textContent = step;
+  $('.hn', el).textContent = `${pct(total)}%`;
+  setBar(el._total, total);
 }
 
 export { buildHud, renderHud };

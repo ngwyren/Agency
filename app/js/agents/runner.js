@@ -143,8 +143,8 @@ function normPlan(p) {
   const there = new Set(['Michael', ...steps.map(s => s.agent)]);
   const meeting = (Array.isArray(p.meeting) ? p.meeting : [])
     .filter(m => m && there.has(m.who) && str(m.say, 9))
-    .slice(0, 8)
-    .map(m => ({ who: m.who, say: str(m.say, 240) }));
+    .slice(0, 12)
+    .map(m => ({ who: m.who, to: there.has(renamed(m.to)) ? renamed(m.to) : null, say: str(m.say, 240) }));
   if (!meeting.length) meeting.push({ who: 'Michael', say: 'Cả team nhận việc theo kế hoạch và bắt đầu ngay nhé.' });
   return {
     understanding: str(p.understanding, 600),
@@ -355,7 +355,7 @@ async function meeting(task) {
     if (sig.aborted || task.skip) break;
     const line = task.plan.meeting[i],
       ms = clamp(1300 + line.say.length * 45, 2000, 5600);
-    Stage.say(line.who, line.say, 'say', ms);
+    Stage.say(line.who, line.say, 'say', ms, line.to);
     task.said = i + 1;
     renderMeet(task);
     await sleep(ms, sig);

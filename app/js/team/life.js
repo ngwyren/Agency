@@ -118,6 +118,8 @@ const CHAT = {
   smallReply: ['Chuẩn luôn', 'Ừ, nghỉ chút rồi làm tiếp', 'Cho mình một ly với', 'Haha, cố lên'],
   huddleOpen: ['Cả team họp nhanh 2 phút nhé', 'Cập nhật nhanh tiến độ nào'],
   huddleSay: ['Mình đang làm phần {t}', 'Bên mình vẫn đang xem {t}', 'Phần {t} đang đi đúng hướng'],
+  huddleAsk: ['Bên bạn phần {t} vướng gì không?', 'Cho mình hỏi về {t} một chút', 'Phần {t} khi nào mình dùng được?'],
+  huddleReply: ['Ổn rồi, để mình gửi qua cho', 'Còn một chỗ, họp xong mình xem với bạn', 'Được, mình làm phần đó trước cho bạn'],
   huddleClose: ['Ok, cảm ơn cả team', 'Vậy nhé, về làm tiếp thôi'],
 };
 /* How each person types (stage/reach.js), so no two look alike at the keys. spread: each hand's distance from the keys'

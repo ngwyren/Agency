@@ -73,8 +73,9 @@ function agent(id, a) {
   c.pin.pc.textContent = a.st === 'work' ? `${Math.round(share * 100)}%` : '';
   wake();
 }
-// a speech bubble over someone's head (kind: say, think...); ms: how long it stays
-function say(id, text, kind, ms) {
+// a speech bubble over someone's head (kind: say, think...); ms: how long it stays; to: who it is said to, in a meeting: the
+// speaker turns to them (talk.js)
+function say(id, text, kind, ms, to) {
   const c = chars[id];
   if (!c) return;
   clearTimeout(c.pin.timer);
@@ -90,6 +91,7 @@ function say(id, text, kind, ms) {
     c.talkUntil = clock() + (ms || 2600);
     c.sayText = String(text); // the face mouths these letters (face.js)
     c.sayAt = clock();
+    if (to && to !== id && chars[to]) c.heard = to;
   }
   if (ms)
     c.pin.timer = setTimeout(() => {

@@ -68,10 +68,11 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `agents/runner.js` | Chạy một việc: lập kế hoạch → họp → làm từng bước → rà soát → chờ duyệt, sửa lại, duyệt. |
 | `agents/growth.js` | Cộng kinh nghiệm (xong bước, được duyệt, phải sửa), lên cấp; sau mỗi việc được duyệt hỏi Claude rút ra bài học cho từng người, lưu lại, xoá được. |
 | `data/store.js` | Lưu riêng cho từng người dùng (`window.claude` db): việc, kiến thức, ghi chú, kinh nghiệm và bài học; đọc lại khi mở. |
+| `data/chat.js` | Nghe tiến độ việc giao trong đoạn chat: Claude ghi vào tài liệu riêng `chat` (cạnh `brain`, `notes`) dạng `{ id, status, title, people: { CJ: { st, prog } }, meeting: [{ who, to, say }], at }`, module này đưa sang nhân vật và bảng "Tiến độ". Khi `status` là `meeting`, Michael và những người trong `people` vào phòng họp, lần lượt nói từng câu, quay về phía người được hỏi (`to`). Quá 45 phút không có tin mới thì coi như đã dừng. |
 | `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team (kèm cấp, kinh nghiệm, bài học) và tab kiến thức. |
 | `ui/dock.js` | Thanh giao việc: chọn người, gợi ý, ô nhập, tiến độ việc đang chạy. |
 | `ui/overview.js` | Cột tổng quan: danh sách team, KPI, kết quả theo người. |
-| `ui/hud.js` | Bảng kính "Tiến độ" ở góc trên trái (chỉ hiện ở giao diện gọn, chỉ có văn phòng): % phần việc của từng người và của cả việc, bước đang chạy. Chỉ chạy khi có việc thật, còn lại đứng ở 0% và ghi "Chưa có việc". Nút mũi tên gập, mở bảng. Bảng tên kính cũng hiện % và một vạch xanh cobalt ở chân (`stage/api.js` đặt `--p`). |
+| `ui/hud.js` | Bảng kính "Tiến độ" ở góc trên trái (chỉ hiện ở giao diện gọn, chỉ có văn phòng): % phần việc của từng người và của cả việc, bước đang chạy. Chỉ chạy khi có việc thật (giao trong đoạn chat, hoặc trong app), còn lại đứng ở 0%. Nút mũi tên gập, mở bảng. Bảng tên kính cũng hiện % và một vạch xanh cobalt ở chân (`stage/api.js` đặt `--p`). |
 | `ui/card.js` | Thẻ thông tin người đang chọn: trạng thái, việc đang làm, năng lượng, căng thẳng, giao tiếp, cấp. |
 | `ui/sheets.js` | Hộp thoại Cảnh 3D, Trợ giúp; thả file `.glb` vào app. |
 | `ui/chrome.js` | Bố cục quanh văn phòng: vùng trống để camera canh khung. |
@@ -101,7 +102,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `characters.js` | Khung từng người (nhóm hông, chân, tay, đầu, không có hình), nhãn tên, vòng chọn. Không còn linh vật dựng bằng code: hình là model `.glb`. |
 | `gltf-characters.js` | Nhân vật `.glb` có xương và hoạt ảnh, mặc lên khung từng người; đo bề ngang thân từ chính model để tính va chạm. Dáng đi riêng từng người phủ lên clip đi chung: lắc người sang chân trụ (xoay quanh đế chân trụ nên chân không trượt), nghiêng, xoắn và nhún ở thân trên, đổi theo cảm xúc. Chuyển clip mềm trong 0,4 giây. |
 | `face.js` | Mặt nhân vật `.glb`: miệng theo chữ đang nói, chớp mắt, ánh nhìn, cảm xúc. |
-| `talk.js` | Ai đang nói với ai: hai người nói chuyện quay mặt vào nhau, trong phòng họp nhìn người đang nói. |
+| `talk.js` | Ai đang nói với ai: hai người nói chuyện quay mặt vào nhau, trong phòng họp nhìn người đang nói, còn người nói nhìn người mình hỏi. |
 | `chairs.js` | Ghế dời được: ghế xoay có bánh và ghế bốn chân kê ở bàn (ghế ăn, ghế gỗ). Tay kéo ghế ra rồi ngồi, chống tay vịn (ghế không tay vịn thì chống mép đệm) đứng dậy, đẩy ghế vào; ghế xoay theo người đang nói chuyện (ghế bốn chân thì không); ghế xoay thẳng dưới người ngồi; ghế đứng cách bàn đúng khoảng mà `seatfit.js` đo được cho người đang ngồi. |
 | `perch.js` | Ghế không dời được (ghế bành, sofa, ghế đẩu): không ai đi thẳng vào ghế rồi ngồi xuống bên trong nó. Người đi tới một chỗ đứng trên sàn ngay trước ghế, quay lưng lại rồi nhảy lên; đứng dậy thì nhảy xuống đúng chỗ đó rồi mới bước đi. Xem "Lên ghế, xuống ghế" bên dưới. |
 | `feelings.js` | Thỉnh thoảng một hành động cảm xúc: vươn vai, ngủ gật, cáu đập bàn (đồ trên bàn nảy lên), giậm chân, thở dài, xoay ghế khi xong việc, nghịch ghế. |
