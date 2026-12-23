@@ -4,7 +4,7 @@ import { focusOn, layoutView, resetView, rotateView, zoomBy } from './camera.js'
 import { chars } from './characters.js';
 import { clock } from './clock.js';
 import { G, api, people, pinsEl, renderer } from './core.js';
-import { cols, flyDoc, handoff, setColumn } from './effects.js';
+import { flyDoc, handoff } from './effects.js';
 import { goHome, goTo, homeOf, meetSpot, seatOf, together } from './errands.js';
 import { loadCharacter, resetCharacters } from './gltf-characters.js';
 import { DPR_CAP, dpr, gfx, setGfx } from './graphics.js';
@@ -18,7 +18,6 @@ import { inbox } from './particles.js';
 import { zoneTags } from './pins.js';
 import { engine } from './pipeline.js';
 import { screenMode, screenText } from './screens.js';
-import { A } from '../state.js';
 import { ST, STAFF } from '../team/team.js';
 
 // what the office holds and how it draws (the Cảnh 3D sheet and the tests read this)
@@ -46,7 +45,7 @@ const stageInfo = () => ({
   stream: G.stream ? G.stream.stats() : null,
 });
 
-// a person's state changed (st: idle, plan, meet, walk, work, review, done, error, wait): name tag, screen, load column
+// a person's state changed (st: idle, plan, meet, walk, work, review, done, error, wait): name tag, screen
 function agent(id, a) {
   const c = chars[id];
   if (!c) return;
@@ -56,15 +55,6 @@ function agent(id, a) {
   if (a.st !== prev) c.modeUntil = 0;
   lifeState(id, prev, a.st);
   screenMode(id, a.st);
-  if (id !== 'You')
-    setColumn(id, a.st === 'work' ? (a.prog == null ? 0.04 : a.prog) : a.st === 'done' ? 1 : a.st === 'error' ? 0.3 : null, a.st);
-  if (a.st === 'done' && prev !== 'done')
-    setTimeout(() => {
-      if (A[id].st === 'done' && cols[id]) {
-        cols[id].top = 0;
-        wake();
-      }
-    }, 6000);
   c.pin.el.dataset.st = a.st;
   if (a.st !== prev && MECH.emote && !REDUCE) {
     // the name tag pops when the state changes

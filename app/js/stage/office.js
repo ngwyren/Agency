@@ -6,7 +6,6 @@ import { resetView } from './camera.js';
 import { chars } from './characters.js';
 import { G, T, api, pinsEl, renderer, world } from './core.js';
 import { buildDefault } from './default-office.js';
-import { cols, setColumn } from './effects.js';
 import { placeHome, seatOf } from './errands.js';
 import { boundsOf, disposeTree, mergeStatic, skinned, unquantize } from './geometry.js';
 import { gfxCalm } from './graphics.js';
@@ -196,7 +195,6 @@ function useOffice(built) {
     placeHome(id);
     api.agent(id, A[id]);
   }
-  for (const id in cols) setColumn(id, null, 'idle');
   for (const id in chars) if (A[id]) api.agent(id, A[id]);
   G.fc = null;
   resetView(false, G.cobalt);

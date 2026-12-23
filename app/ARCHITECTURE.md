@@ -110,7 +110,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `life.js` | Đời sống văn phòng: nhu cầu (năng lượng, căng thẳng, giao tiếp), chọn việc lúc rảnh theo điểm, nghỉ khi căng thẳng, sang bàn bàn bạc, họp nhanh; có việc thì bỏ ngay để làm. Chỗ nghỉ được xin qua `placeFor`: một người chỉ nhận chiếc ghế mà thân mình ngồi lọt (`suits` của `seatfit.js`). |
 | `places.js` | Chỗ nghỉ dạng Smart Object: mỗi chỗ ghi nó dùng để làm gì (cà phê, nghỉ, ăn nhẹ, đọc sách), mỗi lúc một người giữ; `claim` nhận thêm một điều kiện của người xin (ghế có vừa người không). Danh sách ghế trống được tính một lần rồi nhớ; chỉ tính lại khi có thêm khối thế thân của đồ đạc (thứ tia dò chạm vào). |
 | `screens.js` | Màn hình từng người vẽ bằng canvas: chữ đang viết, trang đang đọc, màn hình khoá khi vắng, dải báo đã nộp, lỗi hoặc chờ duyệt. |
-| `effects.js` | Cột tải việc, đường chuyển giao, tài liệu bay, danh sách tween. |
+| `effects.js` | Đường chuyển giao, tài liệu bay, danh sách tween. |
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
 | `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
 | `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. |
@@ -152,7 +152,7 @@ Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tả
 
 `stage/loop.js` → `tick()`, theo thứ tự:
 1. canh khung camera, tween, phím, controls;
-2. hoạt ảnh từng người (cả mặt), tách người đứng quá gần, bụi, cột tải việc, hiệu ứng;
+2. hoạt ảnh từng người (cả mặt), tách người đứng quá gần, bụi, hiệu ứng;
 3. vòng chọn, đời sống văn phòng (`lifeTick`), màn hình bàn (`updateScreens`);
 4. chọn mức chi tiết (`G.stream.update`);
 5. khung bóng (`fitShadow`). Bóng vẽ lại khoảng 30 lần mỗi giây (không theo số khung hình, để màn 120–144 Hz không vẽ gấp bốn), và ngay khi khung bóng đổi;

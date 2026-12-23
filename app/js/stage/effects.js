@@ -1,4 +1,4 @@
-/* Office effects: load columns, hand-off routes, flying documents, and the tween list. */
+/* Office effects: hand-off routes, flying documents, and the tween list. */
 import { REDUCE, clamp, ease, lerp } from '../lib/util.js';
 import { CG, chars } from './characters.js';
 import { G, T, fxg } from './core.js';
@@ -9,70 +9,6 @@ import { WHO } from '../team/team.js';
 
 const fx = [],
   tweens = [];
-const colGeo = new T.CylinderGeometry(0.2, 0.2, 1, 32, 1, true).translate(0, 0.5, 0);
-const capGeo = new T.RingGeometry(0.17, 0.23, 32).rotateX(-Math.PI / 2);
-const cols = {};
-function column(id) {
-  if (cols[id]) return cols[id];
-  const F = T.TSL,
-    uC = F.uniform(new T.Color(WHO[id].hue)),
-    uO = F.uniform(0);
-  const m = new T.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide });
-  m.colorNode = uC;
-  m.opacityNode = F.float(0.18)
-    .add(F.pow(F.float(1).sub(F.uv().y), 1.4).mul(0.62))
-    .mul(uO);
-  m.uniforms = { color: uC, opacity: uO };
-  const mesh = new T.Mesh(colGeo, m),
-    capM = new T.MeshBasicMaterial({ color: WHO[id].hue, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide });
-  const cap = new T.Mesh(capGeo, capM),
-    base = new T.Mesh(capGeo, capM);
-  mesh.renderOrder = cap.renderOrder = base.renderOrder = 4;
-  fxg.add(mesh, cap, base);
-  mesh.visible = cap.visible = base.visible = false;
-  return (cols[id] = { mesh, cap, base, h: 0.05, th: 0.05, op: 0, top: 0 });
-}
-function columnSpot(id) {
-  const a = seatOf(id),
-    fx0 = Math.sin(a.yaw || 0),
-    fz0 = Math.cos(a.yaw || 0);
-  return { x: a.x + fx0 * 0.45 + fz0 * 0.98, z: a.z + fz0 * 0.45 - fx0 * 0.98 };
-}
-function setColumn(id, frac, st) {
-  if (!G.office) return;
-  const c = column(id),
-    p = columnSpot(id);
-  c.mesh.position.set(p.x, G.floorY, p.z);
-  c.cap.position.set(p.x, G.floorY + c.h, p.z);
-  c.base.position.set(p.x, G.floorY + 0.02, p.z);
-  if (frac == null) c.top = 0;
-  else {
-    c.top = 0.85;
-    c.th = 0.25 + 2.1 * clamp(frac, 0, 1);
-  }
-  const hex = st === 'done' ? '#0aac23' : st === 'error' ? '#dc3c3d' : WHO[id].hue;
-  c.mesh.material.uniforms.color.value.set(hex);
-  c.cap.material.color.set(hex);
-  wake();
-}
-function animateColumns(dt) {
-  let busy = false;
-  for (const id in cols) {
-    const c = cols[id],
-      k = 1 - Math.exp(-dt * 4);
-    const nh = c.h + (c.th - c.h) * k,
-      no = c.op + (c.top - c.op) * k;
-    if (Math.abs(nh - c.h) > 0.002 || Math.abs(no - c.op) > 0.004) busy = true;
-    c.h = nh;
-    c.op = no;
-    c.mesh.scale.y = Math.max(0.01, c.h);
-    c.mesh.material.uniforms.opacity.value = c.op;
-    c.cap.material.opacity = c.op;
-    c.cap.position.y = G.floorY + c.h;
-    c.mesh.visible = c.cap.visible = c.base.visible = c.op > 0.01;
-  }
-  return busy;
-}
 /* A ribbon's material: a dashed line that runs along it. Spent ones are kept and reused, colour and all set afresh: each new
    material is a shader built while the frame waits. */
 const ribbonMats = []; // [ribbon, end dots] material pairs
@@ -234,4 +170,4 @@ function flyDoc(from, to, hex) {
   });
 }
 
-export { animateColumns, cols, flyDoc, fx, handoff, setColumn, tweens };
+export { flyDoc, fx, handoff, tweens };

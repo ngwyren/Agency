@@ -3,7 +3,7 @@ import { clamp } from '../lib/util.js';
 import { layoutView, stepFraming } from './camera.js';
 import { chars, hoverRing, ring } from './characters.js';
 import { G, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
-import { animateColumns, fx, tweens } from './effects.js';
+import { fx, tweens } from './effects.js';
 import { gfxBeat, gfxCalm, gfxLoading, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
 import { fitShadow, shadowFit } from './lighting.js';
@@ -63,7 +63,6 @@ function tick(now) {
   feelFrame(dt); // things on a desk hit by a fist land again
   separate(now);
   sprinkle(dt);
-  animateColumns(dt);
   for (let i = fx.length - 1; i >= 0; i--) if (fx[i](now) === false) fx.splice(i, 1);
   const sc = selId && chars[selId],
     hc = hoverId && hoverId !== selId && chars[hoverId];

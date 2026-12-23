@@ -18,7 +18,7 @@ fs.mkdirSync(OUT, { recursive: true });
   const srv = await et.serve(process.env.INDEX || null), url = `http://127.0.0.1:${srv.address().port}/`;
   const mock = fs.readFileSync(path.join(__dirname, 'mock-runtime.js'), 'utf8');
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 0.5 })   // same layout, a quarter of the pixels to draw;
   const fails = [], errors = [], t0 = Date.now();
   const log = (...a) => console.log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)} s `, ...a);
   const check = (ok, what) => { if (!ok) fails.push(what); log(ok ? 'ok  ' : 'FAIL', what); };
