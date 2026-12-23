@@ -73,6 +73,14 @@ function agent(id, a) {
   c.pin.pc.textContent = a.st === 'work' ? `${Math.round(share * 100)}%` : '';
   wake();
 }
+/* On the clean base the name tag itself turns into the speech bubble while someone talks, and back when they are done; with the
+   whole interface shown it is a bubble of its own above the tag (scene.css shows the one or the other). */
+function hush(c) {
+  c.pin.bub.classList.remove('on');
+  c.pin.el.classList.remove('talk');
+  c.pin.tx.textContent = '';
+  wake();
+}
 // a speech bubble over someone's head (kind: say, think...); ms: how long it stays; to: who it is said to, in a meeting: the
 // speaker turns to them (talk.js)
 function say(id, text, kind, ms, to) {
@@ -80,24 +88,22 @@ function say(id, text, kind, ms, to) {
   if (!c) return;
   clearTimeout(c.pin.timer);
   if (!text) {
-    c.pin.bub.classList.remove('on');
-    wake();
+    hush(c);
     return;
   }
   c.pin.bub.dataset.kind = kind || 'say';
   c.pin.bub.textContent = text;
   c.pin.bub.classList.add('on');
-  if ((kind || 'say') === 'say') {
+  const talk = (kind || 'say') === 'say';
+  c.pin.el.classList.toggle('talk', talk);
+  c.pin.tx.textContent = talk ? text : '';
+  if (talk) {
     c.talkUntil = clock() + (ms || 2600);
     c.sayText = String(text); // the face mouths these letters (face.js)
     c.sayAt = clock();
     if (to && to !== id && chars[to]) c.heard = to;
   }
-  if (ms)
-    c.pin.timer = setTimeout(() => {
-      c.pin.bub.classList.remove('on');
-      wake();
-    }, ms);
+  if (ms) c.pin.timer = setTimeout(() => hush(c), ms);
   wake();
 }
 const cheer = ids => {

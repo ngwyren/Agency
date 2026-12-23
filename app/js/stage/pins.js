@@ -50,7 +50,9 @@ function placePins() {
     p.dy = p.dy === undefined || Math.abs(dy - p.dy) < 0.05 ? dy : p.dy + (dy - p.dy) * glide;
     p.el.style.setProperty('--dy', p.dy.toFixed(1) + 'px');
     p.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0)`;
-    p.el.style.zIndex = String((p.el.classList.contains('sel') ? 3000 : 500) + Math.round((1 - p.depth) * 200));
+    p.el.style.zIndex = String(
+      (p.el.classList.contains('talk') ? 4000 : p.el.classList.contains('sel') ? 3000 : 500) + Math.round((1 - p.depth) * 200),
+    );
   }
   pinsEl.style.setProperty('--k', k.toFixed(3));
 }

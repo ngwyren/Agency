@@ -144,6 +144,7 @@ function makeChar(t, k) {
   };
   const bub = h('div', { class: 'bub' }),
     s = h('span', { class: 's' }),
+    tx = h('span', { class: 'tx' }), // what they are saying: the tag grows into a speech bubble (api.js, say)
     pc = h('span', { class: 'pc' }); // per cent of their part of the task, on the glass tag (the progress HUD's twin)
   const tag = h(
     'button',
@@ -152,6 +153,7 @@ function makeChar(t, k) {
     h('b', { class: 'ab', text: t.id === 'You' ? 'Bạn' : t.ab }),
     s,
     pc,
+    tx,
     h('i', { class: 'pg' }, h('i')),
   );
   const quest = h('div', { class: 'quest', text: '!', hidden: true });
@@ -166,6 +168,7 @@ function makeChar(t, k) {
     bub,
     s,
     pc,
+    tx,
     quest,
     z0: 500,
     x: 0,
