@@ -78,6 +78,9 @@ function agent(id, a) {
   c.pin.s.textContent =
     a.st === 'idle' ? '' : a.st === 'work' && a.prog != null ? `${Math.round(a.prog * 100)}%` : ST[a.st] || '';
   c.pin.quest.hidden = a.st !== 'wait';
+  const share = a.st === 'done' ? 1 : a.st === 'work' ? a.prog || 0 : 0;
+  c.pin.el.style.setProperty('--p', share.toFixed(3));
+  c.pin.pc.textContent = a.st === 'work' ? `${Math.round(share * 100)}%` : '';
   wake();
 }
 // a speech bubble over someone's head (kind: say, think...); ms: how long it stays

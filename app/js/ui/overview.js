@@ -5,6 +5,7 @@ import { REDUCE, dayMonth, dayStart } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
 import { ST, STAFF, TEAM, WHO } from '../team/team.js';
 import { selectAgent } from './card.js';
+import { renderHud } from './hud.js';
 
 function avatar(id) {
   const t = WHO[id],
@@ -71,6 +72,7 @@ function renderTeamRow(id) {
   r.bar.style.width = ((a.prog || 0) * 100).toFixed(0) + '%';
   r.btn.setAttribute('aria-current', String(S.sel === id));
   stripBtns[id].dataset.st = a.st;
+  renderHud();
 }
 function doneCount() {
   const n = {};

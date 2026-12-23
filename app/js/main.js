@@ -7,6 +7,7 @@ import { TEAM, WHO } from './team/team.js';
 import { positionCard, selectAgent } from './ui/card.js';
 import { freeRect, layoutChrome } from './ui/chrome.js';
 import { grow, renderDock, samplingOff, taskBox, updateHint } from './ui/dock.js';
+import { buildHud } from './ui/hud.js';
 import { buildTeamList, renderOverview, renderTeamRow } from './ui/overview.js';
 import { showTask } from './ui/panel.js';
 import { openHelp, openScene } from './ui/sheets.js';
@@ -195,6 +196,7 @@ async function start(data) {
     layoutChrome();
     if (off) toast('Đã ẩn các thẻ. Bấm H để hiện lại.');
   };
+  buildHud();
   buildTeamList();
   for (const t of TEAM) renderTeamRow(t.id);
   renderOverview();

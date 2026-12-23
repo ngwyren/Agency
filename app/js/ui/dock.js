@@ -5,6 +5,7 @@ import { A, S } from '../state.js';
 import { SUGGEST } from '../team/knowledge.js';
 import { STAFF, TEAM } from '../team/team.js';
 import { layoutChrome } from './chrome.js';
+import { renderHud } from './hud.js';
 import { renderOverview } from './overview.js';
 import { showTask } from './panel.js';
 
@@ -42,6 +43,7 @@ function renderDock() {
     n.classList.add('bad');
   }
   $('#send').disabled = !!S.off;
+  renderHud();
   requestAnimationFrame(layoutChrome);
 }
 function samplingOff(msg) {

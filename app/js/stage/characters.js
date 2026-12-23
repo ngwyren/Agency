@@ -143,13 +143,16 @@ function makeChar(t, k) {
     popT: 0,
   };
   const bub = h('div', { class: 'bub' }),
-    s = h('span', { class: 's' });
+    s = h('span', { class: 's' }),
+    pc = h('span', { class: 'pc' }); // per cent of their part of the task, on the glass tag (the progress HUD's twin)
   const tag = h(
     'button',
     { class: 'tag', type: 'button', tabindex: '-1', onclick: () => api.onPick && api.onPick(t.id) },
     h('b', { class: 'nm', text: t.id === 'You' ? 'Bạn' : t.id }),
     h('b', { class: 'ab', text: t.id === 'You' ? 'Bạn' : t.ab }),
     s,
+    pc,
+    h('i', { class: 'pg' }, h('i')),
   );
   const quest = h('div', { class: 'quest', text: '!', hidden: true });
   const el = h(
@@ -162,6 +165,7 @@ function makeChar(t, k) {
     el,
     bub,
     s,
+    pc,
     quest,
     z0: 500,
     x: 0,
