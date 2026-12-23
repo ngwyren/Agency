@@ -71,7 +71,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team (kèm cấp, kinh nghiệm, bài học) và tab kiến thức. |
 | `ui/dock.js` | Thanh giao việc: chọn người, gợi ý, ô nhập, tiến độ việc đang chạy. |
 | `ui/overview.js` | Cột tổng quan: danh sách team, KPI, kết quả theo người. |
-| `ui/hud.js` | Bảng kính "Tiến độ" ở góc trên trái (chỉ hiện ở giao diện gọn, chỉ có văn phòng): % phần việc của từng người và của cả việc, bước đang chạy. Nút "Xem thử" chạy một việc giả trong văn phòng để xem HUD, không hỏi Claude, không đổi trạng thái thật (`A`) hay việc đã lưu. Bảng tên kính cũng hiện % và một vạch xanh cobalt ở chân (`stage/api.js` đặt `--p`). |
+| `ui/hud.js` | Bảng kính "Tiến độ" ở góc trên trái (chỉ hiện ở giao diện gọn, chỉ có văn phòng): % phần việc của từng người và của cả việc, bước đang chạy. Khi chưa có việc thật, một việc mô phỏng chạy lặp lại trong văn phòng để HUD luôn chuyển động: không hỏi Claude, không đổi trạng thái thật (`A`) hay việc đã lưu, và dừng ngay khi có việc thật. Trong các bài test nó tắt, trừ khi đặt `__debug.demo`. Nút mũi tên gập, mở bảng. Bảng tên kính cũng hiện % và một vạch xanh cobalt ở chân (`stage/api.js` đặt `--p`). |
 | `ui/card.js` | Thẻ thông tin người đang chọn: trạng thái, việc đang làm, năng lượng, căng thẳng, giao tiếp, cấp. |
 | `ui/sheets.js` | Hộp thoại Cảnh 3D, Trợ giúp; thả file `.glb` vào app. |
 | `ui/chrome.js` | Bố cục quanh văn phòng: vùng trống để camera canh khung. |

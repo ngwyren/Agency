@@ -1,7 +1,8 @@
 /* The progress HUD: a glass card over the office with each staff member's share of the running task, in per cent, and the whole
-   task's. "Xem thử" plays a made-up run in the office so the look can be checked without asking Claude: it never touches the
-   team's real state (A) or the saved tasks, and the office goes back to the real state when it ends. */
-import { $, app, h } from '../lib/dom.js';
+   task's. While no real task runs, a made-up run plays in the office over and over, so the HUD is always moving (the clean,
+   office-only base has no task bar yet). It never asks Claude and never touches the team's real state (A) or the saved tasks; a
+   real task stops it at once and the office goes back to the real state. Tests (window.__debug) get it only with __debug.demo. */
+import { $, app, h, icon, isClean } from '../lib/dom.js';
 import { REDUCE, clamp } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
 import { ST, STAFF, WHO } from '../team/team.js';
@@ -24,8 +25,19 @@ function setBar(b, p) {
 function buildHud() {
   const total = bar('hb big'),
     list = h('ul', { class: 'hl' }),
-    fold = h('button', { class: 'hf', type: 'button', 'aria-expanded': 'true', 'aria-controls': 'hud-list', text: 'Thu gọn' }),
-    tryBtn = h('button', { class: 'ht', type: 'button', text: 'Xem thử' });
+    fold = h(
+      'button',
+      {
+        class: 'hf',
+        type: 'button',
+        'aria-expanded': 'true',
+        'aria-controls': 'hud-list',
+        'aria-label': 'Thu gọn',
+        title: 'Thu gọn',
+      },
+      icon('chev', 16),
+    ),
+    loops = !window.__debug || !!window.__debug.demo;
   list.id = 'hud-list';
   for (const id of STAFF) {
     const b = bar('hb'),
@@ -49,17 +61,20 @@ function buildHud() {
     h('header', null, h('b', { text: 'Tiến độ' }), h('span', { class: 'hp' }), fold),
     h('div', { class: 'htot' }, h('strong', { class: 'hn' }), total.el),
     list,
-    tryBtn,
   );
   el._total = total;
   fold.addEventListener('click', () => {
     const open = el.classList.toggle('folded');
     fold.setAttribute('aria-expanded', String(!open));
-    fold.textContent = open ? 'Mở' : 'Thu gọn';
+    fold.setAttribute('aria-label', open ? 'Mở rộng' : 'Thu gọn');
+    fold.title = open ? 'Mở rộng' : 'Thu gọn';
   });
-  tryBtn.addEventListener('click', () => (demo ? endDemo() : startDemo()));
   if (app.clientWidth < 720) fold.click(); // a phone shows the total alone until opened
   app.append(el);
+  if (loops)
+    window.setInterval(() => {
+      if (!demo && !S.run && isClean()) startDemo();
+    }, 1000);
   renderHud();
 }
 
@@ -103,12 +118,9 @@ function renderHud() {
     finished = demo && demo.phase === 'Hoàn tất';
   el.classList.toggle('busy', busy && !finished);
   el.classList.toggle('demo', !!demo);
-  $('.hp', el).textContent = busy ? (demo ? `Xem thử · ${step}` : step) : 'Chưa có việc';
+  $('.hp', el).textContent = busy ? step : 'Chưa có việc';
   $('.hn', el).textContent = `${pct(busy ? total : 0)}%`;
   setBar(el._total, busy ? total : 0);
-  const t = $('.ht', el);
-  t.textContent = demo ? 'Dừng xem thử' : 'Xem thử';
-  t.disabled = !!S.run && !demo;
 }
 
 /* The made-up run: Michael plans, the six work at their own pace, Michael reviews, then the office goes back to normal. */
@@ -157,7 +169,10 @@ function tickDemo() {
     demo.phase = 'Hoàn tất';
     demo.end = t;
     show('Michael', { st: 'idle', prog: null, note: '' });
-  } else if (demo.phase === 'Hoàn tất' && t - demo.end > 5) return endDemo();
+  } else if (demo.phase === 'Hoàn tất' && t - demo.end > 3) {
+    endDemo();
+    return startDemo(); // straight into the next round
+  }
   renderHud();
 }
 function endDemo() {
