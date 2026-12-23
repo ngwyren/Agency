@@ -153,9 +153,11 @@ function gfxWatch(ft, now, work) {
     gfx.cut = false;
     if (gfx.avg < 18.5) {
       gfx.slowN = 0;
-      if (++gfx.fastN > 360) gfxStep(-1, now);
-    } // a steady 60 for ~6 s: try one step up
-    else gfx.slowN = gfx.fastN = 0;
+      // a steady 60: try one step up. After ~6 s when that changes the level (its shaders are built again, a hitch), after
+      // ~3 s when it only sharpens the picture: a machine with room to spare then shows it crisp seconds sooner
+      const up = LADDER[gfx.step - 1];
+      if (++gfx.fastN > (up && up[0] === LADDER[gfx.step][0] ? 180 : 360)) gfxStep(-1, now);
+    } else gfx.slowN = gfx.fastN = 0;
   }
 }
 function gfxStep(dir, now) {

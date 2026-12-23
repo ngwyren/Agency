@@ -131,6 +131,40 @@ function sharpTextures(root) {
       if (m) for (const k of TEX_SLOTS) if (m[k] && m[k].isTexture && m[k].anisotropy < ANISO) m[k].anisotropy = ANISO;
   });
 }
+/* Furniture at rest. While the effects need motion vectors, three.js refreshes every object's data on every frame, moved or
+   not: hundreds of parts that stand still, the largest share of the processor's work in a frame. It has a cheaper way for
+   objects that do not move (compare what can change, send again only what did, and the values shared by all, such as the
+   camera, once), which any material with nodes of its own, and motion vectors, turn off. Here it is turned back on, for
+   materials whose nodes read only constants, pictures and positions. What a part's data depends on is all compared:
+   where it and its copies stand, its material and pictures, its geometry, the lights, the shadow map's size.
+   After a change a part is refreshed for two frames more: the copies' places of the frame before are sent a frame late,
+   and motion vectors read them. Without that a moved copy would leave a trail for good. */
+function atRest(mt) {
+  if (!mt || !mt.isNodeMaterial || mt.userData.atRest) return;
+  mt.userData.atRest = true;
+  const make = mt.setupObserver;
+  mt.setupObserver = function (builder) {
+    const watch = make.call(this, builder),
+      check = watch.needsRefresh,
+      owed = new WeakMap();
+    let all; // the library's word for a full refresh: its answer for an object it has not seen before, so the first one here
+    watch.hasNode = false;
+    watch.needsVelocity = () => false;
+    watch.needsRefresh = (part, frame) => {
+      const said = check.call(watch, part, frame);
+      if (all === undefined) all = said;
+      if (said === all) {
+        owed.set(part, 2);
+        return said;
+      }
+      const n = owed.get(part);
+      if (!n) return said;
+      owed.set(part, n - 1);
+      return all;
+    };
+    return watch;
+  };
+}
 // refractive glass, cut-outs and mirror-like tops, fixed the same way for a whole office file and for each streamed model
 function prepMaterials(root) {
   sharpTextures(root);
@@ -237,6 +271,7 @@ function shadowCatcher(color, opacity) {
 }
 
 export {
+  atRest,
   C,
   FONT,
   bakedFloor,

@@ -4,6 +4,14 @@ import { REDUCE, clamp } from '../lib/util.js';
 import { pins } from './characters.js';
 import { G, camera, canvas, pinsEl, v3 } from './core.js';
 
+// writes a style only when it says something new: an unchanged one still costs the browser a look at the tag, every frame
+function put(p, name, value) {
+  const was = p.css || (p.css = {});
+  if (was[name] === value) return;
+  was[name] = value;
+  p.el.style.setProperty(name, value);
+}
+const layer = { el: pinsEl };
 let lastPlaced = 0;
 function placePins() {
   // a tag moved aside to clear another glides there (about 0.2 s) instead of jumping a tag's height in one frame
@@ -30,8 +38,8 @@ function placePins() {
     if (out) continue;
     if (p.z0 === 500) agentPins.push(p);
     else {
-      p.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`;
-      p.el.style.zIndex = String(p.z0 + Math.round((1 - v3.z) * 200));
+      put(p, 'transform', `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`);
+      put(p, 'z-index', String(p.z0 + Math.round((1 - v3.z) * 200)));
     }
   }
   agentPins.sort((a, b) => b.y - a.y); // keep name tags from sitting on top of each other
@@ -48,13 +56,17 @@ function placePins() {
     }
     placed.push({ x: p.x, y: p.y + dy });
     p.dy = p.dy === undefined || Math.abs(dy - p.dy) < 0.05 ? dy : p.dy + (dy - p.dy) * glide;
-    p.el.style.setProperty('--dy', p.dy.toFixed(1) + 'px');
-    p.el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0)`;
-    p.el.style.zIndex = String(
-      (p.el.classList.contains('talk') ? 4000 : p.el.classList.contains('sel') ? 3000 : 500) + Math.round((1 - p.depth) * 200),
+    put(p, '--dy', p.dy.toFixed(1) + 'px');
+    put(p, 'transform', `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0)`);
+    put(
+      p,
+      'z-index',
+      String(
+        (p.el.classList.contains('talk') ? 4000 : p.el.classList.contains('sel') ? 3000 : 500) + Math.round((1 - p.depth) * 200),
+      ),
     );
   }
-  pinsEl.style.setProperty('--k', k.toFixed(3));
+  put(layer, '--k', k.toFixed(3));
 }
 const zoneTags = [];
 function placeZoneTags(list) {

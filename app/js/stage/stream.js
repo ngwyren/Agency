@@ -5,7 +5,7 @@ import { disposeTree, finiteGeometry, texturesOf, unquantize } from './geometry.
 import { dpr } from './graphics.js';
 import { SHADOW_LAYER } from './lighting.js';
 import { wake } from './loop.js';
-import { C, prepMaterials, tameMaterials } from './materials.js';
+import { C, atRest, prepMaterials, tameMaterials } from './materials.js';
 import { studioMaterials } from './studio.js';
 import { makeHob } from './hob.js';
 import { NAMES, parseGlb } from './office.js';
@@ -195,7 +195,10 @@ function makeStreamer(st, fetchFile, root) {
       g.scene.traverse(o => {
         if (!o.isMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
         if (m.hide && m.hide.test(o.name)) o.geometry.dispose();
-        else parts.push(o);
+        else {
+          atRest(o.material);
+          parts.push(o);
+        }
       });
       const moved = new Set(),
         shadowParts = [];
@@ -210,6 +213,7 @@ function makeStreamer(st, fetchFile, root) {
         } else if (!o.geometry.userData.finite) continue;
         const n = m.inst.length,
           im = new T.InstancedMesh(o.geometry, o.material, n);
+        im.matrixAutoUpdate = false; // it stands at the origin; its copies carry their own places
         im.frustumCulled = false;
         im.castShadow = false;
         im.receiveShadow = !o.userData.unshadowed; // a shelf and its books shade themselves (studio.js)
@@ -227,6 +231,7 @@ function makeStreamer(st, fetchFile, root) {
         const sh = new T.InstancedMesh(g, mt, m.inst.length),
           casts = !(mt.transparent && mt.opacity < 0.9),
           small = size(m) < SMALL;
+        sh.matrixAutoUpdate = false;
         sh.frustumCulled = false;
         sh.castShadow = casts && (!small || smallOn);
         sh.receiveShadow = false;

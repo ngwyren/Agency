@@ -69,7 +69,14 @@ function makeEngine() {
       }
     };
   }
-  const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: mr.r, roughnessNode: mr.g, camera });
+  // Reflections only where they read as reflections: metal (the poured floor is 0.3 metal) and near-mirror surfaces (glass,
+  // black gloss). On satin paint and stone (the kitchen fronts at roughness 0.32, the marble at 0.22) the traced image,
+  // blurred by roughness and traced at half resolution, came out as grey smears; those keep the environment's light.
+  const ssrMask = F.max(F.smoothstep(0.15, 0.25, mr.r), F.float(1).sub(F.smoothstep(0.08, 0.16, mr.g)));
+  // SSR skips a pixel with no metal in it. It is told "no metal" where the mask would throw the reflection away (visors, the
+  // desks' acrylic, the plinth: a trace of metal), so no rays are traced there at all
+  const ssrMetal = mr.r.mul(F.step(0.0001, ssrMask));
+  const ssrPass = FX.ssr(color, preDepth, preNormal, { metalnessNode: ssrMetal, roughnessNode: mr.g, camera });
   ssrPass.quality.value = 0.5;
   ssrPass.maxDistance.value = 6;
   ssrPass.thickness.value = 0.03;
@@ -87,10 +94,6 @@ function makeEngine() {
     .add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(-1, 1)))).r)
     .add(aoTex.sample(F.screenUV.add(px)).r)
     .mul(0.25);
-  // Reflections only where they read as reflections: metal (the poured floor is 0.3 metal) and near-mirror surfaces (glass,
-  // black gloss). On satin paint and stone (the kitchen fronts at roughness 0.32, the marble at 0.22) the traced image,
-  // blurred by roughness and traced at half resolution, came out as grey smears; those keep the environment's light.
-  const ssrMask = F.max(F.smoothstep(0.15, 0.25, mr.r), F.float(1).sub(F.smoothstep(0.08, 0.16, mr.g)));
   // contact shadows: AO is multiplied over the lit image (the baked floor and walls are unlit, so this is how it reaches
   // them). It is not fed into the materials' lighting: there it also occludes the environment's reflection, and on the
   // satin white kitchen doors GTAO's slight slope across flat faces became dark X-shaped blotches.

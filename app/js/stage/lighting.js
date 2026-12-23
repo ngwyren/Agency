@@ -5,23 +5,44 @@ import { gfxCalm } from './graphics.js';
 import { wake } from './loop.js';
 
 /* Soft shadow edges without grain. three's PCF takes 5 taps turned by a per-pixel noise and leaves the grain for TAA to
-   average: on Low (no TAA) and while the camera moves it shows as speckled shadow edges. These 16 taps sit on a fixed
-   sunflower disk instead, each a hardware 2x2 comparison, close enough together (under a texel apart) to blend into a
-   smooth edge with no noise at all. The disk is SHADOW_SOFT texels wide; fitShadow keeps texels small where you look. */
+   average: on Low (no TAA) and while the camera moves it shows as speckled shadow edges. These taps sit on a fixed
+   sunflower disk instead, each a hardware 2x2 comparison, with no noise at all. The disk is SHADOW_SOFT texels in radius
+   (SHADOW_WIDE in the cobalt look); fitShadow keeps texels small where you look.
+   Sixteen taps lay too far apart on the wide disk, and its edges came out in faint steps. There are 28 now, but most
+   pixels are wholly lit or wholly in shadow: PROBES of them, spread over the disk, are read first, and only where those
+   disagree (the soft edge itself) are the others read too. So an edge is smoother and the rest of the picture cheaper. */
 const SHADOW_SOFT = 2.2,
-  SHADOW_TAPS = Array.from({ length: 16 }, (_, i) => {
-    const r = Math.sqrt((i + 0.5) / 16),
-      a = i * 2.399963 + 0.4;
-    return [Math.cos(a) * r, Math.sin(a) * r];
-  });
-const shadowSpread = T.TSL.uniform(new T.Vector2(SHADOW_SOFT / 2048, SHADOW_SOFT / 2048));
+  SHADOW_WIDE = 6.2,
+  PROBES = 12,
+  SHADOW_TAPS = (() => {
+    const left = Array.from({ length: 28 }, (_, i) => {
+      const r = Math.sqrt((i + 0.5) / 28),
+        a = i * 2.399963 + 0.4;
+      return [Math.cos(a) * r, Math.sin(a) * r];
+    });
+    // in an order where the first few already cover the whole disk: each next tap is the one furthest from those taken
+    const out = [left.pop()],
+      far = p => Math.min(...out.map(q => Math.hypot(p[0] - q[0], p[1] - q[1])));
+    while (left.length) {
+      const next = left.reduce((a, b) => (far(b) > far(a) ? b : a));
+      out.push(...left.splice(left.indexOf(next), 1));
+    }
+    return out;
+  })();
+// (in the group of values shared by every object, so furniture at rest hears of a change too: see atRest in materials.js)
+const shadowSpread = T.TSL.uniform(new T.Vector2(SHADOW_SOFT / 2048, SHADOW_SOFT / 2048)).setGroup(T.TSL.renderGroup);
 sun.shadow.filterNode = T.TSL.Fn(({ depthTexture, shadowCoord }) => {
-  let sum = null;
-  for (const [x, y] of SHADOW_TAPS) {
-    const t = T.TSL.texture(depthTexture, shadowCoord.xy.add(T.TSL.vec2(x, y).mul(shadowSpread))).compare(shadowCoord.z);
-    sum = sum ? sum.add(t) : t;
-  }
-  return sum.mul(1 / SHADOW_TAPS.length);
+  const F = T.TSL,
+    read = taps =>
+      taps
+        .map(([x, y]) => F.texture(depthTexture, shadowCoord.xy.add(F.vec2(x, y).mul(shadowSpread))).compare(shadowCoord.z))
+        .reduce((a, b) => a.add(b));
+  const probes = F.float(read(SHADOW_TAPS.slice(0, PROBES))).toVar(),
+    lit = probes.div(PROBES).toVar();
+  F.If(probes.greaterThan(0.001).and(probes.lessThan(PROBES - 0.001)), () => {
+    lit.assign(probes.add(read(SHADOW_TAPS.slice(PROBES))).div(SHADOW_TAPS.length));
+  });
+  return lit;
 });
 // studio light probe for real-furniture offices: a bright room with soft light panels, prefiltered once (like a game's reflection probe)
 let envTex = null;
@@ -65,7 +86,7 @@ function lookFor(custom) {
   hemi.color.set(G.cobalt ? 0xc3e6ff : 0xf0f4ff);
   hemi.groundColor.set(G.cobalt ? 0xa7bdea : 0xd4dae6);
   fill.color.set(G.cobalt ? 0x98c5ff : 0xe4ebff);
-  shadowSpread.value.setScalar((G.cobalt ? 6.2 : SHADOW_SOFT) / sun.shadow.mapSize.x);
+  shadowSpread.value.setScalar((G.cobalt ? SHADOW_WIDE : SHADOW_SOFT) / sun.shadow.mapSize.x);
   if (G.cobalt) {
     scene.environmentIntensity = 0.3;
     renderer.toneMapping = T.NeutralToneMapping;
@@ -109,30 +130,36 @@ function fitLights() {
    share the same spot in the light's view, so fitting the receivers in view (floor to head height) covers their casters.
    Like a game's shadow cascade, the size moves in 12% steps and the window slides in whole texels: when the camera pans,
    each texel keeps sampling the same place, so shadow edges hold still instead of crawling. */
-const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, cam: '', movedAt: 0, refitAt: 0 };
+const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, movedAt: 0, refitAt: 0 };
 const fitO = new T.Vector3(),
   fitD = new T.Vector3(),
-  fitP = new T.Vector3();
+  fitP = new T.Vector3(),
+  camSeen = new T.Matrix4(), // the view the shadow frame was last fitted to
+  lensSeen = new T.Matrix4();
 /* The sun's shadow map is drawn about 30 times a second, as games do, not every frame (on a 120 or 144 Hz screen that would be
    four times as often): its casters are the whole office, near a million triangles, and what moves in it are the people, a
-   few millimetres a frame. A new shadow frame (the camera moved) is drawn at once, so shadows never slide against the room. */
+   few millimetres a frame. While they only breathe and type (`lively` false), 16 times a second is plenty. A new shadow
+   frame (the camera moved) is drawn at once, so shadows never slide against the room. */
 sun.shadow.autoUpdate = false;
 let shadowAt = 0;
-function fitShadow() {
+function fitShadow(lively = true) {
   if (!G.office || !renderer.shadowMap.enabled) return;
   const t = performance.now();
-  if (t - shadowAt > 30) {
+  if (t - shadowAt > (lively ? 30 : 60)) {
     shadowAt = t;
     sun.shadow.needsUpdate = true;
   }
   const sc = sun.shadow.camera,
     full = shadowFit.full,
     n = sun.shadow.mapSize.x;
+  camera.updateMatrixWorld();
+  // nothing to fit while the view holds still and has had its sharpening (a new office or map size clears the key)
+  const moved = !camSeen.equals(camera.matrixWorld) || !lensSeen.equals(camera.projectionMatrix);
+  if (!moved && shadowFit.key && t - shadowFit.movedAt > 600) return;
   sc.position.copy(sun.position);
   sc.lookAt(sun.target.position);
   sc.updateMatrixWorld(true); // as three places it at render
   shadowFit.inv.copy(sc.matrixWorld).invert();
-  camera.updateMatrixWorld();
   let x0 = Infinity,
     x1 = -Infinity,
     y0 = Infinity,
@@ -157,10 +184,10 @@ function fitShadow() {
     hh = step(y1 - y0 + 1.2);
   // grow at once (nothing on screen may fall outside), but sharpen only once the view holds still for a moment: one clean
   // step instead of shadow edges swimming through every zoom step of a gesture
-  const now = performance.now(),
-    cam = camera.matrixWorld.elements.join() + camera.zoom;
-  if (cam !== shadowFit.cam) {
-    shadowFit.cam = cam;
+  const now = performance.now();
+  if (moved) {
+    camSeen.copy(camera.matrixWorld);
+    lensSeen.copy(camera.projectionMatrix);
     shadowFit.movedAt = now;
   }
   if (now - shadowFit.movedAt < 180 && shadowFit.w) {
@@ -215,7 +242,7 @@ function setShadows(on) {
    one corner of the old 2048 texture, and High chosen while the app ran lost nearly all its shadows. */
 function setShadowMapSize(n) {
   sun.shadow.mapSize.set(n, n); // the refit (key cleared below) draws the new map
-  shadowSpread.value.setScalar((G.cobalt ? 6.2 : SHADOW_SOFT) / n);
+  shadowSpread.value.setScalar((G.cobalt ? SHADOW_WIDE : SHADOW_SOFT) / n);
   shadowFit.key = '';
   const rt = sun.shadow.map,
     im = rt && rt.depthTexture && rt.depthTexture.image;

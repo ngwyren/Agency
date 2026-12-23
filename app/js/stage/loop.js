@@ -25,6 +25,14 @@ function wake(ms = 1600) {
   awake = Math.max(awake, performance.now() + ms);
   if (!raf) raf = requestAnimationFrame(tick);
 }
+// someone walks, talks, waves or cheers, or something flies: shadows are then drawn more often (lighting.js)
+function lively() {
+  for (const id in chars) {
+    const c = chars[id];
+    if (c.path || c.vx || c.vz || c.w.walk > 0.02 || c.w.cheer > 0.02 || c.w.wave > 0.02 || c.w.talk > 0.02) return true;
+  }
+  return tweens.length > 0 || fx.length > 0;
+}
 function tick(now) {
   raf = requestAnimationFrame(tick);
   if (last) gfxBeat(now - last);
@@ -86,7 +94,7 @@ function tick(now) {
   if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
   ensureEngine();
   if (G.stream) G.stream.update(now); // levels of detail for this view
-  fitShadow();
+  fitShadow(lively());
   // how long the picture has held still (camera and shadow frame both), eased in over 0.15 to 0.6 s
   if (engine) {
     const rest = now - Math.max(shadowFit.movedAt, shadowFit.refitAt);
