@@ -1,14 +1,18 @@
 /* The progress HUD: a glass card over the office with each staff member's share of the running task, in per cent, and the whole
-   task's. While no real task runs, a made-up run plays in the office over and over, so the HUD is always moving (the clean,
-   office-only base has no task bar yet). It never asks Claude and never touches the team's real state (A) or the saved tasks; a
-   real task stops it at once and the office goes back to the real state. Tests (window.__debug) get it only with __debug.demo. */
+   task's. Until the first real task of the visit, and while no result waits for approval, a made-up run plays in the office over
+   and over, marked "Mô phỏng". It never asks Claude and never touches the team's real state (A) or the saved tasks; a real task
+   stops it at once and the office goes back to the real state. Tests (window.__debug) get it only with __debug.demo. */
 import { $, app, h, icon, isClean } from '../lib/dom.js';
 import { REDUCE, clamp } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
 import { ST, STAFF, WHO } from '../team/team.js';
+import { openTab } from './panel.js';
 
 const STEPS = { planning: 'Nhận việc', meeting: 'Họp', working: 'Xử lý', reviewing: 'Rà soát', review: 'Chờ duyệt' };
-const rows = {};
+const rows = {},
+  opened = Date.now();
+const waiting = () => S.history.filter(t => t.status === 'review');
+const real = () => !!S.run || S.history.some(t => t.status === 'review' || t.createdAt >= opened);
 let el = null,
   demo = null; // the made-up run: { at, phase, who: { id: { st, prog } }, timer }
 
@@ -37,6 +41,13 @@ function buildHud() {
       },
       icon('chev', 16),
     ),
+    count = h('span', { class: 'n', hidden: true }),
+    tasks = h(
+      'button',
+      { class: 'hf tasks', type: 'button', 'aria-label': 'Các việc đã giao', title: 'Các việc đã giao' },
+      icon('list', 14),
+      count,
+    ),
     loops = !window.__debug || !!window.__debug.demo;
   list.id = 'hud-list';
   for (const id of STAFF) {
@@ -58,11 +69,16 @@ function buildHud() {
   el = h(
     'section',
     { class: 'hud', id: 'hud', 'aria-label': 'Tiến độ công việc' },
-    h('header', null, h('b', { text: 'Tiến độ' }), h('span', { class: 'hp' }), fold),
+    h('header', null, h('b', { text: 'Tiến độ' }), h('span', { class: 'hp' }), tasks, fold),
     h('div', { class: 'htot' }, h('strong', { class: 'hn' }), total.el),
     list,
   );
   el._total = total;
+  el._count = count;
+  tasks.addEventListener('click', () => {
+    S.view = 'list';
+    openTab(S.tab === 'work' ? 'office' : 'work');
+  });
   fold.addEventListener('click', () => {
     const open = el.classList.toggle('folded');
     fold.setAttribute('aria-expanded', String(!open));
@@ -73,7 +89,7 @@ function buildHud() {
   app.append(el);
   if (loops)
     window.setInterval(() => {
-      if (!demo && !S.run && isClean()) startDemo();
+      if (!demo && !real() && isClean()) startDemo();
     }, 1000);
   renderHud();
 }
@@ -112,15 +128,19 @@ function renderHud() {
       n++;
     }
   }
-  const step = demo ? demo.phase : S.run ? STEPS[S.run.status] || '' : '',
+  const ready = demo || S.run ? 0 : waiting().length,
+    step = demo ? 'Mô phỏng: ' + demo.phase : S.run ? STEPS[S.run.status] || '' : ready ? STEPS.review : '',
     busy = !!(demo || S.run),
-    total = n ? sum / n : 0,
+    total = ready ? 1 : busy && n ? sum / n : 0,
     finished = demo && demo.phase === 'Hoàn tất';
   el.classList.toggle('busy', busy && !finished);
   el.classList.toggle('demo', !!demo);
-  $('.hp', el).textContent = busy ? step : 'Chưa có việc';
-  $('.hn', el).textContent = `${pct(busy ? total : 0)}%`;
-  setBar(el._total, busy ? total : 0);
+  $('.hp', el).textContent = step || 'Chưa có việc';
+  $('.hn', el).textContent = `${pct(total)}%`;
+  setBar(el._total, total);
+  const open = waiting().length;
+  el._count.hidden = !open;
+  el._count.textContent = String(open);
 }
 
 /* The made-up run: Michael plans, the six work at their own pace, Michael reviews, then the office goes back to normal. */
@@ -129,7 +149,7 @@ function show(id, a) {
   Stage.agent(id, a);
 }
 function startDemo() {
-  if (S.run || demo) return;
+  if (real() || demo) return;
   demo = { at: performance.now(), phase: 'Nhận việc', who: {}, timer: 0, review: 0, end: 0 };
   for (const id of STAFF) demo.who[id] = { st: 'idle', prog: null, note: '' };
   show('Michael', { st: 'plan', prog: null, note: '' });
@@ -137,7 +157,7 @@ function startDemo() {
   renderHud();
 }
 function tickDemo() {
-  if (S.run) return endDemo(); // a real task took over
+  if (real()) return endDemo(); // a real task took over
   const t = (performance.now() - demo.at) / 1000;
   if (t < 2.5) return;
   if (demo.phase === 'Nhận việc') {

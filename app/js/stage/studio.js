@@ -129,7 +129,57 @@ function agenda(g, w, h) {
   }
 }
 
+/* The shelf's books come as one mesh of plain boxes in one colour. Each box gets a shade of its own and its place across the
+   spine (-1 to 1), read by the material, and the spines line up to within a centimetre and a half instead of six. */
+function dressBooks(geo) {
+  const P = geo.attributes.position,
+    n = P.count,
+    root = Array.from({ length: n }, (_, i) => i),
+    top = i => {
+      while (root[i] !== i) i = root[i] = root[root[i]];
+      return i;
+    };
+  const at = new Map();
+  for (let i = 0; i < n; i++) {
+    const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => v.toFixed(5)).join();
+    if (at.has(k)) root[top(i)] = top(at.get(k));
+    else at.set(k, i);
+  }
+  const index = geo.index,
+    count = index ? index.count : n,
+    corner = i => (index ? index.getX(i) : i);
+  for (let i = 0; i < count; i += 3) for (const j of [1, 2]) root[top(corner(i + j))] = top(corner(i));
+  const books = new Map();
+  for (let i = 0; i < n; i++) {
+    const r = top(i),
+      b = books.get(r) || { x0: Infinity, x1: -Infinity, z: -Infinity };
+    b.x0 = Math.min(b.x0, P.getX(i));
+    b.x1 = Math.max(b.x1, P.getX(i));
+    b.z = Math.max(b.z, P.getZ(i));
+    books.set(r, b);
+  }
+  const all = [...books.values()].sort((a, b) => a.x0 - b.x0),
+    mean = all.reduce((s, b) => s + b.z, 0) / all.length;
+  all.forEach((b, i) => {
+    b.shade = ((i * 7) % 11) / 10;
+  });
+  const pos = new Float32Array(n * 3),
+    book = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const b = books.get(top(i)),
+      z = P.getZ(i);
+    pos.set([P.getX(i), P.getY(i), b.z - z < 1e-4 ? mean + (b.z - mean) * 0.25 : z], i * 3);
+    book.set([b.shade, ((P.getX(i) - b.x0) / Math.max(1e-6, b.x1 - b.x0)) * 2 - 1], i * 2);
+  }
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setAttribute('book', new T.BufferAttribute(book, 2));
+}
+
 function studioMaterials(root, model = '') {
+  // A shelf is a narrow box: the sun's shadow there, looked up 2-3 cm off each surface (against acne), leaked light along the
+  // back edges and streaked from book to book. Shelf and books are shaded by depth instead (below) and take no live shadow.
+  const shelf = model === 'kit-billy',
+    books = model.startsWith('kit-books');
   const finishes = new Map();
   function paint(m) {
     if (!m || !m.color || /^BAKED_/i.test(m.name)) return m;
@@ -177,12 +227,28 @@ function studioMaterials(root, model = '') {
       mat.colorNode = F.mix(F.color(0x789fee), F.color(0xc1e3ff), margin);
       mat.emissiveNode = mat.colorNode.mul(0.33);
     }
+    if (shelf || books) {
+      const depth = F.smoothstep(-0.13, 0.07, F.positionGeometry.z);
+      if (shelf) mat.colorNode = F.mix(F.color(0x8fa9d6), F.color(color), depth);
+      else {
+        const book = F.attribute('book', 'vec2');
+        const cover = F.mix(F.color(0x5c86e6), F.color(0xa9c8fb), book.x);
+        const round = F.float(1).sub(F.smoothstep(0.62, 1, book.y.abs()).mul(0.3));
+        mat.colorNode = cover.mul(round).mul(F.mix(F.float(0.62), F.float(1), depth));
+        mat.roughness = 0.6;
+      }
+    }
     if (model === 'kit-reception' && /Wood/.test(m.name)) {
-      const blue = F.mix(F.color(0x1637c1), F.color(0x5dbeff), F.smoothstep(0.045, 0.52, y));
-      const stripe = F.float(1).sub(F.smoothstep(0.005, 0.022, y.sub(0.452).abs()));
-      const foot = F.smoothstep(0.074, 0.095, y);
-      mat.colorNode = F.mix(F.color(0x9baee8), blue, foot);
-      mat.emissiveNode = blue.mul(0.18).add(F.vec3(0.67, 1.1, 1.35).mul(stripe));
+      // The same etched glass as the desk dividers (studioPane), over the counter's smooth body: its vertical slats are
+      // hidden in stream.json. Solid, not see-through: right behind it there is only the inside of the counter.
+      const core = F.mix(F.color(0x193acd), F.color(0x538df8), F.smoothstep(0.07, 0.345, y));
+      const pane = F.mix(core, F.color(0xdcf3ff), F.smoothstep(0.26, 0.565, y));
+      const strip = F.float(1).sub(F.smoothstep(0.003, 0.012, y.sub(0.178).abs()));
+      mat.colorNode = pane;
+      mat.emissiveNode = pane
+        .mul(0.19)
+        .add(F.vec3(0.72, 0.95, 1.18).mul(strip.mul(0.67)))
+        .add(sheen(F).mul(0.2));
       mat.roughness = 0.26;
     }
     if (model === 'bk-tv-55' && /plane/i.test(m.name)) {
@@ -232,8 +298,24 @@ function studioMaterials(root, model = '') {
     return mat;
   }
   root.traverse(o => {
-    if (o.isMesh && !o.userData.keep) o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
+    if (!o.isMesh || o.userData.keep) return;
+    o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
+    if (books && !o.geometry.attributes.book) dressBooks(o.geometry);
+    if (shelf || books) o.userData.unshadowed = true;
   });
+}
+
+// A broad slanted reflection and a thin one beside it, sliding over the glass as the view turns.
+function sheen(F) {
+  const p = F.positionWorld;
+  const stripe = p.x.add(p.z).add(p.y.mul(0.56)).add(F.normalView.x.mul(0.65)).mul(0.27).fract().sub(0.5).abs();
+  return F.float(1)
+    .sub(F.smoothstep(0.018, 0.108, stripe))
+    .add(
+      F.float(1)
+        .sub(F.smoothstep(0.008, 0.028, stripe.sub(0.143).abs()))
+        .mul(0.56),
+    );
 }
 
 // Broad reflections on the panes and a narrower highlight on the laminated edges.
@@ -249,14 +331,7 @@ function studioPane(name) {
   const across = p.x.add(p.z),
     angle = F.normalView.z.abs().clamp(0, 1);
   const edge = F.pow(F.float(1).sub(angle), 3);
-  const stripe = across.add(y.mul(0.56)).add(F.normalView.x.mul(0.65)).mul(0.27).fract().sub(0.5).abs();
-  const reflection = F.float(1)
-    .sub(F.smoothstep(0.018, 0.108, stripe))
-    .add(
-      F.float(1)
-        .sub(F.smoothstep(0.008, 0.028, stripe.sub(0.143).abs()))
-        .mul(0.56),
-    );
+  const reflection = sheen(F);
   if (outside) {
     // A tall wash of sky light through the frosted exterior glazing.
     const sky = F.mix(F.color(0x619dff), F.color(0xaff6ff), F.smoothstep(0.83, 1.62, y));

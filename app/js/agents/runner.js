@@ -2,14 +2,14 @@
 import { grewFrom, grow } from './growth.js';
 import { planPrompt, reviewPrompt, stepPrompt } from './prompts.js';
 import { mine, renamed, save } from '../data/store.js';
-import { say, toast } from '../lib/dom.js';
+import { isClean, say, toast } from '../lib/dom.js';
 import { REDUCE, clamp, sleep, str, untilAbort } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
 import { STAFF, TEAM, WHO } from '../team/team.js';
 import { renderCard } from '../ui/card.js';
 import { samplingOff } from '../ui/dock.js';
 import { renderBadges, renderOverview, renderTeamRow } from '../ui/overview.js';
-import { buildTaskUI, pbody, renderAll, renderMeet, renderReport, renderStep, renderStepBody } from '../ui/panel.js';
+import { buildTaskUI, pbody, renderAll, renderMeet, renderReport, renderStep, renderStepBody, showTask } from '../ui/panel.js';
 
 const ERR = {
   not_granted: 'Bạn chưa cho phép app dùng Claude. Mở lại app và chọn cho phép để team làm việc.',
@@ -202,6 +202,7 @@ async function advance(task) {
     renderAll(task);
     renderBadges();
     save(task);
+    if (isClean() && task.status === 'error') showTask(task);
     return;
   }
   Stage.busy = true;
@@ -318,6 +319,7 @@ async function advance(task) {
     renderOverview();
     renderBadges();
     save(task);
+    if (isClean() && (task.status === 'review' || task.status === 'error')) showTask(task); // nothing else there says so
   }
 }
 async function deliverReport(task) {

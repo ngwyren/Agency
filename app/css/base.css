@@ -132,7 +132,7 @@ button {
 .hud-off .viewctl {
   display: none !important;
 }
-/* Clean base: only the 3D office is shown for now. Each selector below is one part of the interface; take a selector out of
+/* Clean base: the 3D office, the progress HUD, the task box and the result panel (glass, scene.css). Each selector below is one part of the interface; take a selector out of
    this list to bring that part back (remove class="clean" on #app for all of them). */
 .clean .top .brand,
 .clean .top .tabs,
@@ -140,13 +140,11 @@ button {
 .clean #left,
 .clean #strip,
 .clean .viewctl,
-.clean .dock-wrap,
 .clean #pins .zone,
 .clean #pins .bub,
 .clean #pins .quest,
 .clean #pins .tag .s,
-.clean #card,
-.clean #panel {
+.clean #card {
   display: none !important;
 }
 .clean .tools {

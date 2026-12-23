@@ -1,6 +1,6 @@
 /* The task bar: assignee, suggestions, the task box, and the running task's track. */
 import { PHASES, advance, newTask, setAgent, stopByClick } from '../agents/runner.js';
-import { $, h, toast } from '../lib/dom.js';
+import { $, h, isClean, toast } from '../lib/dom.js';
 import { A, S } from '../state.js';
 import { SUGGEST } from '../team/knowledge.js';
 import { STAFF, TEAM } from '../team/team.js';
@@ -94,7 +94,7 @@ $('#dock').addEventListener('submit', e => {
   const task = newTask(text, who === 'Michael' ? null : who);
   S.history.unshift(task);
   renderOverview();
-  showTask(task);
+  if (!isClean()) showTask(task); // on the clean base the office and the HUD show the work; the result opens when it is ready
   advance(task);
 });
 $('#run-view').addEventListener('click', () => {
