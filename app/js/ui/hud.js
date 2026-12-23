@@ -1,16 +1,13 @@
 /* The progress HUD: a glass card over the office with each staff member's share of the running task, in per cent, and the whole
-   task's. While no real task runs, a made-up run plays in the office over and over, so the HUD is always moving (the clean,
-   office-only base has no task bar yet). It never asks Claude and never touches the team's real state (A) or the saved tasks; a
-   real task stops it at once and the office goes back to the real state. Tests (window.__debug) get it only with __debug.demo. */
-import { $, app, h, icon, isClean } from '../lib/dom.js';
-import { REDUCE, clamp } from '../lib/util.js';
-import { A, S, Stage } from '../state.js';
+   task's. It moves only while a real task runs; otherwise it stands at 0% and says there is no task. */
+import { $, app, h, icon } from '../lib/dom.js';
+import { clamp } from '../lib/util.js';
+import { A, S } from '../state.js';
 import { ST, STAFF, WHO } from '../team/team.js';
 
 const STEPS = { planning: 'Nhận việc', meeting: 'Họp', working: 'Xử lý', reviewing: 'Rà soát', review: 'Chờ duyệt' };
 const rows = {};
-let el = null,
-  demo = null; // the made-up run: { at, phase, who: { id: { st, prog } }, timer }
+let el = null;
 
 const pct = p => Math.round(clamp(p, 0, 1) * 100);
 function bar(cls) {
@@ -36,8 +33,7 @@ function buildHud() {
         title: 'Thu gọn',
       },
       icon('chev', 16),
-    ),
-    loops = !window.__debug || !!window.__debug.demo;
+    );
   list.id = 'hud-list';
   for (const id of STAFF) {
     const b = bar('hb'),
@@ -71,20 +67,11 @@ function buildHud() {
   });
   if (app.clientWidth < 720) fold.click(); // a phone shows the total alone until opened
   app.append(el);
-  if (loops)
-    window.setInterval(() => {
-      if (!demo && !S.run && isClean()) startDemo();
-    }, 1000);
   renderHud();
 }
 
-// who is in the running task, and each one's state: the made-up run's, else the team's
-function people() {
-  if (demo) return STAFF.map(id => [id, demo.who[id]]);
-  return STAFF.map(id => [id, A[id]]);
-}
+// whether someone is in the running task
 function inTask(id, a) {
-  if (demo) return true;
   const plan = S.run && S.run.plan;
   if (plan && plan.steps) return plan.steps.some(s => s.agent === id);
   if (S.run && S.run.direct) return S.run.direct === id;
@@ -99,8 +86,9 @@ function renderHud() {
   if (!el) return;
   let sum = 0,
     n = 0;
-  for (const [id, a] of people()) {
-    const r = rows[id],
+  for (const id of STAFF) {
+    const a = A[id],
+      r = rows[id],
       p = share(a),
       on = inTask(id, a);
     r.li.dataset.st = a.st;
@@ -112,75 +100,13 @@ function renderHud() {
       n++;
     }
   }
-  const step = demo ? demo.phase : S.run ? STEPS[S.run.status] || '' : '',
-    busy = !!(demo || S.run),
-    total = n ? sum / n : 0,
-    finished = demo && demo.phase === 'Hoàn tất';
-  el.classList.toggle('busy', busy && !finished);
-  el.classList.toggle('demo', !!demo);
+  const busy = !!S.run,
+    step = busy ? STEPS[S.run.status] || '' : '',
+    total = n ? sum / n : 0;
+  el.classList.toggle('busy', busy);
   $('.hp', el).textContent = busy ? step : 'Chưa có việc';
   $('.hn', el).textContent = `${pct(busy ? total : 0)}%`;
   setBar(el._total, busy ? total : 0);
-}
-
-/* The made-up run: Michael plans, the six work at their own pace, Michael reviews, then the office goes back to normal. */
-const PACE = { Tommy: 15, CJ: 11, Niko: 13, Franklin: 17, Jason: 12, Trevor: 14 }; // seconds of work each
-function show(id, a) {
-  Stage.agent(id, a);
-}
-function startDemo() {
-  if (S.run || demo) return;
-  demo = { at: performance.now(), phase: 'Nhận việc', who: {}, timer: 0, review: 0, end: 0 };
-  for (const id of STAFF) demo.who[id] = { st: 'idle', prog: null, note: '' };
-  show('Michael', { st: 'plan', prog: null, note: '' });
-  demo.timer = window.setInterval(tickDemo, 200);
-  renderHud();
-}
-function tickDemo() {
-  if (S.run) return endDemo(); // a real task took over
-  const t = (performance.now() - demo.at) / 1000;
-  if (t < 2.5) return;
-  if (demo.phase === 'Nhận việc') {
-    demo.phase = 'Xử lý';
-    show('Michael', { st: 'idle', prog: null, note: '' });
-    for (const id of STAFF) show(id, (demo.who[id] = { st: 'work', prog: 0, note: '' }));
-  }
-  if (demo.phase === 'Xử lý') {
-    let left = 0;
-    for (const id of STAFF) {
-      const a = demo.who[id];
-      if (a.st !== 'work') continue;
-      // eased so it slows near the end, as a long answer does
-      const x = clamp((t - 2.5) / PACE[id], 0, 1),
-        p = REDUCE ? x : 1 - Math.pow(1 - x, 1.6);
-      if (x >= 1) show(id, (demo.who[id] = { st: 'done', prog: 1, note: '' }));
-      else {
-        a.prog = p;
-        show(id, a);
-        left++;
-      }
-    }
-    if (!left) {
-      demo.phase = 'Rà soát';
-      demo.review = t;
-      show('Michael', { st: 'review', prog: null, note: '' });
-    }
-  } else if (demo.phase === 'Rà soát' && t - demo.review > 3) {
-    demo.phase = 'Hoàn tất';
-    demo.end = t;
-    show('Michael', { st: 'idle', prog: null, note: '' });
-  } else if (demo.phase === 'Hoàn tất' && t - demo.end > 3) {
-    endDemo();
-    return startDemo(); // straight into the next round
-  }
-  renderHud();
-}
-function endDemo() {
-  if (!demo) return;
-  window.clearInterval(demo.timer);
-  demo = null;
-  for (const id of ['Michael', ...STAFF]) Stage.agent(id, A[id]); // back to what the team is really doing
-  renderHud();
 }
 
 export { buildHud, renderHud };

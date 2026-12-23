@@ -428,7 +428,7 @@
   font-variant-numeric: tabular-nums;
   color: #1d43d8;
 }
-.hud:not(.busy):not(.demo) .hn {
+.hud:not(.busy) .hn {
   color: #8d9ab3;
 }
 .hud .hb {
