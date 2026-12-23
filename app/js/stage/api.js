@@ -83,14 +83,18 @@ function hush(c) {
     cl = pin.el.classList;
   pin.bub.classList.remove('on');
   wake();
-  if (!cl.contains('talk')) return;
+  const rest = () => (pin.timer = setTimeout(() => cl.remove('back'), BACK));
+  if (!cl.contains('talk')) {
+    rest(); // told to be quiet while already bouncing back
+    return;
+  }
   cl.add('bye');
   pin.timer = setTimeout(() => {
     cl.remove('talk', 'bye');
     pin.tx.textContent = '';
     cl.add('back');
     wake();
-    pin.timer = setTimeout(() => cl.remove('back'), BACK);
+    rest();
   }, SHUT);
 }
 // a speech bubble over someone's head (kind: say, think...); ms: how long it stays; to: who it is said to, in a meeting: the
