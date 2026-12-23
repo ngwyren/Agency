@@ -144,7 +144,6 @@ function renderBadges() {
     b = $('#n-wait');
   b.hidden = !n;
   b.textContent = String(n);
-  renderHud();
 }
 
 export { avatar, buildTeamList, doneCount, renderBadges, renderOverview, renderTeamRow };

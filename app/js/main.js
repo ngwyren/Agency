@@ -177,9 +177,9 @@ async function start(data) {
   }
   Stage.freeRect = freeRect;
   Stage.onPick = id => {
-    const w = S.history.find(t => t.status === 'review');
-    if (isClean() && !(id === 'You' && w)) return; // the clean base has no staff cards, only the results to approve
+    if (isClean()) return; // nothing to open while the interface is hidden
     if (id === 'You') {
+      const w = S.history.find(t => t.status === 'review');
       if (w) showTask(w);
       else {
         selectAgent(null);
