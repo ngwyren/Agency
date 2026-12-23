@@ -5,7 +5,6 @@ import { clamp } from '../lib/util.js';
 import { A, S } from '../state.js';
 import { ST, STAFF, WHO } from '../team/team.js';
 
-const STEPS = { planning: 'Nhận việc', meeting: 'Họp', working: 'Xử lý', reviewing: 'Rà soát', review: 'Chờ duyệt' };
 const rows = {};
 let el = null;
 
@@ -54,7 +53,7 @@ function buildHud() {
   el = h(
     'section',
     { class: 'hud', id: 'hud', 'aria-label': 'Tiến độ công việc' },
-    h('header', null, h('b', { text: 'Tiến độ' }), h('span', { class: 'hp' }), fold),
+    h('header', null, h('b', { text: 'Tiến độ' }), fold),
     h('div', { class: 'htot' }, h('strong', { class: 'hn' }), total.el),
     list,
   );
@@ -104,10 +103,8 @@ function renderHud() {
   const task = S.run || S.chat,
     busy = !!task,
     ready = busy && task.status === 'review',
-    step = busy ? STEPS[task.status] || '' : '',
     total = ready ? 1 : busy && n ? sum / n : 0;
   el.classList.toggle('busy', busy && !ready);
-  $('.hp', el).textContent = step;
   $('.hn', el).textContent = `${pct(total)}%`;
   setBar(el._total, total);
 }
