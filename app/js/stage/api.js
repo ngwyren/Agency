@@ -74,12 +74,24 @@ function agent(id, a) {
   wake();
 }
 /* On the clean base the name tag itself turns into the speech bubble while someone talks, and back when they are done; with the
-   whole interface shown it is a bubble of its own above the tag (scene.css shows the one or the other). */
+   whole interface shown it is a bubble of its own above the tag (scene.css shows the one or the other). It bounces both ways:
+   out of the tag (talk), shut (bye, with the words still in it), and the tag bounces back (back). */
+const SHUT = 220, // as long as talk-close and tag-back in scene.css
+  BACK = 460;
 function hush(c) {
-  c.pin.bub.classList.remove('on');
-  c.pin.el.classList.remove('talk');
-  c.pin.tx.textContent = '';
+  const pin = c.pin,
+    cl = pin.el.classList;
+  pin.bub.classList.remove('on');
   wake();
+  if (!cl.contains('talk')) return;
+  cl.add('bye');
+  pin.timer = setTimeout(() => {
+    cl.remove('talk', 'bye');
+    pin.tx.textContent = '';
+    cl.add('back');
+    wake();
+    pin.timer = setTimeout(() => cl.remove('back'), BACK);
+  }, SHUT);
 }
 // a speech bubble over someone's head (kind: say, think...); ms: how long it stays; to: who it is said to, in a meeting: the
 // speaker turns to them (talk.js)
@@ -95,6 +107,7 @@ function say(id, text, kind, ms, to) {
   c.pin.bub.textContent = text;
   c.pin.bub.classList.add('on');
   const talk = (kind || 'say') === 'say';
+  c.pin.el.classList.remove('bye', 'back');
   c.pin.el.classList.toggle('talk', talk);
   c.pin.tx.textContent = talk ? text : '';
   if (talk) {
