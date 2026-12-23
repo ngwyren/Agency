@@ -94,7 +94,7 @@ function renderHud() {
     r.li.dataset.st = a.st;
     r.li.classList.toggle('off', !on);
     setBar(r.b, p);
-    r.val.textContent = a.st === 'work' ? `${pct(p)}%` : a.st === 'done' ? '100%' : ST[a.st] || '';
+    r.val.textContent = a.st === 'work' ? `${pct(p)}%` : a.st === 'done' ? '100%' : a.st === 'error' ? ST.error : '';
     if (on) {
       sum += p;
       n++;
