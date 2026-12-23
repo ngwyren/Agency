@@ -76,8 +76,8 @@ function agent(id, a) {
 /* On the clean base the name tag itself turns into the speech bubble while someone talks, and back when they are done; with the
    whole interface shown it is a bubble of its own above the tag (scene.css shows the one or the other). It bounces both ways:
    out of the tag (talk), shut (bye, with the words still in it), and the tag bounces back (back). */
-const SHUT = 220, // as long as talk-close and tag-back in scene.css
-  BACK = 460;
+const SHUT = 340, // as long as talk-close and tag-back in scene.css
+  BACK = 520;
 function hush(c) {
   const pin = c.pin,
     cl = pin.el.classList;

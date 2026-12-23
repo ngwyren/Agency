@@ -359,7 +359,7 @@
   white-space: normal;
   background: linear-gradient(138deg, rgb(255 255 255 / 90%), rgb(240 249 255 / 76%) 52%, rgb(255 255 255 / 86%));
   transform-origin: 50% 100%;
-  animation: talk-open 0.52s both;
+  animation: talk-open 0.64s cubic-bezier(0.45, 0, 0.25, 1) both;
 }
 .clean #pins .talk .tag::before {
   display: none;
@@ -392,52 +392,44 @@
   display: none;
 }
 .clean #pins .talk.bye .tag {
-  animation: talk-close 0.22s ease-in both;
+  animation: talk-close 0.34s cubic-bezier(0.45, 0, 0.25, 1) both;
 }
 .clean #pins .back .tag {
   transform-origin: 50% 100%;
-  animation: tag-back 0.46s both;
+  animation: tag-back 0.52s cubic-bezier(0.45, 0, 0.25, 1) both;
 }
+/* one soft swing past the size and back, eased in and out of every step */
 @keyframes talk-open {
   0% {
-    opacity: 0.2;
-    transform: scale(0.35, 0.3);
+    opacity: 0;
+    transform: scale(0.55);
   }
-  42% {
+  58% {
     opacity: 1;
-    transform: scale(1.1, 1.13);
-  }
-  63% {
-    transform: scale(0.95, 0.93);
-  }
-  82% {
-    transform: scale(1.03);
+    transform: scale(1.05);
   }
   100% {
     transform: none;
   }
 }
 @keyframes talk-close {
-  35% {
+  32% {
     opacity: 1;
-    transform: scale(1.08);
+    transform: scale(1.03);
   }
   100% {
     opacity: 0;
-    transform: scale(0.35, 0.3);
+    transform: scale(0.55);
   }
 }
 @keyframes tag-back {
   0% {
     opacity: 0;
-    transform: scale(0.5);
+    transform: scale(0.7);
   }
-  45% {
+  58% {
     opacity: 1;
-    transform: scale(1.16);
-  }
-  70% {
-    transform: scale(0.94);
+    transform: scale(1.06);
   }
   100% {
     transform: none;
