@@ -190,11 +190,17 @@ function fitShadow(lively = true) {
     lensSeen.copy(camera.projectionMatrix);
     shadowFit.movedAt = now;
   }
-  if (now - shadowFit.movedAt < 180 && shadowFit.w) {
-    if (w < shadowFit.w) w = shadowFit.w;
-    if (hh < shadowFit.h) hh = shadowFit.h;
-  }
   if (now - shadowFit.movedAt < 400) wake(400); // be around to sharpen when it settles
+  if (now - shadowFit.movedAt < 180 && shadowFit.w) {
+    // While the view moves inside the window it has, the window stays: zooming in needs no new one at all. (It used to be
+    // centred on the view again every frame, and each time the whole shadow map was drawn again.) Out of the office there
+    // is nothing to cover.
+    const inside = (a, b, lo, hi) => Math.max(a - 0.3, -full) >= lo - 1e-4 && Math.min(b + 0.3, full) <= hi + 1e-4;
+    if (shadowFit.key && inside(x0, x1, sc.left, sc.right) && inside(y0, y1, sc.bottom, sc.top)) return;
+    // zooming out: room for the next frames too, so a new window every few frames rather than every one
+    w = w > shadowFit.w ? step(w * 1.35) : shadowFit.w;
+    hh = hh > shadowFit.h ? step(hh * 1.35) : shadowFit.h;
+  }
   const tw = w / n,
     th = hh / n;
   let cx = (x0 + x1) / 2,

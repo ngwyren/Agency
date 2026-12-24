@@ -71,6 +71,15 @@ const APP = path.join(__dirname, '..');
       [type, init],
     );
   const settle = ms => page.waitForTimeout(ms);
+  // a zoom eases in over a few animation frames, and a frame can take most of a second here: wait for the steps, not the clock
+  const zoomed = async () => {
+    for (let i = 0, same = 0, z = NaN; i < 60 && same < 4; i++) {
+      await settle(300);
+      const now = (await view()).zoom;
+      same = now === z ? same + 1 : 0;
+      z = now;
+    }
+  };
   const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)); // the angle from a to b, the short way
   const fails = [],
     lines = [];
@@ -89,7 +98,7 @@ const APP = path.join(__dirname, '..');
   // 1. a pinch: Chrome sends wheel events with ctrlKey; fingers apart give a negative deltaY
   let a = await view();
   await wheel({ ...at, ctrlKey: true, deltaY: -6.5 }, 8);
-  await settle(300);
+  await zoomed();
   let b = await view();
   check(
     'pinch out zooms in',
@@ -97,7 +106,7 @@ const APP = path.join(__dirname, '..');
     `zoom ${a.zoom.toFixed(3)} → ${b.zoom.toFixed(3)}, turned ${turn(a.theta, b.theta).toFixed(5)}`,
   );
   await wheel({ ...at, ctrlKey: true, deltaY: 6.5 }, 8);
-  await settle(300);
+  await zoomed();
   let c = await view();
   check('pinch in zooms back out', near(c.zoom, a.zoom, a.zoom * 0.01), `zoom ${b.zoom.toFixed(3)} → ${c.zoom.toFixed(3)}`);
   check(
@@ -209,11 +218,11 @@ const APP = path.join(__dirname, '..');
   await wheel({ ...at, deltaY: -100, wheelDeltaY: 120 }, 2);
   await wheel({ ...at, ctrlKey: true, deltaY: 6.5 }, 1);
   a = await view();
-  await settle(700);
+  await zoomed();
   b = await view();
   check(
     'a pinch stops a wheel zoom still easing in',
-    near(b.zoom, a.zoom, 1e-6),
+    b.zoom <= a.zoom + 1e-6 && b.zoom > a.zoom * 0.93, // the pinch's own few percent, and nothing of the wheel's
     `zoom ${a.zoom.toFixed(3)} → ${b.zoom.toFixed(3)} after the pinch`,
   );
 
@@ -221,6 +230,7 @@ const APP = path.join(__dirname, '..');
   a = await view();
   await gesture('gesturestart', { ...at, scale: 1, rotation: 0 });
   await gesture('gesturechange', { ...at, scale: 0.8, rotation: 2 }); // a pinch wobbles a little: no turn yet
+  await zoomed();
   b = await view();
   check(
     'Safari pinch zooms without turning',

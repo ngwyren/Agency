@@ -66,7 +66,7 @@ function placePins() {
       ),
     );
   }
-  put(layer, '--k', k.toFixed(3));
+  put(layer, '--k', k.toFixed(2)); // in steps of under a pixel: each new value has the browser draw every tag's text again
 }
 const zoneTags = [];
 function placeZoneTags(list) {

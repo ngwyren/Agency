@@ -175,7 +175,10 @@ function dressBooks(geo) {
   geo.setAttribute('book', new T.BufferAttribute(book, 2));
 }
 
-function studioMaterials(root, model = '') {
+/* `kept` (stream.js): the finishes this model has already, by what decides them. Its other detail levels then wear the very
+   same materials, which is what lets a level be swapped without building a shader. A cut-out keeps its own: its picture
+   comes with the level. */
+function studioMaterials(root, model = '', kept = null) {
   // A shelf is a narrow box: the sun's shadow there, looked up 2-3 cm off each surface (against acne), leaked light along the
   // back edges and streaked from book to book. Shelf and books are shaded by depth instead (below) and take no live shadow.
   const shelf = model === 'kit-billy',
@@ -186,7 +189,12 @@ function studioMaterials(root, model = '') {
     if (finishes.has(m)) return finishes.get(m);
     const F = T.TSL,
       glass = m.transparent && m.opacity < 0.9,
-      color = glass ? 0x9ec7ff : finish(model, m.name);
+      key = kept && !m.alphaTest ? [m.name, m.side, glass].join('|') : null;
+    if (key !== null && kept.has(key)) {
+      finishes.set(m, kept.get(key));
+      return kept.get(key);
+    }
+    const color = glass ? 0x9ec7ff : finish(model, m.name);
     const mat =
       !model && (glass || m.name === 'felt')
         ? studioPane(m.name)
@@ -295,6 +303,7 @@ function studioMaterials(root, model = '') {
       mat.roughness = 0.37;
     }
     finishes.set(m, mat);
+    if (key !== null) kept.set(key, mat);
     return mat;
   }
   root.traverse(o => {

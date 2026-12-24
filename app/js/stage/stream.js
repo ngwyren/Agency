@@ -1,7 +1,7 @@
 /* The streamed office: each model at the detail a screen pixel can show, loaded and freed on demand. */
 import { $ } from '../lib/dom.js';
 import { G, T, camera, renderer } from './core.js';
-import { disposeTree, finiteGeometry, texturesOf, unquantize } from './geometry.js';
+import { finiteGeometry, texturesOf, unquantize } from './geometry.js';
 import { dpr } from './graphics.js';
 import { SHADOW_LAYER } from './lighting.js';
 import { wake } from './loop.js';
@@ -29,6 +29,14 @@ const REST = 150,
   LONG = 1500,
   TRICKLE = 300,
   PIECE = 1000 / 60;
+/* A new mesh costs a shader the first time it is drawn, a few to tens of milliseconds each, and a zoom used to bring one for
+   every part of every model: each level was meshes and materials of its own. The levels of a model wear the same finishes
+   (studio.js), so they now share their meshes as well: a level is only its geometries, and showing it hangs those on the
+   meshes that stand there already. A part only the finer level has gets a mesh when it first arrives.
+   Models the opening view does not show would still meet their shader when a zoom out or a drag brings them in. So while
+   nothing else is going on one of them every WARM ms is drawn for a single frame where it stands, out of view. */
+const WARM = 250,
+  SLICE = 60e3; // vertices made ready in one piece of work: a keyboard's 120 thousand at once was a long frame
 // a decoded picture let go: the GPU has its own copy by then, or it will never be drawn (an <img> has nothing to close)
 const shut = t => {
   const im = t.image;
@@ -118,6 +126,9 @@ function makeStreamer(st, fetchFile, root) {
     slidLast = false, // the picture slid in the last update
     workAt = -1e9, // when a piece of work last went through
     seenAt = 0, // when update last ran
+    pass = 0, // counts the passes over the models (update)
+    guest = null, // the model drawn out of view this frame, for its shaders
+    warmAt = 0, // when the last one was
     waiting = false; // the view is moving: finer levels are on hold
   const inflight = new Set(), // files being fetched and parsed right now (stats().pending)
     arrived = [], // finer levels loaded but not drawn yet
@@ -129,6 +140,11 @@ function makeStreamer(st, fetchFile, root) {
   for (const [id, info] of Object.entries(st.models)) {
     // hide: parts of the model not drawn (their names), when something drawn here stands in for them (hob.js)
     const m = { id, info, inst: [], lv: [], failed: [], want: LV.length - 1, shown: -1, vis: 0 };
+    m.finishes = new Map(); // its materials, and
+    m.slots = new Map(); // the meshes its levels take turns on (see WARM)
+    m.on = []; // the copies in view, and a number that changes with them or their places
+    m.stamp = 0;
+    m.warm = null; // the graphics level its shaders were last built for
     m.hide = typeof info.hide === 'string' ? new RegExp(info.hide) : null;
     models.push(m);
     byId[id] = m;
@@ -163,8 +179,21 @@ function makeStreamer(st, fetchFile, root) {
   }
   // a turn on the main thread: given out by update while the view holds still
   const turn = line => new Promise(res => line.push(res));
+  const instanced = (m, o, L) => {
+    const im = new T.InstancedMesh(o.geometry, o.material, m.inst.length);
+    im.matrixAutoUpdate = false; // it stands at the origin; its copies carry their own places
+    im.frustumCulled = false;
+    im.castShadow = false;
+    im.receiveShadow = !o.userData.unshadowed; // a shelf and its books shade themselves (studio.js)
+    im.count = 0;
+    im.visible = false;
+    im.userData = { keep: true, noNav: true, stream: m.id, level: L };
+    group.add(im);
+    return im;
+  };
   async function load(m, L) {
-    const e = (m.lv[L] = { ready: false, meshes: [], used: performance.now(), gpu: m.info.vram[L] || 0 }),
+    // meshes: those of this level alone; parts: [shared mesh, this level's geometry for it]
+    const e = (m.lv[L] = { ready: false, meshes: [], parts: [], used: performance.now(), gpu: m.info.vram[L] || 0 }),
       fine = L !== LV.length - 1; // the coarsest level builds the office at the start: nothing to wait for
     try {
       const buf = await fetchFile(m.info.files[L]);
@@ -182,17 +211,36 @@ function makeStreamer(st, fetchFile, root) {
       g.scene.traverse(o => {
         if (o.isMesh) for (const mt of [].concat(o.material)) if (mt) for (const t of texturesOf(mt)) pictures.add(t);
       });
-      if (fine) await turn(ending);
-      const gone = stopped || m.lv[L] !== e;
-      if (gone || (fine && (L !== m.want || !m.vis))) {
+      const left = () => {
+        const gone = stopped || m.lv[L] !== e;
+        if (!gone && !(fine && (L !== m.want || !m.vis))) return false;
         if (!gone) m.lv[L] = null; // the view went elsewhere while the file was read: asked for again when one needs it
-        disposeTree(g.scene);
+        g.scene.traverse(o => o.geometry && o.geometry.dispose()); // (its materials may be the ones the other levels wear)
         pictures.forEach(shut);
-        return;
+        return true;
+      };
+      if (fine) await turn(ending);
+      if (left()) return;
+      let done = 0; // vertices made ready in this turn
+      const breath = async geo => {
+        if (!fine || !geo.attributes.position) return;
+        done += geo.attributes.position.count;
+        if (done < SLICE) return;
+        done = 0;
+        await turn(ending);
+      };
+      if (fine) {
+        const meshes = [];
+        g.scene.traverse(o => o.isMesh && meshes.push(o));
+        for (const o of meshes) {
+          unquantize(o);
+          await breath(o.geometry);
+          if (left()) return;
+        }
       }
-      if (fine) unquantize(g.scene);
       prepMaterials(g.scene);
-      if (st.look === 'cobalt') studioMaterials(g.scene, m.id);
+      const cobalt = st.look === 'cobalt';
+      if (cobalt) studioMaterials(g.scene, m.id, m.finishes);
       else tameMaterials(g.scene);
       g.scene.updateMatrixWorld(true);
       const parts = [];
@@ -207,26 +255,42 @@ function makeStreamer(st, fetchFile, root) {
       const moved = new Set(),
         shadowParts = [];
       for (const o of parts) {
-        if (!moved.has(o.geometry)) {
-          moved.add(o.geometry);
-          if (!o.matrixWorld.equals(new T.Matrix4())) o.geometry.applyMatrix4(o.matrixWorld); // the meshopt dequantize transform, folded in
-          if (!finiteGeometry(o.geometry)) {
-            console.warn('stream: skipped a part with broken vertices in', m.info.files[L]);
-            continue;
-          }
-        } else if (!o.geometry.userData.finite) continue;
-        const n = m.inst.length,
-          im = new T.InstancedMesh(o.geometry, o.material, n);
-        im.matrixAutoUpdate = false; // it stands at the origin; its copies carry their own places
-        im.frustumCulled = false;
-        im.castShadow = false;
-        im.receiveShadow = !o.userData.unshadowed; // a shelf and its books shade themselves (studio.js)
-        im.count = 0;
-        im.visible = false;
-        im.userData = { keep: true, noNav: true, stream: m.id, level: L };
-        group.add(im);
-        e.meshes.push(im);
-        if (L === LV.length - 1) shadowParts.push(o);
+        if (moved.has(o.geometry)) continue;
+        moved.add(o.geometry);
+        if (!o.matrixWorld.equals(new T.Matrix4())) o.geometry.applyMatrix4(o.matrixWorld); // the meshopt dequantize transform, folded in
+        if (!finiteGeometry(o.geometry)) console.warn('stream: skipped a part with broken vertices in', m.info.files[L]);
+        await breath(o.geometry);
+        if (left()) return;
+      }
+      // (from here on in one go: what is added to the office is all of the level or nothing)
+      const common = new Set(m.finishes.values()),
+        taken = new Map(), // how many parts of this level wear the same finish so far
+        fresh = []; // shared meshes this level is the first to need
+      // The studio finishes read no UVs, save a cut-out's picture. Some levels' files carry them and some do not, and a mesh
+      // whose geometry changes its make-up has its shader built again: without them all are alike (and smaller)
+      if (cobalt) {
+        const pictured = new Set(parts.filter(o => o.material.alphaTest > 0).map(o => o.geometry));
+        for (const { geometry } of parts)
+          if (!pictured.has(geometry))
+            for (const k of Object.keys(geometry.attributes)) if (/^uv\d*$/.test(k)) geometry.deleteAttribute(k);
+      }
+      for (const o of parts) {
+        if (!o.geometry.userData.finite) continue;
+        if (!fine) shadowParts.push(o);
+        if (!common.has(o.material)) {
+          e.meshes.push(instanced(m, o, L));
+          continue;
+        }
+        const like = [o.material.uuid, !!o.geometry.index, ...Object.keys(o.geometry.attributes).sort()].join(),
+          nth = taken.get(like) || 0,
+          slot = like + '#' + nth;
+        taken.set(like, nth + 1);
+        if (!m.slots.has(slot)) {
+          const im = instanced(m, o, L);
+          m.slots.set(slot, im);
+          fresh.push(im);
+        }
+        e.parts.push([m.slots.get(slot), o.geometry]);
       }
       // the coarsest level also casts every copy's shadow and gives the walking grid its obstacles: the solid parts of a
       // model as one mesh (a shadow has no colour, so one draw a model, not one a material), the see-through and
@@ -249,17 +313,17 @@ function makeStreamer(st, fetchFile, root) {
       /* A decoded picture is as large again in memory as on the GPU, so each is let go as soon as every texture showing
          it has been sent up (three calls onUpdate then), and at once when no part drawn here uses it. The page is opened
          again if the GPU loses them (core.js), so they are never sent a second time. */
-      const used = levelTextures(e),
+      const used = (e.tex = levelTextures([...e.meshes, ...fresh])), // still to be sent up (update)
         own = (e.own = new Set([...pictures].map(t => t.source))), // the file's pictures: only those are this level's to let go
-        left = new Map();
-      for (const t of used) if (own.has(t.source)) left.set(t.source, (left.get(t.source) || 0) + 1);
-      for (const t of pictures) if (!left.has(t.source)) shut(t);
+        owing = new Map();
+      for (const t of used) if (own.has(t.source)) owing.set(t.source, (owing.get(t.source) || 0) + 1);
+      for (const t of pictures) if (!owing.has(t.source)) shut(t);
       for (const t of used)
-        if (left.has(t.source))
+        if (owing.has(t.source))
           t.onUpdate = () => {
             t.onUpdate = null;
-            const n = left.get(t.source) - 1;
-            left.set(t.source, n);
+            const n = owing.get(t.source) - 1;
+            owing.set(t.source, n);
             if (!n) shut(t);
           };
       if (!fine) {
@@ -282,13 +346,14 @@ function makeStreamer(st, fetchFile, root) {
   const settle = () => {
     if (!stopped) wake(1500);
   };
-  // the pictures a level's materials use, each once
-  const levelTextures = e => [...new Set(e.meshes.flatMap(im => [...texturesOf(im.material)]))];
+  // the pictures these meshes' materials use, each once
+  const levelTextures = meshes => [...new Set(meshes.flatMap(im => [...texturesOf(im.material)]))];
   function drop(m, L) {
     const e = m.lv[L];
     if (!e) return;
     m.lv[L] = null;
     if (e.counted) gpu -= e.gpu;
+    for (const [, geometry] of e.parts) geometry.dispose(); // (the shared mesh stays, for the other levels)
     for (const im of e.meshes) {
       group.remove(im);
       im.dispose();
@@ -365,8 +430,53 @@ function makeStreamer(st, fetchFile, root) {
     pvKnown = true;
     return far;
   }
+  // the copies in view, on one mesh: their places are sent again only when they changed. (They were sent every frame of a
+  // zoom, for every part of the office, and three.js then refreshed each part from scratch: see atRest in materials.js)
+  function place(im, m) {
+    if (im.userData.stamp !== m.stamp) {
+      im.userData.stamp = m.stamp;
+      m.on.forEach((it, i) => im.setMatrixAt(i, it.M));
+      im.instanceMatrix.needsUpdate = true;
+    }
+    im.count = m.on.length;
+    im.visible = true;
+  }
+  const hide = im => {
+    im.count = 0;
+    im.visible = false;
+  };
+  // every mesh of a level, the shared ones wearing its geometries
+  function* dressed(e) {
+    for (const im of e.meshes) if (!im.userData.shadowOf) yield im;
+    for (const [im, geometry] of e.parts) {
+      if (im.geometry !== geometry) im.geometry = geometry;
+      yield im;
+    }
+  }
+  // the view rests and nothing is arriving: one more model gets its shaders before a zoom or a drag needs them (WARM)
+  function warmUp(now) {
+    const level = engine ? engine.level : -1;
+    if (now - movedAt < 800 || now - warmAt < WARM || standing < models.length) return;
+    if (running || queue.length || arrived.length || starting.length || ending.length) return;
+    const m = models.find(m => !m.vis && m.warm !== level && m.inst.length && m.lv[LV.length - 1]?.ready);
+    if (!m) return;
+    warmAt = now;
+    m.warm = level;
+    guest = m;
+    for (const im of dressed(m.lv[LV.length - 1])) {
+      im.setMatrixAt(0, m.inst[0].M);
+      im.instanceMatrix.needsUpdate = true;
+      im.userData.stamp = -1; // not the copies in view: sent again when there are some
+      im.count = 1;
+      im.visible = true;
+    }
+  }
   function update(now) {
     if (stopped) return false;
+    if (guest) {
+      for (const im of dressed(guest.lv[LV.length - 1])) hide(im);
+      guest = null;
+    }
     const slid = slide() > SLIP;
     if (slid) {
       // a new move only after a frame that held still: on a slow machine (frames over REST ms) a view that keeps moving,
@@ -404,7 +514,6 @@ function makeStreamer(st, fetchFile, root) {
           arrived.shift();
           continue;
         }
-        if (!e.tex) e.tex = levelTextures(e);
         while (e.tex.length && px < TEX_PIXELS) {
           const t = e.tex.pop(),
             im = t.image;
@@ -429,7 +538,10 @@ function makeStreamer(st, fetchFile, root) {
       for (const o of group.children) if (o.userData.smallCaster) o.castShadow = smallOn;
     }
     const k = camera.projectionMatrix.elements.join() + camera.matrixWorld.elements.join() + dpr + (engine ? engine.level : 0);
-    if (k === key && !dirty && !moved.size) return false;
+    if (k === key && !dirty && !moved.size) {
+      warmUp(now);
+      return false;
+    }
     // the same view with only a chair or two moved: just their models are drawn again
     const todo = k === key && !dirty ? [...moved] : models;
     moved.clear();
@@ -439,27 +551,27 @@ function makeStreamer(st, fetchFile, root) {
     let want = LV.length - 1;
     while (want > 0 && LV[want] > err) want--;
     fr.setFromProjectionMatrix(pv);
+    pass++;
     for (const m of todo) {
       const vis = m.inst.filter(i => fr.intersectsSphere(i.s));
+      if (vis.length !== m.on.length || vis.some((it, i) => it !== m.on[i])) m.stamp++;
+      m.on = vis;
       m.want = want;
       m.vis = vis.length;
       if (vis.length && !m.lv[want]) request(m, want, vis.length * (m.info.tris[want] || 1));
       let show = m.lv[want] && m.lv[want].ready ? want : -1; // until it arrives: the nearest level already here, finer first
       for (let d = 1; show < 0 && d < LV.length; d++)
         for (const L of [want - d, want + d]) if (show < 0 && m.lv[L] && m.lv[L].ready) show = L;
-      for (let L = 0; L < LV.length; L++) {
-        const e = m.lv[L];
-        if (!e || !e.ready) continue;
-        const n = L === show ? vis.length : 0;
-        if (n) e.used = now;
-        for (const im of e.meshes) {
-          if (im.userData.shadowOf) continue;
-          for (let i = 0; i < n; i++) im.setMatrixAt(i, vis[i].M);
-          im.count = n;
-          im.visible = n > 0;
-          if (n) im.instanceMatrix.needsUpdate = true;
+      if (vis.length && show >= 0) {
+        m.lv[show].used = now;
+        m.warm = engine ? engine.level : -1;
+        for (const im of dressed(m.lv[show])) {
+          place(im, m);
+          im.userData.pass = pass;
         }
       }
+      for (const im of m.slots.values()) if (im.userData.pass !== pass) hide(im);
+      for (const e of m.lv) if (e) for (const im of e.meshes) if (!im.userData.shadowOf && im.userData.pass !== pass) hide(im);
       m.shown = show;
     }
     if (gpu > GPU_BUDGET) {
@@ -505,6 +617,8 @@ function makeStreamer(st, fetchFile, root) {
       queue.length = 0;
       arrived.length = 0;
       for (const go of starting.splice(0).concat(ending.splice(0))) go(); // those on hold see `stopped` and let go
+      // the geometries on no mesh now: whoever clears the office away finds only those that are
+      for (const m of models) for (const e of m.lv) if (e) for (const [im, g] of e.parts) if (im.geometry !== g) g.dispose();
     },
     // the copies of the models whose name passes `test`: which (model id, index), where (a copy of its matrix) and their box
     copies(test) {
@@ -520,6 +634,7 @@ function makeStreamer(st, fetchFile, root) {
         it = m && m.inst[i];
       if (!it || it.M.equals(M)) return;
       it.M.copy(M);
+      m.stamp++;
       box.set(new T.Vector3(...m.info.box[0]), new T.Vector3(...m.info.box[1]));
       box.getBoundingSphere(it.s).applyMatrix4(M);
       const e = m.lv[LV.length - 1];

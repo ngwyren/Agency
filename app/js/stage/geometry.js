@@ -140,6 +140,14 @@ function boundsOf(root) {
 
 // compressed meshes store positions, normals and UVs as small integers; the app moves, merges and ray-casts geometry,
 // so turn them back into plain floats once at load (the GPU cost is the same, the download stays small)
+const WHOLE = {
+  Int8Array: 127,
+  Uint8Array: 255,
+  Int16Array: 32767,
+  Uint16Array: 65535,
+  Uint32Array: 4294967295,
+  Int32Array: 2147483647,
+}; // what stands for 1 in a normalised integer
 function unquantize(root) {
   const done = new Set();
   root.traverse(o => {
@@ -149,10 +157,16 @@ function unquantize(root) {
     for (const [k, a] of Object.entries(g.attributes)) {
       if (!/^(position|normal|tangent|color|uv\d*)$/.test(k)) continue; // skinIndex stays integer: GPU skinning reads it as uvec4
       if (!a.isInterleavedBufferAttribute && a.array instanceof Float32Array && !a.normalized) continue;
-      const f = new Float32Array(a.count * a.itemSize),
-        get = ['getX', 'getY', 'getZ', 'getW']; // these undo the normalisation
-      for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a[get[c]](i);
-      g.setAttribute(k, new T.BufferAttribute(f, a.itemSize));
+      // read straight from the array: a getX() for each number took several times as long, in the middle of a zoom
+      const n = a.itemSize,
+        f = new Float32Array(a.count * n),
+        from = a.isInterleavedBufferAttribute ? a.data.array : a.array,
+        stride = a.isInterleavedBufferAttribute ? a.data.stride : n,
+        start = a.isInterleavedBufferAttribute ? a.offset : 0,
+        whole = (a.normalized && WHOLE[from.constructor.name]) || 1;
+      for (let i = 0, p = start, q = 0; i < a.count; i++, p += stride)
+        for (let c = 0; c < n; c++) f[q++] = whole === 1 ? from[p + c] : Math.max(from[p + c] / whole, -1);
+      g.setAttribute(k, new T.BufferAttribute(f, n));
     }
   });
 }
@@ -165,7 +179,13 @@ function finiteGeometry(geo) {
   for (const v of P.array) if (!Number.isFinite(v)) return (geo.userData.finite = false);
   const N = geo.attributes.normal;
   let bad = !N;
-  if (N)
+  if (N && N.array instanceof Float32Array && !N.isInterleavedBufferAttribute) {
+    const a = N.array;
+    for (let i = 0; i < a.length && !bad; i += 3) {
+      const l = a[i] * a[i] + a[i + 1] * a[i + 1] + a[i + 2] * a[i + 2];
+      bad = !(l > 0.25 && l < 2);
+    }
+  } else if (N)
     for (let i = 0; i < N.count && !bad; i++) {
       const x = N.getX(i),
         y = N.getY(i),

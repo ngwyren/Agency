@@ -28,27 +28,38 @@ function pick(ev) {
 /* A mouse wheel zooms at the cursor, smoothly, a step per notch. Told from a touchpad by its notches: lines or pages, or a
    wheelDelta in whole 120s that is not the touchpad's -3 ratio (macOS gives a mouse wheel fine, fractional deltaY, which
    alone would read as a touchpad and move the office instead). */
+const WHEEL_EASE = 21, // how fast a zoom closes in on its goal (per second): a wheel's notches ease,
+  PINCH_EASE = 45; // fingers are followed closely, only their uneven steps are smoothed out
 let zGoal = 0,
+  zEase = WHEEL_EASE,
+  zLast = 0, // when the last step was taken: the easing goes by time, so it feels the same at 30, 60 and 144 Hz
   zRaf = 0,
   zLive = false; // false once a pinch or a swipe has taken over: the easing ends where it is
 const zAt = [0, 0];
-function zoomStep() {
+function zoomStep(now) {
   zRaf = 0;
   if (!zLive) return;
-  const z = camera.zoom + (zGoal - camera.zoom) * 0.3,
+  const dt = zLast ? clamp(now - zLast, 1, 60) : 16;
+  zLast = now;
+  const z = camera.zoom + (zGoal - camera.zoom) * (1 - Math.exp((-dt * zEase) / 1000)),
     done = Math.abs(zGoal - z) < zGoal * 0.002;
   zoomAt(zAt[0], zAt[1], done ? zGoal : z);
   controls.dispatchEvent({ type: 'change' });
   wake();
   if (!done) zRaf = requestAnimationFrame(zoomStep);
 }
-function wheelZoom(cx, cy, notches) {
-  zGoal = clamp((zRaf && zLive ? zGoal : camera.zoom) * Math.pow(1.18, -notches), controls.minZoom, controls.maxZoom);
+// where a zoom of this kind is heading; one of the other kind, still easing in, ends where it is
+const goalNow = pace => (zRaf && zLive && zEase === pace ? zGoal : camera.zoom);
+function zoomTo(cx, cy, z, pace) {
+  if (!zRaf || !zLive) zLast = 0;
+  zGoal = clamp(z, controls.minZoom, controls.maxZoom);
+  zEase = pace;
   zLive = true;
   zAt[0] = cx;
   zAt[1] = cy;
   if (!zRaf) zRaf = requestAnimationFrame(zoomStep);
 }
+const wheelZoom = (cx, cy, notches) => zoomTo(cx, cy, goalNow(WHEEL_EASE) * Math.pow(1.18, -notches), WHEEL_EASE);
 /* touchpad, as on a MacBook: a pinch zooms at the cursor, two fingers sliding turn the view (sideways) and tilt it (up and
    down), and the office is moved with Shift and two fingers, or with a right-button drag (on macOS: click with two fingers
    and drag). A click-and-drag, or three fingers once "Three-finger drag" is on in the system's trackpad settings (a page is
@@ -58,8 +69,7 @@ function wheelZoom(cx, cy, notches) {
    ratio Chrome and Safari give a touchpad; once seen, the rest of that swipe counts too. Caught before MapControls (capture
    on the parent), which would zoom. */
 const padRay = new T.Raycaster(),
-  floorAt = (cx, cy, out) => {
-    const r = canvas.getBoundingClientRect();
+  floorAt = (cx, cy, out, r) => {
     padRay.setFromCamera(new T.Vector2(((cx - r.left) / r.width) * 2 - 1, (-(cy - r.top) / r.height) * 2 + 1), camera);
     const d = padRay.ray.direction,
       o = padRay.ray.origin,
@@ -71,10 +81,11 @@ const pA = new T.Vector3(),
 function zoomAt(cx, cy, z) {
   z = clamp(z, controls.minZoom, controls.maxZoom);
   if (Math.abs(z - camera.zoom) < 1e-5) return;
-  floorAt(cx, cy, pA);
+  const r = canvas.getBoundingClientRect();
+  floorAt(cx, cy, pA, r);
   camera.zoom = z;
   camera.updateProjectionMatrix();
-  floorAt(cx, cy, pB);
+  floorAt(cx, cy, pB, r);
   pA.sub(pB);
   pA.y = 0;
   controls.target.add(pA);
@@ -131,10 +142,7 @@ canvas.parentElement.addEventListener(
       e.preventDefault();
       e.stopImmediatePropagation();
       takeOver();
-      stopWheelZoom();
-      zoomAt(e.clientX, e.clientY, camera.zoom * Math.exp(-clamp(e.deltaY * px, -50, 50) * 0.01));
-      controls.dispatchEvent({ type: 'change' });
-      wake();
+      zoomTo(e.clientX, e.clientY, goalNow(PINCH_EASE) * Math.exp(-clamp(e.deltaY * px, -50, 50) * 0.01), PINCH_EASE);
       return;
     }
     const notch =
@@ -184,7 +192,7 @@ canvas.addEventListener('gesturestart', e => {
 }); // Safari's pinch and twist
 canvas.addEventListener('gesturechange', e => {
   e.preventDefault();
-  zoomAt(e.clientX, e.clientY, gestZ * e.scale);
+  zoomTo(e.clientX, e.clientY, gestZ * e.scale, PINCH_EASE);
   // the twist (degrees, clockwise positive) turns the view with the fingers, once past the few degrees any pinch wobbles by
   const rot = e.rotation || 0;
   if (!gestTurn && Math.abs(rot) > 6) {
