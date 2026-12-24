@@ -18,8 +18,8 @@ function placePins() {
   const now = performance.now(),
     glide = REDUCE ? 1 : 1 - Math.exp(-clamp((now - lastPlaced) / 1000, 0, 0.1) * 14);
   lastPlaced = now;
-  const w = canvas.clientWidth,
-    hh = canvas.clientHeight,
+  const w = G.view.w || canvas.clientWidth,
+    hh = G.view.h || canvas.clientHeight,
     agentPins = [],
     compact = w < 560,
     small = pinsEl.parentElement.classList.contains('clean');

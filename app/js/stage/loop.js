@@ -135,6 +135,8 @@ function resize() {
   const w = canvas.clientWidth,
     hh = canvas.clientHeight;
   if (!w || !hh) return;
+  G.view.w = w;
+  G.view.h = hh;
   renderer.setSize(w, hh, false);
   layoutView(true);
   wake();

@@ -334,13 +334,14 @@ function paintScreen(id, now) {
     m.material.needsUpdate = true;
   }
 }
-// every frame: each screen whose picture has moved on (a new minute, the cursor, a scroll), at most twice a second each
+/* every frame: a screen whose picture has moved on (a new minute, the cursor, a scroll), at most twice a second each and one
+   screen a frame: all of them drawn and sent to the GPU in the same frame made that frame longer than its neighbours */
 const nextAt = {};
 function updateScreens(now) {
-  for (const id in G.screens) {
-    if (now < (nextAt[id] || 0)) continue;
-    nextAt[id] = now + 500;
-    paintScreen(id, now);
-  }
+  let due = null; // the one that has waited longest
+  for (const id in G.screens) if (due === null || (nextAt[id] || 0) < (nextAt[due] || 0)) due = id;
+  if (due === null || now < (nextAt[due] || 0)) return;
+  nextAt[due] = now + 500;
+  paintScreen(due, now);
 }
 export { screenMode, screenText, updateScreens };

@@ -30,6 +30,7 @@ function createRenderer() {
     if (renderer.backend && renderer.backend.isWebGPUBackend && store)
       try {
         store.setItem(GPU_KEY, String(Date.now() + 864e5));
+        store.removeItem('dmc-gfx-step'); // and not at the graphics it was lost on (graphics.js)
       } catch (_) {}
     gpuReady = false;
     const again = () => {
@@ -92,6 +93,7 @@ Object.assign(controls, {
 controls.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.ROTATE, RIGHT: T.MOUSE.PAN };
 
 const G = {
+  view: { w: 0, h: 0 }, // the canvas in CSS pixels, set when it changes (loop.js): reading it off the page costs a layout
   office: null,
   rugs: [],
   cobalt: false,

@@ -86,14 +86,35 @@ function makeEngine() {
   // so TRAA has nothing to average and the grain stays (and shows plainly while zooming, when TRAA drops history). With
   // temporal filtering the pattern changes each frame and TRAA smooths it; a light 4-tap blur takes off what is left.
   aoPass.useTemporalFiltering = true;
+  // Each tap counts only as far as it lies on the same surface as the pixel (their depths agree, give or take what a slanted
+  // floor changes over the distance): a plain average let the floor's contact shadow bleed over the edge of what stands on
+  // it, and a white suit's brightness out onto the floor. Where no tap agrees, all four count alike, as before.
   const aoTex = aoPass.getTextureNode(),
-    px = F.vec2(1.5).div(F.screenSize);
-  const aoTerm = aoTex
-    .sample(F.screenUV.add(px.mul(F.vec2(-1, -1))))
-    .r.add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(1, -1)))).r)
-    .add(aoTex.sample(F.screenUV.add(px.mul(F.vec2(-1, 1)))).r)
-    .add(aoTex.sample(F.screenUV.add(px)).r)
-    .mul(0.25);
+    px = F.vec2(1.5).div(F.screenSize),
+    pixel = F.uniform(0.02), // metres of the view plane under one pixel (render below)
+    metres = uv => preDepth.sample(uv).r.mul(camera.far - camera.near);
+  const aoTerm = F.Fn(() => {
+    const here = metres(F.screenUV).toVar(),
+      near = pixel.mul(6).add(0.02).toVar(),
+      sum = F.float(0).toVar(),
+      weight = F.float(0).toVar();
+    for (const [x, y] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      const uv = F.screenUV.add(px.mul(F.vec2(x, y))),
+        apart = metres(uv).sub(here).abs(),
+        w = F.float(1)
+          .sub(F.smoothstep(near, near.mul(2), apart))
+          .add(0.001)
+          .toVar();
+      sum.addAssign(aoTex.sample(uv).r.mul(w));
+      weight.addAssign(w);
+    }
+    return sum.div(weight);
+  })();
   // contact shadows: AO is multiplied over the lit image (the baked floor and walls are unlit, so this is how it reaches
   // them). It is not fed into the materials' lighting: there it also occludes the environment's reflection, and on the
   // satin white kitchen doors GTAO's slight slope across flat faces became dark X-shaped blotches.
@@ -197,6 +218,7 @@ function makeEngine() {
     },
     render() {
       if (resetIn && --resetIn === 0 && traa) traa.setSize(1, 1);
+      pixel.value = (camera.right - camera.left) / Math.max(0.01, camera.zoom) / Math.max(1, renderer.domElement.width);
       // Keep a close-up crisp, regardless of where it is on screen.
       focus.value.set(
         camera.position.distanceTo(controls.target),

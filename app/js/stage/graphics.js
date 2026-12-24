@@ -46,6 +46,8 @@ const gfx = {
   noGain: 0, // steps down in a row that left the frame time as it was
   from: -1, // the step that row began on
   cut: false, // Auto itself turned the shadows off during that row
+  since: 0, // when Auto took the step it is on
+  kept: -1, // the step remembered for the next visit
   loadFrom: 0, // when furniture began arriving, while it still is (see gfxLoading)
 };
 /* The screen's refresh interval: the shortest steady gap between animation frames seen so far (the middle one of five in a
@@ -61,6 +63,25 @@ function gfxBeat(dt) {
   beatSorted.set(beat);
   beatSorted.sort();
   if (!gfx.screen || beatSorted[2] < gfx.screen) gfx.screen = beatSorted[2];
+}
+/* The step this machine holds is remembered for the next visit, which then opens on it: a fast machine is sharp from the first
+   second, and a slow one does not stutter its way down again. A step counts as held after 8 s of steady frames on it; a step
+   down is remembered at once. */
+const STEP_KEY = 'dmc-gfx-step';
+function keepStep() {
+  if (gfx.kept === gfx.step) return;
+  gfx.kept = gfx.step;
+  try {
+    localStorage.setItem(STEP_KEY, LADDER[gfx.step].join());
+  } catch (e) {}
+}
+function keptStep() {
+  try {
+    const was = localStorage.getItem(STEP_KEY);
+    return LADDER.findIndex(x => x.join() === was); // by what the step is, not its number: the ladder may change
+  } catch (e) {
+    return -1;
+  }
 }
 const pixelsFor = (tier, share) => {
   const pr = Math.min(DPR_CAP, Math.min(DPR_CAP, 1.5) * share);
@@ -85,10 +106,13 @@ function gfxStart() {
     gfxApply(p[0], p[1]);
     return p[0];
   } // an old saved 'cinematic' opens on High
-  // Auto starts on Medium and climbs to High once the machine shows it holds 60 frames a second there: starting on High
-  // made a slow machine stutter for its first seconds, then stutter again at each step down (every level change rebuilds
-  // shaders). A step up costs one such rebuild, on a machine that has the time for it.
-  gfx.step = LADDER.findIndex(x => x[0] <= 1);
+  // Auto starts on the step this machine held last time. The first time it starts on Medium and climbs to High once the
+  // machine shows it holds 60 frames a second there: starting on High made a slow machine stutter for its first seconds,
+  // then stutter again at each step down (every level change rebuilds shaders). A step up costs one such rebuild, on a
+  // machine that has the time for it.
+  gfx.kept = keptStep();
+  gfx.step = gfx.kept >= 0 ? gfx.kept : LADDER.findIndex(x => x[0] <= 1);
+  gfx.since = performance.now();
   const st = LADDER[gfx.step];
   gfxApply(st[0], st[1]);
   return st[0];
@@ -153,6 +177,7 @@ function gfxWatch(ft, now, work) {
     gfx.cut = false;
     if (gfx.avg < 18.5) {
       gfx.slowN = 0;
+      if (now - gfx.since > 8000) keepStep();
       // a steady 60: try one step up. After ~6 s when that changes the level (its shaders are built again, a hitch), after
       // ~3 s when it only sharpens the picture: a machine with room to spare then shows it crisp seconds sooner
       const up = LADDER[gfx.step - 1];
@@ -186,6 +211,8 @@ function gfxStep(dir, now) {
       gfx.cut = false;
       if (gfx.from !== gfx.step) {
         gfx.step = gfx.from;
+        gfx.since = now;
+        keepStep(); // the steps down were not the machine's doing
         gfxApply(LADDER[gfx.step][0], LADDER[gfx.step][1]);
       }
       gfx.slowN = 0;
@@ -207,6 +234,8 @@ function gfxStep(dir, now) {
   if (dir > 0 && now - gfx.climbedAt < 8000) gfx.blocked[gfx.step] = Infinity;
   if (dir < 0) gfx.climbedAt = now;
   gfx.step = to;
+  gfx.since = now;
+  if (dir > 0) keepStep();
   gfxApply(LADDER[to][0], LADDER[to][1]);
 }
 function setGfx(mode) {

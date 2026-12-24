@@ -34,12 +34,14 @@ const shut = t => {
   const im = t.image;
   if (im && typeof im.close === 'function') im.close();
 };
-/* Small things (a phone, headphones, a monitor: under SMALL metres across) cast shadows on High only. They are a third of
-   the office's triangles (thirteen iMacs alone, 290 thousand), and a shadow map draws every caster again; on Medium and Low
-   ambient occlusion still darkens where they stand. */
-const SMALL = 0.6;
-// on High; before the effects are made it is decided once they are (engine null), and plain rendering (false) goes without
-const smallWanted = () => (engine ? engine.level >= 2 : engine === null);
+/* Small things (a phone, headphones, a monitor: under SMALL metres across) can be a third of an office's triangles, and a
+   shadow map draws every caster again. In a heavy office they cast shadows on High only; where all the casters together are
+   under LIGHT triangles (the studio furniture: 123 thousand) on Medium too. Elsewhere ambient occlusion still darkens
+   where they stand. */
+const SMALL = 0.6,
+  LIGHT = 250e3;
+// before the effects are made it is decided once they are (engine null), and plain rendering (false) goes without
+const smallWanted = light => (engine ? engine.level >= (light ? 1 : 2) : engine === null);
 // how big a model is: its longest side, as placed (metres)
 const size = m => {
   const [a, b] = m.info.box;
@@ -102,13 +104,15 @@ function makeStreamer(st, fetchFile, root) {
   const GPU_BUDGET = 700e6,
     LOADS = 3,
     TEX_PIXELS = 4e6; // texture pixels sent to the GPU a frame at most, for the finer levels that arrived (see update)
+  // every caster together, at the coarsest level, which is the one that casts
+  const light = st.instances.reduce((n, r) => n + ((st.models[r.m] && st.models[r.m].tris[LV.length - 1]) || 0), 0) < LIGHT;
   let dirty = true,
     stopped = false,
     running = 0,
     key = '',
     gpu = 0,
     standing = 0,
-    smallOn = smallWanted(),
+    smallOn = smallWanted(light),
     movedAt = -1e9, // when the view last moved (update)
     moveFrom = -1e9, // when that move began
     slidLast = false, // the picture slid in the last update
@@ -420,7 +424,7 @@ function makeStreamer(st, fetchFile, root) {
     }
     if (arrived.length || starting.length || ending.length) wake(); // more to do: a level still going up, or on hold
     const ps = G.unit / Math.max(0.01, camera.zoom) / dpr; // metres of floor per device pixel (orthographic: the same everywhere)
-    if (smallWanted() !== smallOn) {
+    if (smallWanted(light) !== smallOn) {
       smallOn = !smallOn; // the graphics level changed: small things' shadows on or off
       for (const o of group.children) if (o.userData.smallCaster) o.castShadow = smallOn;
     }
