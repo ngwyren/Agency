@@ -44,6 +44,8 @@ Xu hướng → Ý tưởng & hook → Kịch bản → Storyboard → Quay (ng�
 | `58-positioning` | Định vị kênh | Michael, idea-hunter |
 | `69-giu-chan-khach-hang` | Giữ người xem quay lại | channel-manager |
 
+Cách bàn giao, duyệt chéo và mục "Cách làm" của 6 nhân viên học từ [agency-agents](https://github.com/msitarzewski/agency-agents) (MIT, Michael Sitarzewski), viết lại cho team này. Không lấy các chỉ số mục tiêu trong đó vì không có nguồn.
+
 Các skill về sales và xuất khẩu vẫn nằm trong thư mục, chỉ dùng khi người dùng yêu cầu.
 
 ## Quy tắc của Tổng biên tập
@@ -69,6 +71,9 @@ Các skill về sales và xuất khẩu vẫn nằm trong thư mục, chỉ dùn
 - Việc đi thẳng từ người này sang người kia: Tommy → CJ → Niko → Franklin → Jason → Trevor. Người sau đọc file của người trước, thiếu hay chưa hợp lý thì **hỏi thẳng người đó** (SendMessage, dùng mã Michael ghi trong brief), không phải qua Michael.
 - Mỗi video có một file trao đổi `workspace/channel/<ma-video>-trao-doi.md`. Ai hỏi, ai trả lời, ai bàn giao gì thì ghi vào đó, mỗi lượt một dòng: `- **Niko → CJ:** câu nói`.
 - Trả lời thật từ phần việc và dữ liệu của mình. Chưa có dữ liệu thì nói là chưa có và đánh dấu `[CẦN XÁC MINH]`, không đoán. Người sau thấy lỗi thì trả lại người trước sửa.
+- **Bàn giao** ghi đủ bốn ý: đã làm gì · file nào · đạt khi nào (điều kiện đo được) · còn vướng gì. Người nhận đọc xong là làm được, không phải đoán.
+- **Người nhận kiểm trước khi làm tiếp** và ghi `ĐẠT` hoặc `CHƯA ĐẠT`. Chưa đạt thì nêu từng lỗi: cần có gì · đang có gì · sửa thế nào. Người sửa chỉ sửa đúng các lỗi đó, không thêm việc mới. Quá 3 vòng thì đưa Michael.
+- **Có bằng chứng mới gọi là đạt**: số đo, mốc giây, ảnh khung hình hay dòng trong file. Chưa kiểm thì ghi "chưa kiểm", không ghi "ổn".
 - Michael mở việc, rà lỗi và chỉ xen vào khi hai bên không thống nhất được. **Người dùng là người duyệt cuối cùng**: chưa duyệt thì chưa có gì được đăng hay gửi ra ngoài.
 - Tóm tắt hỏi đáp cho người dùng trong chat, và ghi vào `meeting` của bảng "Tiến độ" (mỗi câu tối đa 22 từ, `to` là người được hỏi).
 
