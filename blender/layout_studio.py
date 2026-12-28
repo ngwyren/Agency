@@ -16,15 +16,19 @@ items = st['instances']
 pitch = .9
 step = pitch / 16
 # Migrate earlier standing layouts without changing the other transforms.
-removed = {'bk-water-bottle', 'bk-water-dispenser'}
+removed = {'bk-water-bottle', 'bk-water-dispenser', 'bk-printer', 'bk-display-cabinet'}
 items[:] = [item for item in items if item['m'] not in removed]
+# Only the sideboard under the meeting room's TV stays, the first of the two.
+boards = [item for item in items if item['m'] == 'bk-fluted-sideboard']
+items[:] = [item for item in items if not any(item is board for board in boards[1:])]
+st['models']['bk-fluted-sideboard']['copies'] = 1
 for model in removed:
     st['models'].pop(model, None)
 for marker in ('POI_coffee', 'POI_coffee.001', 'ZONE_Pantry'):
     st['marks'].pop(marker, None)
     if marker not in st['shellHide']:
         st['shellHide'].append(marker)
-assert len(items) == 56 and st['look'] == 'cobalt'
+assert len(items) == 52 and st['look'] == 'cobalt'
 
 
 def snap(x):
@@ -55,9 +59,9 @@ put(1,'executive-office-desk',-9.225,-5.85)
 put(2,'mac-studio-computer-set',-8.6625,-5.85)
 keyboard(32,2)
 put(3,'paper-piles-pile-5',-8.6625,-6.75)
-for i,j,z in [(4,47,-6.3),(5,48,-5.4),(23,44,4.05),(24,45,4.95),(25,46,5.85)]:
+for i,j,z in [(4,43,-6.3),(5,44,-5.4),(23,40,4.05),(24,41,4.95),(25,42,5.85)]:
     put(i,'kit-billy',-10.8,z)
-    put(j,{44:'kit-books-a',45:'kit-books-b',46:'kit-books-c',47:'kit-books-c',48:'kit-books-a'}[j],-10.8,z)
+    put(j,{40:'kit-books-a',41:'kit-books-b',42:'kit-books-c',43:'kit-books-c',44:'kit-books-a'}[j],-10.8,z)
 put(6,'kit-rug2',-.9,-5.85)
 put(7,'modern-white-conference-room-set',-.9,-5.85)
 seats = {}
@@ -74,21 +78,17 @@ put(22,'apple-imac-2024',0,6.1875)
 keyboard(33,22)
 for i,x,z in [(20,1.2375,.61875),(34,.5625,.61875),(35,-1.2375,1.18125)]:
     put(i,'paper-piles-pile-5',x,z)
-put(36,'bk-display-cabinet',-10.74375,-1.575)
-put(37,'bk-display-cabinet',-10.74375,-.5625)
-put(38,'bk-fluted-sideboard',-4.275,-5.85)
-put(39,'bk-tv-55',-4.275,-5.85)
-put(40,'bk-video-bar',-4.275,-5.85)
-put(41,'bk-fluted-sideboard',-3.6,-2.925)
-put(42,'bk-printer',-3.825,-2.8125)
-put(43,'bk-whiteboard',-4.5,2.25)
-put(49,'bk-ipad-stand',-1.2375,1.575)
-put(50,'bk-led-lamp',1.2375,1.125)
-put(51,'bk-notebook',1.2375,1.51875)
-put(52,'bk-calculator',-1.2375,.3375)
-put(53,'bk-mesh-tray',-.5625,.61875)
-put(54,'bk-ip-phone',1.2375,.225)
-put(55,'bk-charger-stand',2.3625,.3375)
+put(36,'bk-fluted-sideboard',-4.275,-5.85)
+put(37,'bk-tv-55',-4.275,-5.85)
+put(38,'bk-video-bar',-4.275,-5.85)
+put(39,'bk-whiteboard',-4.5,2.25)
+put(45,'bk-ipad-stand',-1.2375,1.575)
+put(46,'bk-led-lamp',1.2375,1.125)
+put(47,'bk-notebook',1.2375,1.51875)
+put(48,'bk-calculator',-1.2375,.3375)
+put(49,'bk-mesh-tray',-.5625,.61875)
+put(50,'bk-ip-phone',1.2375,.225)
+put(51,'bk-charger-stand',2.3625,.3375)
 assert len(placed)==len(items)
 for k,names in enumerate([('Tommy','CJ','Niko'),('Franklin','Jason','Trevor')]):
     for i,name in enumerate(names):

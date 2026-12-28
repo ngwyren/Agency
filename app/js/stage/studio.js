@@ -346,10 +346,9 @@ function laminate(F, height) {
   };
 }
 
-/* The meeting table, the director's desk and the display cabinets, in the finishes of the desks and the counter around them
-   (each had one flat colour over all its parts), and the backs of the screens, the director's like everyone's. A part is
-   told by where it lies in the model (its own metres, so nothing slides when a level is swapped), as the parts share a
-   material. */
+/* The meeting table and the director's desk, in the finishes of the desks and the counter around them (each had one flat
+   colour over all its parts), and the backs of the screens, the director's like everyone's. A part is told by where it lies
+   in the model (its own metres, so nothing slides when a level is swapped), as the parts share a material. */
 function casework(model, name) {
   const F = T.TSL,
     p = F.positionGeometry,
@@ -411,61 +410,7 @@ function casework(model, name) {
       roughness: 0.31,
     };
   }
-  if (model === 'bk-display-cabinet') {
-    // the panes fill a round-cornered opening; the shell's bevel around it lies at the same depth
-    const corner = p.xy.sub(F.vec2(0, 0.94)).abs().sub(F.vec2(0.366, 0.773));
-    const opening = corner.max(0).length().add(F.max(corner.x, corner.y).min(0));
-    const door = F.step(opening, 0.06).mul(F.step(0.5, F.normalGeometry.z)).mul(F.step(0.186, p.z)).mul(F.step(p.z, 0.1955));
-    const shell = F.mix(F.color(0xb4cbf6), F.color(0xf6faff), F.smoothstep(0.08, 1.1, p.y));
-    const body = F.mix(F.color(0x3a68e0), shell, F.step(0.0795, p.y));
-    const inside = behindGlass(F);
-    return {
-      colorNode: F.mix(body, inside.mul(0.3), door),
-      emissiveNode: F.mix(body.mul(0.09), inside.mul(0.72), door),
-      roughnessNode: F.mix(F.float(0.4), F.float(0.2), door),
-    };
-  }
   return null;
-}
-
-/* What shows through the display cabinets' glass doors. The model is solid there, and a see-through door would have the
-   cabinet drawn twice and sorted; instead each pixel of the door follows its line of sight into the case until it meets a
-   shelf, the back or a side (the model's own measures), and takes the colour of that. A strip of light runs under every
-   shelf. The view is orthographic, so the way in is one direction for the whole picture. */
-function behindGlass(F) {
-  const p = F.positionGeometry,
-    n = F.normalWorld,
-    sight = F.cameraWorldMatrix.mul(F.vec4(0, 0, -1, 0)).xyz,
-    pitch = 0.3353, // from shelf to shelf
-    deep = 0.375;
-  const across = F.dot(sight, F.vec3(n.z, 0, n.x.negate())),
-    down = sight.y.negate().max(0.02),
-    inward = F.dot(sight, n).negate().max(0.02);
-  const rise = p.y.sub(0.0999).div(pitch).fract().mul(pitch); // over the shelf below
-  const toShelf = rise.div(down),
-    toBack = F.float(deep).div(inward),
-    way = F.step(0, across).mul(2).sub(1),
-    toSide = F.float(0.4225).sub(p.x.mul(way)).max(0).div(across.abs().max(0.001));
-  const on = (a, b, c) => F.step(a, F.min(b, c));
-  const met = F.min(F.min(toShelf, toBack), toSide),
-    height = rise.sub(met.mul(down)).div(pitch).clamp(0, 1),
-    depth = met.mul(inward).div(deep).clamp(0, 1);
-  const back = F.mix(F.color(0x5a90f3), F.color(0xcdefff), F.smoothstep(0, 0.9, height));
-  const shelf = F.mix(F.color(0xdcefff), F.color(0x7aa6f6), F.smoothstep(0.05, 1, depth));
-  const shade = F.mix(F.float(1), F.float(0.8), on(toSide, toBack, toShelf));
-  const seen = F.mix(back.mul(shade), shelf, on(toShelf, toBack, toSide));
-  const soft = F.fwidth(p.y).max(0.0005);
-  const strip = F.smoothstep(soft.negate(), soft, rise.sub(pitch - 0.02));
-  // and the pane itself: a light tint, and a broad and a thin reflection that slide as the view turns
-  const slant = p.x.add(p.y.mul(0.5)).add(across.mul(0.4)).div(1.05).fract().sub(0.5).abs();
-  const glint = F.float(1)
-    .sub(F.smoothstep(0.075, 0.095, slant))
-    .add(
-      F.float(1)
-        .sub(F.smoothstep(0.008, 0.016, slant.sub(0.135).abs()))
-        .mul(0.7),
-    );
-  return F.mix(F.mix(seen, F.vec3(1.05, 1.26, 1.4), strip), F.vec3(0.93, 1.06, 1.18), glint.mul(0.34).add(0.08));
 }
 
 // A broad slanted reflection and a thin one beside it, sliding over the glass as the view turns.
