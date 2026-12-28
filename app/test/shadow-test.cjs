@@ -53,7 +53,8 @@ async function frames(page, n) { await page.evaluate(n => new Promise(r => { con
   const srv = await et.serve(process.env.INDEX || null), url = `http://127.0.0.1:${srv.address().port}/`;
   const mock = fs.readFileSync(path.join(__dirname, 'mock-runtime.js'), 'utf8');
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+  // reduced motion: the lights gliding along the floor lines stand still, or one passing between two pictures counts as shadow
+  const page = await browser.newPage({ viewport: { width: 1000, height: 700 }, reducedMotion: 'reduce' });
   const fails = [], bad = [];
   page.on('pageerror', e => bad.push('script error: ' + e.message));
   await page.addInitScript('window.__debug = { level: 0 };\n' + mock);
