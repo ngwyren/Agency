@@ -1,7 +1,8 @@
 /* Work given in the chat with Claude, shown in the office. Claude keeps one private record up to date while the team works there
    (document "chat" beside the person's other records); this module listens to it and passes it on to the people and the HUD.
      { id, title, at: ms, status: planning | meeting | working | reviewing | review | done,
-       people: { CJ: { st: idle | work | done | error, prog: 0..1 } },
+       people: { CJ: { st: idle | work | done | error, prog: 0..1, text, view } },
+         text: what they are writing, view: the program on their screen and what is in it (stage/screen-apps.js)
        meeting: [{ who, to, say }] }
    "meeting" brings Michael and those people to the meeting room, where the lines are said in turn, each to the one it is for;
    they go back to their desks once the lines are over and the status has moved on. "review" waits for approval, "done" clears
@@ -26,7 +27,8 @@ function read(d) {
     who = ['Michael', ...STAFF];
   for (const id of STAFF) {
     const p = d.people && d.people[id];
-    if (p && ['idle', 'work', 'done', 'error'].includes(p.st)) people[id] = { st: p.st, prog: clamp(+p.prog || 0, 0, 1) };
+    if (p && ['idle', 'work', 'done', 'error'].includes(p.st))
+      people[id] = { st: p.st, prog: clamp(+p.prog || 0, 0, 1), text: str(p.text, 900), view: viewOf(p.view) };
   }
   const lines = (Array.isArray(d.meeting) ? d.meeting : [])
     .filter(m => m && who.includes(m.who) && str(m.say, 9))
@@ -34,6 +36,7 @@ function read(d) {
     .map(m => ({ who: m.who, to: who.includes(m.to) ? m.to : null, say: str(m.say, 240) }));
   return { id: str(d.id, 60), status: d.status, title: str(d.title, 120), people, lines };
 }
+const viewOf = v => (v && typeof v === 'object' && JSON.stringify(v).length < 12000 ? v : null);
 function put(id, st, prog, note) {
   if (A[id].st !== st || A[id].prog !== prog) setAgent(id, { st, prog, note, tail: '' });
 }
@@ -59,8 +62,13 @@ function apply() {
     put('Michael', (now && { planning: 'plan', reviewing: 'review' }[now.status]) || 'idle', null, now ? now.title : '');
     for (const id of STAFF) {
       const p = now && now.people[id];
-      if (p) put(id, p.st, p.st === 'work' ? p.prog : p.st === 'done' ? 1 : null, now.title);
-      else put(id, 'idle', null, '');
+      if (p) {
+        put(id, p.st, p.st === 'work' ? p.prog : p.st === 'done' ? 1 : null, now.title);
+        if (p.st === 'work' || p.st === 'done') {
+          if (p.view) Stage.screenApp(id, p.view);
+          if (p.text) Stage.screenText(id, p.text);
+        }
+      } else put(id, 'idle', null, '');
     }
   }
   renderHud();

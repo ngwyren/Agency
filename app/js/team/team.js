@@ -72,7 +72,7 @@ const TEAM = [
     ab: 'Ja',
     does: 'Phiếu dựng, phụ đề, nhạc, tiêu đề, mô tả, hashtag, kiểm tra bản quyền trước khi đăng.',
     persona: 'Ngăn nắp, cẩn trọng, lúc nào cũng có danh sách kiểm trong tay.',
-    desk: 'Khay hồ sơ lưới đen, phiếu dựng xếp thẳng hàng; bàn gần máy in.',
+    desk: 'Khay hồ sơ lưới đen, phiếu dựng xếp thẳng hàng.',
   },
   {
     id: 'Trevor',

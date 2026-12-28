@@ -30,6 +30,7 @@ function makeStub(reason = '') {
     zoomBy() {},
     reset() {},
     layout() {},
+    screenApp() {},
     screenText() {},
     screenPos: () => null,
     wake() {},

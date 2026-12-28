@@ -1,9 +1,10 @@
 /* Each person's computer screen, drawn on a canvas, showing what they are doing right now, as in a real office:
      working   the app their work lives in (team/life.js SCREENS) with the text they are writing as it streams in
+     on a video for the chat: the program itself, with what they are making in it (screen-apps.js)
      research  a browser or document open on one of their kinds of work, scrolling as they read
      at desk   the app's own view, the cursor blinking
      away      the lock screen, with the time
-     done, error, waiting on you: a banner over the app
+     done, error, waiting on you: a banner over the app (over what they wrote, when they have just handed it in)
    Nothing on a screen is made up: the text is what the team member is writing; everything else is the name of a kind of
    work or a grey placeholder line. The picture is laid straight across the screen as seen from the person's chair, so an
    office file's own UVs do not matter; a screen that is a whole monitor model rather than a flat panel keeps a plain glow
@@ -13,12 +14,12 @@ import { G, T } from './core.js';
 import { studioHues } from './studio.js';
 import { seatOf } from './errands.js';
 import { FONT, ctex } from './materials.js';
+import { APPS, H, W, bar, fit } from './screen-apps.js';
 import { working } from '../state.js';
 import { SCREENS } from '../team/life.js';
 import { WHO } from '../team/team.js';
 
-const W = 320,
-  H = 180;
+const SHARP = 2; // canvas pixels per unit of W and H: small print reads when you zoom in on a desk
 const screenHue = id => (G.cobalt && studioHues[id]) || WHO[id]?.hue || '#2f5bff';
 const GLOW = { done: '#0aac23', error: '#dc3c3d', wait: '#f2a600' };
 const BANNER = {
@@ -27,34 +28,41 @@ const BANNER = {
   wait: ['#f2a600', 'Chờ bạn duyệt'],
 };
 const text = {}, // what each person is writing (the stream), while they work
-  shown = {}; // the last picture's signature, per person
+  shown = {}, // the last picture's signature, per person
+  apps = {}; // the program on it and what is in it, for work from the chat: { v, key, t0 }
 
-// the text being written: set by the task runner as it streams; dropped when the work ends
+// the text being written: set by the task runner as it streams, or by the chat; it stays up while they are done, then goes
 function screenText(id, t) {
   text[id] = String(t || '');
   paintScreen(id, performance.now());
 }
+// the program they have open (screen-apps.js) and what is in it; the same again changes nothing, so typing goes on
+function screenApp(id, v) {
+  const key = JSON.stringify(v);
+  if (!v || !Object.hasOwn(APPS, v.kind) || (apps[id] && apps[id].key === key)) return;
+  const same = apps[id] && apps[id].v.kind === v.kind && v.kind === 'edit'; // an edit plays on when a take is swapped
+  apps[id] = { v, key, t0: same ? apps[id].t0 : performance.now() };
+  paintScreen(id, performance.now());
+}
 function screenMode(id, st) {
-  if (!working(st)) delete text[id];
+  if (!working(st) && st !== 'done') {
+    delete text[id];
+    delete apps[id];
+  }
   paintScreen(id, performance.now());
 }
 
-const tex = id => G.screenTex[id] || (G.screenTex[id] = ctex(W, H, () => {}));
-// a grey placeholder line (no words): widths vary by a seed so a page looks like a page
-const bar = (g, x, y, w, c = 'rgba(160,172,196,.55)') => {
-  g.fillStyle = c;
-  g.beginPath();
-  g.roundRect(x, y, Math.max(6, w), 5, 2.5);
-  g.fill();
+const tex = id => {
+  if (!G.screenTex[id]) {
+    G.screenTex[id] = ctex(W * SHARP, H * SHARP, () => {});
+    G.screenTex[id].g.scale(SHARP, SHARP);
+  }
+  return G.screenTex[id];
 };
+// grey placeholder lines (no words): widths vary by a seed so a page looks like a page
 const frac = x => x - Math.floor(x);
 const lineW = (seed, i, max) => max * (0.55 + 0.45 * frac(Math.sin(seed * 12.9 + i * 78.2) * 43758.5));
 const seedOf = s => [...String(s)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 9973, 7) / 9973;
-const fit = (g, s, w) => {
-  if (g.measureText(s).width <= w) return s;
-  while (s.length > 1 && g.measureText(s + '…').width > w) s = s.slice(0, -1);
-  return s + '…';
-};
 
 function chrome(g, id, title, hue) {
   g.fillStyle = '#0e1626';
@@ -183,7 +191,7 @@ function page(g, topic, sd, y0, scroll, cursor) {
   g.restore();
 }
 // writing: the app's bar, then the last lines of what is being written
-function writing(g, id, s, t, cursor) {
+function writing(g, id, s, t, cursor, rows = 7) {
   const hue = screenHue(id);
   chrome(g, id, s.title, hue);
   g.fillStyle = hue;
@@ -197,7 +205,7 @@ function writing(g, id, s, t, cursor) {
     .split('\n')
     .map(l => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
-    .slice(-7)
+    .slice(-rows)
     .map(l => fit(g, l, W - 24));
   lines.forEach((l, i) => g.fillText(l, 12, 42 + i * 19));
   if (cursor && lines.length) {
@@ -237,9 +245,31 @@ function view(id, now) {
   const c = chars[id],
     s = SCREENS[id] || { app: 'doc', title: id, topics: [''] },
     st = c ? c.st : 'idle',
-    act = c && c.life ? c.life.act : null;
+    act = c && c.life ? c.life.act : null,
+    hue = screenHue(id);
   const blink = Math.floor(now / 530) % 2 === 0;
-  if (working(st) && text[id]) return [`w|${text[id].length}|${blink}`, g => writing(g, id, s, text[id], blink)];
+  if (apps[id] && (working(st) || st === 'done')) {
+    const { v, t0 } = apps[id],
+      typed = st === 'done' ? 1e5 : Math.min(1e5, Math.floor(((now - t0) * TYPED) / 1000)),
+      tick = v.kind === 'edit' ? Math.floor(now / 250) : blink;
+    return [
+      `v|${st}|${v.kind}|${t0}|${typed}|${tick}`,
+      g => {
+        chrome(g, id, s.title, hue);
+        APPS[v.kind](g, v, typed, hue, now);
+      },
+    ];
+  }
+  if (working(st) && text[id])
+    return [`w|${text[id].length}|${text[id].slice(-24)}|${blink}`, g => writing(g, id, s, text[id], blink)];
+  if (st === 'done' && text[id])
+    return [
+      `d|${text[id].length}|${text[id].slice(-24)}`,
+      g => {
+        writing(g, id, s, text[id], false, 6);
+        banner(g, st);
+      },
+    ];
   const away = c && (c.spot !== 'desk' || (c.path && c.dest && c.dest.spot !== 'desk')) && !working(st);
   if (away && st !== 'done' && st !== 'error') return [`l|${new Date().getMinutes()}`, g => lock(g, id)];
   const reading = act && act.name === 'research' && act.topic,
@@ -336,12 +366,13 @@ function paintScreen(id, now) {
 }
 /* every frame: a screen whose picture has moved on (a new minute, the cursor, a scroll), at most twice a second each and one
    screen a frame: all of them drawn and sent to the GPU in the same frame made that frame longer than its neighbours */
-const nextAt = {};
+const nextAt = {},
+  TYPED = 26; // letters a second, in a program from the chat
 function updateScreens(now) {
   let due = null; // the one that has waited longest
   for (const id in G.screens) if (due === null || (nextAt[id] || 0) < (nextAt[due] || 0)) due = id;
   if (due === null || now < (nextAt[due] || 0)) return;
-  nextAt[due] = now + 500;
+  nextAt[due] = now + (apps[due] && apps[due].v.kind === 'edit' ? 250 : 500); // a video being cut plays at four frames a second
   paintScreen(due, now);
 }
-export { screenMode, screenText, updateScreens };
+export { screenApp, screenMode, screenText, updateScreens };

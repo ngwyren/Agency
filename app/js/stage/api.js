@@ -17,7 +17,7 @@ import { loadOffice, useDefaultOffice } from './office.js';
 import { inbox } from './particles.js';
 import { zoneTags } from './pins.js';
 import { engine } from './pipeline.js';
-import { screenMode, screenText } from './screens.js';
+import { screenApp, screenMode, screenText } from './screens.js';
 import { ST, STAFF } from '../team/team.js';
 
 // what the office holds and how it draws (the Cảnh 3D sheet and the tests read this)
@@ -236,6 +236,7 @@ function installApi() {
     deliver,
     release,
     // things in the office
+    screenApp,
     screenText,
     handoff,
     fly: flyDoc,

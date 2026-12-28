@@ -34,7 +34,7 @@ Xu hướng → Ý tưởng & hook → Kịch bản → Storyboard → Quay (ng�
 | Lịch đăng, bình luận, số liệu | channel-manager | idea-hunter |
 
 - Mỗi video có một mã dùng chung ở mọi file, vd `S001`.
-- Michael chốt ý tưởng trước khi viết kịch bản, và chốt kịch bản trước khi làm storyboard. Việc nhỏ (một kịch bản, vài hook) thì giao thẳng một người, không cần đủ các bước.
+- Các agent tự chốt với nhau từng bước rồi làm tiếp, không dừng chờ Michael; người dùng duyệt bản cuối. Việc nhỏ (một kịch bản, vài hook) thì giao thẳng một người, không cần đủ các bước.
 
 ## Thư viện skill (.claude/skills/, nguồn: ai-business-skills, MIT)
 | Skill | Dùng khi | Nhân viên chính |
@@ -65,16 +65,19 @@ Các skill về sales và xuất khẩu vẫn nằm trong thư mục, chỉ dùn
 - Báo cáo cho người dùng bằng **tiếng Việt**. Kịch bản theo ngôn ngữ của kênh.
 - Cuối mỗi nhiệm vụ lớn, cập nhật `workspace/channel/nhat-ky.md`.
 
-## Họp trước khi làm (việc cần từ 2 nhân viên trở lên)
-- Sau khi chia việc, Michael gửi kế hoạch cho từng nhân viên. Mỗi người **tự nêu câu hỏi cho đồng nghiệp** mà phần việc của mình phụ thuộc vào; Michael chuyển câu hỏi, người được hỏi trả lời thật từ phần việc và dữ liệu của mình.
-- Câu trả lời đưa vào brief của người hỏi. Chỗ nào chưa có dữ liệu thì trả lời là chưa có và đánh dấu `[CẦN XÁC MINH]`, không đoán. Điều chỉ người dùng biết thì Michael gom lại hỏi người dùng.
+## Các agent tự trao đổi, người dùng duyệt cuối (việc cần từ 2 nhân viên trở lên)
+- Việc đi thẳng từ người này sang người kia: Tommy → CJ → Niko → Franklin → Jason → Trevor. Người sau đọc file của người trước, thiếu hay chưa hợp lý thì **hỏi thẳng người đó** (SendMessage, dùng mã Michael ghi trong brief), không phải qua Michael.
+- Mỗi video có một file trao đổi `workspace/channel/<ma-video>-trao-doi.md`. Ai hỏi, ai trả lời, ai bàn giao gì thì ghi vào đó, mỗi lượt một dòng: `- **Niko → CJ:** câu nói`.
+- Trả lời thật từ phần việc và dữ liệu của mình. Chưa có dữ liệu thì nói là chưa có và đánh dấu `[CẦN XÁC MINH]`, không đoán. Người sau thấy lỗi thì trả lại người trước sửa.
+- Michael mở việc, rà lỗi và chỉ xen vào khi hai bên không thống nhất được. **Người dùng là người duyệt cuối cùng**: chưa duyệt thì chưa có gì được đăng hay gửi ra ngoài.
 - Tóm tắt hỏi đáp cho người dùng trong chat, và ghi vào `meeting` của bảng "Tiến độ" (mỗi câu tối đa 22 từ, `to` là người được hỏi).
 
 ## Bảng "Tiến độ" trong app 3D (việc giao qua chat)
 Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Michael ghi tiến độ vào database của artifact "Agency" (công cụ `db_write`), tài liệu `data/users/<id của người dùng, lấy từ db_whoami>/chat`:
-`{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4 } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "..." }], "at": <mili giây hiện tại> }`
+`{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4, "text": "..." } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "..." }], "at": <mili giây hiện tại> }`
 - Ghi khi: lập kế hoạch, họp, mỗi người bắt đầu, xong một phần, xong hẳn, rà soát, chờ duyệt (`review`), người dùng đã duyệt (`done`).
 - `prog` là phần việc đã xong thật (số mục xong / tổng số mục), không đoán. Chỉ liệt kê người có tham gia.
+- `text` là đoạn thật người đó vừa viết (tối đa 900 ký tự, xuống dòng ngắn); màn hình máy tính của họ hiện 6–7 dòng cuối.
 
 ## Hồ sơ kênh (người dùng điền vào, hoặc nói trong chat)
 - Tên kênh và link: ...
