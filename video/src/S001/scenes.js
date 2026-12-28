@@ -164,7 +164,7 @@ export const build = (k) => {
 
       if (t < 7.3 || t >= 25) {
         if (!isHero) { p.front.visible = p.rear.visible = false; return; }
-        const y = tr(t, [[0, 0.8], [3.72, 0.8], [4.02, 2.5, "back"], [25, yAt(0.39, 23)], [25.78, 0.8], [26, 0.8]]) + (t > 4.1 && t < 7.3 ? bob(0) : 0), z = tr(t, [[5.7, 0], [6.15, 1.8, "back"], [25, 8.5], [26.4, 0]]);
+        const y = tr(t, [[0, 0.75], [3.72, 0.75], [4.02, 2.5, "back"], [25, yAt(0.39, 23)], [25.78, 0.75], [26, 0.75]]) + (t > 4.1 && t < 7.3 ? bob(0) : 0), z = tr(t, [[5.7, 0], [6.15, 1.8, "back"], [25, 8.5], [26.4, 0]]);
         size(p, -2, 2, -0.8, 0.8); p.txt.position.x = 0; p.num.position.x = 0;
         whole(p, 0, y + 0.05 * bump(t, 25.78, 0.2), z, t < 25 ? PI * smooth(prog(t, 6.3, 6.7)) : 0, yawB);
         return;
@@ -247,10 +247,10 @@ export const build = (k) => {
     {
       const small = t < 3.75, big = t > 12.3;
       ring.visible = small || big;
-      const lx = digitX(small ? ringAt : 0), c = Math.cos(-10 * RAD), s = Math.sin(-10 * RAD), rest = [digitX(0) * c + 0.72 * s + 0.03, 0.9, -digitX(0) * s + 0.72 * c];
+      const lx = digitX(small ? ringAt : 0), c = Math.cos(-10 * RAD), s = Math.sin(-10 * RAD), rest = [digitX(0) * c + 0.72 * s + 0.03, 0.85, -digitX(0) * s + 0.72 * c];
       if (small) {
         const quitting = prog(t, 3.4, 3.72);
-        ring.position.set(lx * c + 0.72 * s + 0.03, 0.9 + quitting * quitting * 9 + 0.12 * bump(t, 3.3, 0.12) * -1, -lx * s + 0.72 * c);
+        ring.position.set(lx * c + 0.72 * s + 0.03, 0.85 + quitting * quitting * 9 + 0.12 * bump(t, 3.3, 0.12) * -1, -lx * s + 0.72 * c);
         ring.rotation.set(0, -10 * RAD + 22 * RAD * Math.sin((prog(t, 2.55, 2.97) * 4) * PI) * (1 - prog(t, 2.8, 3)), -15 * RAD * E.back(prog(t, 3.1, 3.28)) * (1 - quitting));
       } else {
         const g = smooth(prog(t, 25, 25.9)), high = yAt(0.272, 26.5), Rz = 5;
