@@ -55,6 +55,7 @@ function createRenderer() {
   renderer.shadowMap.type = T.PCFShadowMap; // PCFSoft is gone from three's WebGPU renderer (it fell back to PCF with a warning)
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1;
+  renderer.dithering = true; // half a step of 8-bit colour, unseen by itself: wide soft gradients (floor, glass) show no bands
   renderer.setClearColor(0x000000, 0);
   return renderer;
 }

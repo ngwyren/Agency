@@ -3,8 +3,8 @@
 import { REDUCE } from '../lib/util.js';
 import { T } from './core.js';
 import { ctex } from './materials.js';
-import { inlays, ribbons, beaconMap, flowMap } from './studio-art.js';
-import { spacing } from './studio-routes.js';
+import { field, flowMap, ink, ribbons, routeField } from './studio-art.js';
+import { spacing, tiles } from './studio-routes.js';
 
 const studioHues = {
   Michael: '#273961',
@@ -446,6 +446,86 @@ function movingStrips(m, uv, base) {
   return F.mix(plate, ink, core).add(ink.mul(halo.mul(halo)).mul(0.58));
 }
 
+/* The floor's lines, worked out at each pixel from their distance in metres: seams, route wires, the ends of the wires and
+   the mint nodes (studio-art.js has their measures, and draws the same floor as a picture for Blender). They were one
+   3072 x 2304 picture, 137 texels to a metre, and went soft as soon as you zoomed in on a desk. A line now covers just the
+   share of a pixel that lies on it: sharp close up, and without shimmer from afar, where it is thinner than a pixel.
+   Returns the floor's colour (white where there is no line) and the light of the nodes. */
+function floorLines(m, p, footprint) {
+  const F = T.TSL,
+    { pitch, columns, rows, radius } = tiles;
+  m.routes = new T.DataTexture(routeField(), field.width, field.height);
+  m.routes.magFilter = m.routes.minFilter = T.LinearFilter;
+  m.routes.needsUpdate = true;
+  const near = F.texture(m.routes, p.div(F.vec2(22.4, 16.8)).add(0.5));
+  // from the closest corner of the lattice; and the distance to the round-cornered tile this pixel is on
+  const corner = p
+    .div(pitch)
+    .add(F.vec2(columns / 2, rows / 2).add(0.5))
+    .fract()
+    .sub(0.5)
+    .mul(pitch);
+  const inner = F.vec2(radius).sub(corner.abs());
+  const seam = inner.max(0).length().add(F.max(inner.x, inner.y).min(0)).sub(radius).abs();
+  // Every wire runs along the tiles' edges too, so one direction serves both: how far a pixel reaches across the line, seen
+  // at a slant or not.
+  const across = inner
+    .max(0.0001)
+    .normalize()
+    .mul(F.step(F.vec2(0), corner).mul(2).sub(1));
+  const reach = F.vec2(F.dot(F.dFdx(p), across), F.dot(F.dFdy(p), across))
+    .length()
+    .max(0.0001);
+  const line = (d, width) =>
+    d
+      .add(reach.mul(0.5))
+      .min(width / 2)
+      .sub(d.sub(reach.mul(0.5)).max(-width / 2))
+      .div(reach)
+      .clamp(0, 1);
+  const soft = footprint.mul(0.75);
+  const dot = (d, r) => F.float(r).sub(d).div(soft).add(0.5).clamp(0, 1);
+
+  let art = F.vec3(1);
+  const lay = (share, colour) => {
+    art = F.mix(art, typeof colour === 'string' ? F.color(colour) : colour, share);
+  };
+  const inside = F.step(p.x.abs(), (columns * pitch) / 2 + 0.02).mul(F.step(p.y.abs(), (rows * pitch) / 2 + 0.02));
+  for (const [width, colour] of ink.seam) lay(line(seam, width).mul(inside), colour);
+  const away = F.float(1).sub(F.smoothstep(0.1, 0.4, near.a)); // no wire around: the way to one means nothing
+  const wire = near.rg
+    .mul(255 / 127)
+    .sub(128 / 127)
+    .mul(field.reach)
+    .length()
+    .add(away.mul(0.2));
+  for (const [width, colour] of ink.wire) lay(line(wire, width), colour);
+  const end = F.float(1).sub(near.b).mul(field.end),
+    ending = F.smoothstep(0, 0.1, near.b);
+  for (const [r, colour] of ink.end) lay(dot(end, r).mul(ending), colour);
+
+  const node = F.smoothstep(0.6, 0.9, near.a),
+    centre = corner.length(),
+    { outer, shade, ring, mint, fall, stops, spot, shine } = ink.node;
+  const dx = fall[1][0] - fall[0][0],
+    dz = fall[1][1] - fall[0][1];
+  const t = F.dot(corner.sub(F.vec2(...fall[0])), F.vec2(dx, dz)).div(dx * dx + dz * dz);
+  const glass = F.mix(
+    F.mix(F.color(stops[0][1]), F.color(stops[1][1]), t.div(stops[1][0]).clamp(0, 1)),
+    F.color(stops[2][1]),
+    t
+      .sub(stops[1][0])
+      .div(1 - stops[1][0])
+      .clamp(0, 1),
+  );
+  lay(dot(corner.sub(F.vec2(...shade)).length(), outer[0]).mul(node), outer[1]);
+  lay(dot(centre, ring[0]).mul(node), ring[1]);
+  lay(dot(centre, mint).mul(node), glass);
+  lay(dot(corner.sub(F.vec2(...shine)).length(), spot[0]).mul(node), spot[1]);
+  const fallOff = size => F.exp(centre.div(size).pow2().negate());
+  return { art, lamp: fallOff(0.057).mul(0.7).add(fallOff(0.115).mul(0.3)).mul(node) };
+}
+
 // White ceramic with fine stippling and the recessed route pattern.
 function studioFloor(m) {
   const F = T.TSL,
@@ -469,23 +549,21 @@ function studioFloor(m) {
   const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe).mul(value.min(1.19));
   const detail = F.vec3(1).sub(stipple.mul(0.195));
   // The conductors are recessed artwork, never extra coplanar meshes.
-  m.map = ctex(3072, 2304, inlays).tex;
-  const uv = p.div(F.vec2(22.4, -16.8)).add(0.5);
-  const base = light.mul(F.texture(m.map, uv).rgb).mul(detail);
+  const { art, lamp } = floorLines(m, p, footprint);
+  const base = light.mul(art).mul(detail);
   m.emissiveNode = base;
   if (!REDUCE) {
     // Mint contacts keep their independent 2.5 second pulse.
-    m.beacons = ctex(1536, 1152, beaconMap).tex;
-    m.beacons.colorSpace = T.NoColorSpace;
-    const lamp = F.texture(m.beacons, uv).rgb;
-    const strength = F.max(lamp.r, F.max(lamp.g, lamp.b));
     const phase = F.time.mul((2 * Math.PI) / 2.5).sub(F.dot(p, F.vec2(0.87, 1.19)));
     const pulse = F.smoothstep(-0.45, 0.92, F.sin(phase));
-    const dim = strength.mul(strength.mul(0.56).add(pulse.mul(0.42)));
-    const glow = lamp.mul(pulse).mul(strength.mul(1.9).add(0.84));
+    const dim = lamp.mul(lamp.mul(0.56).add(pulse.mul(0.42)));
+    const glow = F.vec3(56 / 255, 1, 207 / 255)
+      .mul(lamp)
+      .mul(pulse)
+      .mul(lamp.mul(1.9).add(0.84));
     m.emissiveNode = base.mul(F.float(1).sub(dim)).add(glow);
   }
-  m.emissiveNode = movingStrips(m, uv, m.emissiveNode);
+  m.emissiveNode = movingStrips(m, p.div(F.vec2(22.4, -16.8)).add(0.5), m.emissiveNode);
   m.metalness = 0;
   m.roughnessNode = F.float(0.54);
 }

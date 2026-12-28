@@ -68,7 +68,7 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
   - Bản vá `vendor/patches/traa-stillness.patch` cho TRAA biết camera đang đứng yên. Sau khi bạn thả chuột khoảng 0,15–0,6 giây, điểm ảnh nào không chuyển động sẽ giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ (bàn phím, nan gỗ, chân ghế) bớt nhấp nháy. Camera vừa nhúc nhích là TRAA trở lại như cũ ngay, nên không bị bóng ma.
   - Đo ở góc nhìn bàn làm việc, camera đứng yên: số điểm ảnh nhấp nháy mạnh (lệch hơn 12 mức sáng) giảm 27% ở Medium và 39% ở High. Ở góc toàn cảnh, mức thay đổi nằm trong sai số giữa các lần đo.
 - Bloom nhẹ cho màn hình và mảng đèn.
-- Chỉnh màu trong ánh sáng tuyến tính (ấm hơn một chút, màu đậm hơn một chút), rồi đường cong AgX hoặc Neutral.
+- Chỉnh màu trong ánh sáng tuyến tính (ấm hơn một chút, màu đậm hơn một chút), rồi đường cong AgX hoặc Neutral. Cuối cùng cộng một chút dither (nửa bậc màu 8-bit, mắt không thấy) để các mảng chuyển màu rộng trên sàn và kính không bị sọc.
 
 Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, đã có cả ánh sáng dội, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
 
@@ -76,12 +76,12 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 - Mặt trời cao khoảng 52°. Bóng rơi ra khỏi chân đồ vật nên nhìn rõ khối; trên sàn, bóng có màu xanh navy nhạt như bóng dưới trời.
 - Khung bóng chỉ phủ vùng đang thấy trên màn hình. Nhìn toàn cảnh thì phủ cả văn phòng; phóng to vào bàn thì cùng số texel phủ vài mét nên bóng nét hơn nhiều lần.
 - Kích thước khung đổi theo bậc 12% và trượt theo từng texel nguyên, nên viền bóng đứng yên khi kéo camera. Khi đang zoom, khung chỉ nở ra ngay; thu lại để làm nét thì chờ camera dừng.
-- Bộ lọc bóng là 16 mẫu đặt cố định trên đĩa hướng dương, mỗi mẫu là một phép so sánh 2×2 phần cứng. Viền bóng mềm và không có hạt. three.js đã bỏ `PCFSoftShadowMap`; bộ lọc PCF mặc định thì dùng 5 mẫu xoay ngẫu nhiên từng điểm ảnh nên viền bóng bị lấm tấm.
+- Bộ lọc bóng là 28 mẫu đặt cố định trên đĩa hướng dương, mỗi mẫu là một phép so sánh 2×2 phần cứng. Chỗ sáng hẳn hoặc tối hẳn chỉ đọc 12 mẫu; đủ 28 mẫu chỉ dùng ở viền bóng. Viền bóng mềm và không có hạt. three.js đã bỏ `PCFSoftShadowMap`; bộ lọc PCF mặc định thì dùng 5 mẫu xoay ngẫu nhiên từng điểm ảnh nên viền bóng bị lấm tấm.
 
 **Nhân vật:** áo có lớp phủ bóng như đồ chơi vinyl và một dải rim light mềm dọc viền để nổi trên sàn trắng. Mỗi người có một vệt bóng mềm dưới chân, hiện ở mọi mức, kể cả khi tắt bóng.
 
 Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
-- **High:** mọi hiệu ứng trên, AO và SSR đủ độ phân giải, bóng 4K.
+- **High:** mọi hiệu ứng trên, AO đủ độ phân giải, SSR nửa độ phân giải, bóng 4K.
 - **Medium:** AO và SSR nửa độ phân giải, bóng 2K, không bloom.
 - **Low:** chỉ SMAA.
 
@@ -226,7 +226,7 @@ File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công
 
 Bản này dùng `standing` trong `app/scene/scene.json` và `look` bằng `cobalt` trong `app/scene/stream.json`. Sơ đồ hiện tại có 28 mẫu nội thất với 56 vị trí, đã bỏ ghế, cây, máy nước cạnh cửa sổ và chai nước trên bàn. Phím **0** đưa camera về toàn phòng. Thẻ tên bằng HTML đi theo nhân vật trong bản web. Tám nhân vật dùng chung màu trắng sứ cho thân và ba lô. Mỗi người có một màu kính riêng trong `studioHues` ở `app/js/stage/studio.js` và `palette` ở `blender/finish_quads.py`. Bản web vẽ sơ đồ bảng bằng Canvas. Blender đóng gói bản tương ứng từ `blender/agenda.png`.
 
-Sàn trắng, khe gạch và tuyến đi lại dùng chung lưới vuông 0,90 m (24 cột và 17 hàng) trong `app/js/stage/studio-routes.js`. Khi đổi điểm đứng, cập nhật cả `marks` trong `stream.json` và đầu tuyến tương ứng. Bản web vẽ họa tiết từ `studio-art.js`. Blender dùng `blender/inlays.png` cho nền và `blender/ribbons.png` cho màn hình. Hai vạch cam chạy quanh bàn và các vạch xanh chạy trên ba nhánh. Đường đi và vạch sáng dùng chung các đỉnh của tuyến. Một vòng hiệu ứng kéo dài 12,5 giây (300 khung hình ở 24 fps), gồm năm nhịp sáng của các chấm xanh ngọc. Khi sửa tuyến, xuất lại các canvas `inlays` (3072 × 2304), `beaconMap` (1536 × 1152) và `flowMap` (2048 × 1536) từ `studio-art.js` lần lượt thành `inlays.png`, `beacons.png` và `flow.png` trong `blender/`. Hai bản đồ ánh sáng dùng dữ liệu màu tuyến tính.
+Sàn trắng, khe gạch và tuyến đi lại dùng chung lưới vuông 0,90 m (24 cột và 17 hàng) trong `app/js/stage/studio-routes.js`. Khi đổi điểm đứng, cập nhật cả `marks` trong `stream.json` và đầu tuyến tương ứng. Bản web tính khe gạch, tuyến và các chấm ngay trong shader của sàn (`floorLines` trong `studio.js`), theo số đo `ink` và bảng khoảng cách `routeField` trong `studio-art.js`, nên nét sắc ở mọi mức zoom và nhẹ bộ nhớ hơn một ảnh lớn. Blender dùng ảnh `blender/inlays.png` cho nền và `blender/ribbons.png` cho màn hình. Hai vạch cam chạy quanh bàn và các vạch xanh chạy trên ba nhánh. Đường đi và vạch sáng dùng chung các đỉnh của tuyến. Một vòng hiệu ứng kéo dài 12,5 giây (300 khung hình ở 24 fps), gồm năm nhịp sáng của các chấm xanh ngọc. Khi sửa tuyến, xuất lại các canvas `inlays` (3072 × 2304), `beaconMap` (1536 × 1152) và `flowMap` (2048 × 1536) từ `studio-art.js` lần lượt thành `inlays.png`, `beacons.png` và `flow.png` trong `blender/`. Hai bản đồ ánh sáng dùng dữ liệu màu tuyến tính.
 
 Các tệp mô hình và bản đồ ánh sáng được dựng cục bộ. Chạy từ thư mục gốc với Blender 5.3, Node.js, glTF Transform 4 (core, extensions và functions), meshoptimizer 1.3 và sharp. Dùng thư mục riêng cho các tệp tạo ra. Giữ lại bộ GLB nguồn tại `app/scene/stream`, gồm `shell.glb` và các mức `<tên mẫu>.0.glb` tới `<tên mẫu>.3.glb` từ bộ dữ liệu gốc.
 

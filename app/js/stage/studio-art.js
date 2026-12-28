@@ -1,6 +1,56 @@
 /* Original surface artwork shared by the streamed miniature and the packed Blender scene.
-   All coordinates on the white base are in metres. Positive Z points to reception. */
+   All coordinates on the white base are in metres. Positive Z points to reception.
+   The app draws the floor's lines in its shader, from routeField and the measures in `ink` (studioFloor), so they stay sharp
+   at every zoom; inlays and beaconMap are the same floor as pictures, for the Blender scene. */
 import { spans, nodes, tiles, tracks, spacing } from './studio-routes.js';
+
+// The floor's lines, widest layer first: [width of a line or radius of a dot, colour]. A node's outer dot lies `shade` off
+// its centre and its bright spot `shine` off it; `fall` is where the mint gradient starts and ends.
+const ink = {
+  seam: [
+    [0.041, '#fbfcff'],
+    [0.012, '#d5deed'],
+  ],
+  wire: [
+    [0.06, '#ffffff'],
+    [0.048, '#dce4fa'],
+    [0.034, '#f4f6ff'],
+    [0.018, '#4566e6'],
+    [0.008, '#819fff'],
+  ],
+  end: [
+    [0.063, '#dbe6fa'],
+    [0.049, '#ffffff'],
+    [0.031, '#4767e8'],
+  ],
+  node: {
+    outer: [0.085, '#dce6fa'],
+    shade: [0.012, -0.009],
+    ring: [0.079, '#f6fcff'],
+    mint: 0.058,
+    fall: [
+      [-0.036, 0.045],
+      [0.03, -0.047],
+    ],
+    stops: [
+      [0, '#62f5dc'],
+      [0.39, '#06dab6'],
+      [1, '#0094ae'],
+    ],
+    spot: [0.012, '#acfff3'],
+    shine: [-0.017, 0.023],
+  },
+};
+// Empty destinations end in a recessed contact, not a cut-off line.
+function wireEnds() {
+  const ends = new Map();
+  for (const line of spans)
+    for (const point of [line[0], line.at(-1)]) {
+      const key = point.x + ',' + point.z;
+      ends.set(key, ends.has(key) ? null : point);
+    }
+  return [...ends.values()].filter(Boolean);
+}
 
 function inlays(g, w, h) {
   g.fillStyle = 'white';
@@ -20,11 +70,8 @@ function inlays(g, w, h) {
   const { pitch, columns, rows, radius } = tiles;
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < columns; i++) panels.roundRect((i - columns / 2) * pitch, (j - rows / 2) * pitch, pitch, pitch, radius);
-  for (const [width, ink] of [
-    [0.041, '#fbfcff'],
-    [0.012, '#d5deed'],
-  ]) {
-    g.strokeStyle = ink;
+  for (const [width, colour] of ink.seam) {
+    g.strokeStyle = colour;
     g.lineWidth = width;
     g.stroke(panels);
   }
@@ -35,15 +82,9 @@ function inlays(g, w, h) {
   }
   // Stroke the entire network once per layer. Drawing each segment separately
   // would leave white gaps where a branch touches a longer run.
-  for (const [width, ink] of [
-    [0.06, '#ffffff'],
-    [0.048, '#dce4fa'],
-    [0.034, '#f4f6ff'],
-    [0.018, '#4566e6'],
-    [0.008, '#819fff'],
-  ]) {
+  for (const [width, colour] of ink.wire) {
     g.lineWidth = width;
-    g.strokeStyle = ink;
+    g.strokeStyle = colour;
     g.stroke(wire);
   }
   const dot = (x, y, r, colour) => {
@@ -52,29 +93,16 @@ function inlays(g, w, h) {
     g.arc(x, y, r, 0, Math.PI * 2);
     g.fill();
   };
-  // Empty destinations end in a recessed contact, not a cut-off line.
-  const ends = new Map();
-  for (const line of spans)
-    for (const point of [line[0], line.at(-1)]) {
-      const key = point.x + ',' + point.z;
-      ends.set(key, ends.has(key) ? null : point);
-    }
-  for (const p of ends.values())
-    if (p) {
-      dot(p.x, p.z, 0.063, '#dbe6fa');
-      dot(p.x, p.z, 0.049, '#ffffff');
-      dot(p.x, p.z, 0.031, '#4767e8');
-    }
+  for (const p of wireEnds()) for (const [r, colour] of ink.end) dot(p.x, p.z, r, colour);
+  const { outer, shade, ring, mint, fall, stops, spot, shine } = ink.node;
   for (const [x, z] of nodes) {
     // Small inset glass contacts centred on the actual walking paths.
-    dot(x + 0.012, z - 0.009, 0.085, '#dce6fa');
-    dot(x, z, 0.079, '#f6fcff');
-    const contact = g.createLinearGradient(x - 0.036, z + 0.045, x + 0.03, z - 0.047);
-    contact.addColorStop(0, '#62f5dc');
-    contact.addColorStop(0.39, '#06dab6');
-    contact.addColorStop(1, '#0094ae');
-    dot(x, z, 0.058, contact);
-    dot(x - 0.017, z + 0.023, 0.012, '#acfff3');
+    dot(x + shade[0], z + shade[1], ...outer);
+    dot(x, z, ...ring);
+    const contact = g.createLinearGradient(x + fall[0][0], z + fall[0][1], x + fall[1][0], z + fall[1][1]);
+    for (const [at, colour] of stops) contact.addColorStop(at, colour);
+    dot(x, z, mint, contact);
+    dot(x + shine[0], z + shine[1], ...spot);
   }
   g.restore();
 }
@@ -99,6 +127,60 @@ function beaconMap(g, w, h) {
   g.restore();
 }
 
+// Visit the texels of a w x h map of the floor within `reach` of the segment a-b, by their place from a. Works in floor
+// metres and touches only the segment's narrow bounding box.
+function around(w, h, a, b, reach, visit) {
+  const scale = w / 22.4;
+  const x0 = Math.max(0, Math.floor(w / 2 + (Math.min(a.x, b.x) - reach) * scale));
+  const x1 = Math.min(w, Math.ceil(w / 2 + (Math.max(a.x, b.x) + reach) * scale));
+  const y0 = Math.max(0, Math.floor(h / 2 + (Math.min(a.z, b.z) - reach) * scale));
+  const y1 = Math.min(h, Math.ceil(h / 2 + (Math.max(a.z, b.z) + reach) * scale));
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) visit((x + 0.5 - w / 2) / scale - a.x, (y + 0.5 - h / 2) / scale - a.z, 4 * (y * w + x));
+}
+
+/* Where the wires run, for the floor's shader. Each texel holds
+     RG  the way to the nearest point of a wire, up to field.reach metres each way (128 is none). It passes through zero
+         evenly across a wire, so blending four texels gives the exact distance: a line far finer than a texel stays sharp
+     B   how near the end of a wire is: 1 on it, 0 from field.end metres
+     A   1 around a mint node, a half along the wires, 0 where RG means nothing */
+const field = { width: 2048, height: 1536, reach: 0.1, end: 0.09 };
+function routeField() {
+  const { width: w, height: h, reach, end } = field,
+    data = new Uint8Array(w * h * 4),
+    best = new Float32Array(w * h).fill(Infinity);
+  for (const line of spans)
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1],
+        dx = line[i].x - a.x,
+        dz = line[i].z - a.z,
+        len2 = dx * dx + dz * dz;
+      around(w, h, a, line[i], 0.3, (x, z, k) => {
+        const t = Math.max(0, Math.min(1, (x * dx + z * dz) / len2)),
+          px = x - t * dx,
+          pz = z - t * dz,
+          d2 = px * px + pz * pz;
+        if (d2 >= best[k / 4]) return;
+        best[k / 4] = d2;
+        const unit = 127 / Math.max(reach, Math.sqrt(d2));
+        data[k] = Math.round(128 + px * unit);
+        data[k + 1] = Math.round(128 + pz * unit);
+        data[k + 3] = d2 < 0.04 ? 128 : 0;
+      });
+    }
+  for (const p of wireEnds())
+    around(w, h, p, p, end, (x, z, k) => {
+      data[k + 2] = Math.max(data[k + 2], Math.round(255 * (1 - Math.hypot(x, z) / end)));
+    });
+  for (const [x, z] of nodes) {
+    const p = { x, z };
+    around(w, h, p, p, 0.25, (dx, dz, k) => {
+      if (Math.hypot(dx, dz) < 0.25) data[k + 3] = 255;
+    });
+  }
+  return data;
+}
+
 // Bake once. RG stores 16-bit distance along the lane (two repeats across
 // the loop). B stores signed proximity to its centre, positive for orange.
 // No texture updates, extra geometry or per-frame path sampling are needed.
@@ -107,17 +189,8 @@ function flowMap(g, w, h) {
   g.fillRect(0, 0, w, h);
   const image = g.getImageData(0, 0, w, h);
   const data = image.data;
-  const scale = w / 22.4,
-    reach = 0.16;
-  // Work in floor metres. Each segment touches only its narrow bounding box.
-  function paint(a, b, visit) {
-    const x0 = Math.max(0, Math.floor(w / 2 + (Math.min(a.x, b.x) - reach) * scale));
-    const x1 = Math.min(w, Math.ceil(w / 2 + (Math.max(a.x, b.x) + reach) * scale));
-    const y0 = Math.max(0, Math.floor(h / 2 + (Math.min(a.z, b.z) - reach) * scale));
-    const y1 = Math.min(h, Math.ceil(h / 2 + (Math.max(a.z, b.z) + reach) * scale));
-    for (let y = y0; y < y1; y++)
-      for (let x = x0; x < x1; x++) visit((x + 0.5 - w / 2) / scale - a.x, (y + 0.5 - h / 2) / scale - a.z, 4 * (y * w + x));
-  }
+  const reach = 0.16,
+    paint = (a, b, visit) => around(w, h, a, b, reach, visit);
   for (const { points, offset, orange } of tracks) {
     let s = offset * spacing;
     for (let i = 1; i < points.length; i++) {
@@ -176,4 +249,4 @@ function ribbons(g, w, h) {
     g.stroke();
   }
 }
-export { inlays, ribbons, beaconMap, flowMap };
+export { ink, field, inlays, ribbons, beaconMap, flowMap, routeField };
