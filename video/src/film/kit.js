@@ -24,21 +24,21 @@ export async function makeKit(fontUrl) {
   scene.background = new T.Color('#e9f0ff'); scene.fog = new T.Fog('#e9f0ff', 26, 60);
   // studio light: soft boxes for the reflections
   const env = new T.Scene();
-  env.background = new T.Color('#5f7fe8');
+  env.background = new T.Color('#3f63e0');
   const card = (w, h, x, y, z, c, k) => {
     const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide }));
     m.position.set(x, y, z); m.lookAt(0, 0, 0); env.add(m);
   };
   card(9, 5, 0, 9, 1, '#ffffff', 7); card(3, 9, -9, 3, 4, '#ffffff', 5); card(2, 8, 9, 3, 3, '#dfe8ff', 4);
-  card(14, 3, 0, 1, 11, '#ffffff', 1.6); card(30, 30, 0, -8, 0, '#eef2ff', 0.9);
+  card(14, 3, 0, 5, 11, '#ffffff', 1.1); card(30, 30, 0, -8, 0, '#eef2ff', 0.9);
   const pm = new T.PMREMGenerator(r);
   const envMap = pm.fromScene(env, 0.02).texture;
   const cam = new T.PerspectiveCamera(26, W / H, 0.5, 80);
   const light = (k, c, size) => {
     const l = new T.DirectionalLight(c, k);
-    l.castShadow = true; l.shadow.mapSize.set(2048, 2048);
+    l.castShadow = true; l.shadow.mapSize.set(1024, 1024);
     Object.assign(l.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: 50 });
-    l.shadow.bias = -0.00012; l.shadow.normalBias = 0.012; l.shadow.radius = 5;
+    l.shadow.bias = -0.0003; l.shadow.normalBias = 0.02; l.shadow.radius = 4;
     scene.add(l, l.target); return l;
   };
   const key = light(1.95, '#fffaf3', 9), sky = light(2.55, '#f4f7ff', 9);
@@ -48,12 +48,20 @@ export async function makeKit(fontUrl) {
   const mats = {
     cobalt: new T.MeshPhysicalMaterial({ color: COL.cobalt, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.17 }),
     white: new T.MeshPhysicalMaterial({ color: '#fbfcff', roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.12 }),
-    typeW: new T.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.22 }),
+    typeW: new T.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.35, emissive: '#ffffff', emissiveIntensity: 0.34 }),
     typeB: new T.MeshPhysicalMaterial({ color: COL.cobalt, roughness: 0.3, clearcoat: 0.8 }),
     orange: new T.MeshPhysicalMaterial({ color: COL.orange, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1 }),
-    floor: new T.MeshStandardMaterial({ color: '#f4f7ff', roughness: 1, metalness: 0 }),
+    floor: new T.MeshStandardMaterial({ color: '#f8faff', roughness: 1, metalness: 0 }),
   };
   Object.entries({ cobalt: 0.5, white: 0.3, typeW: 0.25, typeB: 0.6, orange: 0.6 }).forEach(([k, v]) => Object.assign(mats[k], { envMap, envMapIntensity: v }));
+  // a polished floor: the set drawn once more upside down, at a third of the size, softened by a different shift in every sample
+  const mirror = new T.WebGLRenderTarget(W / 3, H / 3, { type: T.HalfFloatType }), gloss = { mir: { value: mirror.texture }, shift: { value: new T.Vector2() }, amount: { value: 0.26 }, reach: { value: new T.Vector2(0.6, 0.55) } };
+  mats.floor.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, gloss);
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform sampler2D mir;uniform vec2 shift;uniform float amount;uniform vec2 reach;void main() {')
+      .replace('#include <opaque_fragment>', `vec4 rf=texture2D(mir,gl_FragCoord.xy/vec2(${W}.,${H}.)+shift);float wz=(inverse(viewMatrix)*vec4(-vViewPosition,1.)).z;float fr=(amount+.35*pow(1.-abs(dot(normal,normalize(vViewPosition))),4.))*exp(-max(wz-reach.x,0.)*reach.y);outgoingLight=mix(outgoingLight,rf.rgb,rf.a*fr);
+#include <opaque_fragment>`);
+  };
   const textCache = new Map();
   const textGeo = (s, size, depth = 0.05) => {
     const k = `${s}|${size}|${depth}`;
@@ -145,19 +153,32 @@ export async function makeKit(fontUrl) {
       vec3 g=vec3(0.);float w=0.;for(int i=0;i<24;i++){float f=float(i)*2.39996,d=sqrt(float(i)+.5)*.0075;vec3 s=texture2D(a,u+vec2(cos(f)*1.777,sin(f))*d).rgb;g+=max(s-1.05,0.);w+=1.;}
       c+=g/w*.35;c=tone(c);c=mix(c*12.92,1.055*pow(max(c,0.0031),vec3(1./2.4))-.055,step(.0031308,c));
       vec2 v=u-.5;c=mix(c,c*vec3(.80,.88,1.),.42*smoothstep(.2,1.,dot(v,v)*1.8));c+=(n(gl_FragCoord.xy)-.5)/255.*1.6;gl_FragColor=vec4(c,1.);}` });
-  const view = { cam, focus, fog: scene.fog, sx: 0, sy: 0 }; // sx, sy: how far the picture's centre is moved off what the camera looks at
+  const view = { cam, focus, fog: scene.fog, sx: 0, sy: 0, lens: 0.05 }; // sx, sy: how far the picture's centre is moved off what the camera looks at
   const halton = (i, b) => { let f = 1, x = 0; while (i > 0) { f /= b; x += f * (i % b); i = Math.floor(i / b); } return x; };
+  const eye = new T.Vector3(), side = new T.Vector3(), up = new T.Vector3();
   function render(t, pose, { n = 24, shutter = 0.5 / 30, seed = 0 } = {}) {
     r.setRenderTarget(sum); r.setClearColor(0, 1); r.clear(); r.autoClear = false;
     for (let i = 0; i < n; i++) {
       const a = halton(i + 1, 2), b = halton(i + 1, 3), c = halton(i + 1, 5), d = halton(i + 1, 7);
       pose(t + (((i * 7) % n) / n - 0.5) * shutter, view);
-      cam.setViewOffset(W, H, view.sx * W + a - 0.5, view.sy * H + b - 0.5, W, H); cam.updateProjectionMatrix();
+      // a real lens: the eye moves a little around its place while the point looked at stays sharp
+      const la = 2.39996 * i, lr = view.lens * Math.sqrt((i + 0.5) / n);
+      cam.updateMatrixWorld(); side.setFromMatrixColumn(cam.matrixWorld, 0); up.setFromMatrixColumn(cam.matrixWorld, 1);
+      const far = eye.copy(focus).sub(cam.position).length(), dx = Math.cos(la) * lr, dy = Math.sin(la) * lr;
+      cam.position.addScaledVector(side, dx).addScaledVector(up, dy);
+      const shiftX = (-dx / far) / (2 * Math.tan((cam.fov * Math.PI) / 360) * cam.aspect), shiftY = (-dy / far) / (2 * Math.tan((cam.fov * Math.PI) / 360));
+      cam.setViewOffset(W, H, (view.sx + shiftX) * W + a - 0.5, (view.sy - shiftY) * H + b - 0.5, W, H); cam.updateProjectionMatrix();
       const R = 2.6 * Math.sqrt(a), th = b * 6.2832;
       key.target.position.copy(focus); key.position.set(-5 + R * Math.cos(th), 10 + R * 0.3 * Math.sin(th), 7 + R * Math.sin(th)).add(focus);
       const y = 0.25 + 0.75 * c, q = Math.sqrt(1 - y * y), ph = d * 6.2832;
       sky.target.position.copy(focus); sky.position.set(q * Math.cos(ph), y, q * Math.sin(ph)).multiplyScalar(14).add(focus);
-      r.setRenderTarget(one); r.clear(); r.render(scene, cam);
+      const bg = scene.background, m = mats.floor;
+      m.visible = false; scene.background = null; scene.scale.y = -1; r.shadowMap.autoUpdate = false; key.shadow.intensity = sky.shadow.intensity = 0;
+      r.setClearColor(0, 0); r.setRenderTarget(mirror); r.clear(); r.render(scene, cam);
+      m.visible = true; scene.background = bg; scene.scale.y = 1; r.shadowMap.autoUpdate = true; key.shadow.intensity = sky.shadow.intensity = 1;
+      const ga = 2.39996 * (i + 0.7), gr = 0.012 * Math.sqrt((((i * 5) % n) + 0.5) / n);
+      gloss.shift.value.set(Math.cos(ga) * gr * 1.4, Math.sin(ga) * gr);
+      r.setClearColor(0, 1); r.setRenderTarget(one); r.clear(); r.render(scene, cam);
       add.uniforms.k.value = 1 / n; quad.material = add; r.setRenderTarget(sum); r.render(qs, qc);
     }
     show.uniforms.seed.value = seed; quad.material = show; r.setRenderTarget(null); r.render(qs, qc);
