@@ -74,6 +74,8 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 
 Trong văn phòng cobalt, nắng đi qua vách kính nhuộm xanh sàn và tường phía sau: đậm nhẹ ở chân kính rồi tan dần vào nền trắng. Màu này được tính một lần lúc tải từ kích thước vách kính và hướng nắng (`glassLight` trong `studio-art.js`), nên mỗi điểm ảnh sàn chỉ đọc thêm một ảnh nhỏ.
 
+Tủ trưng bày có cửa kính nhưng mẫu 3D là khối đặc: mỗi điểm ảnh trên cửa tự dò theo hướng nhìn vào trong tủ, gặp tầng, lưng hay hông tủ thì lấy màu ở đó (`behindGlass` trong `app/js/stage/studio.js`). Không thêm lưới, không thêm lượt vẽ. Bàn họp, bàn giám đốc và lưng các màn hình dùng chung lớp hoàn thiện với dãy bàn làm việc (`casework`).
+
 **Bóng mặt trời:**
 - Mặt trời cao khoảng 52°. Bóng rơi ra khỏi chân đồ vật nên nhìn rõ khối; trên sàn, bóng có màu xanh navy nhạt như bóng dưới trời.
 - Khung bóng chỉ phủ vùng đang thấy trên màn hình. Nhìn toàn cảnh thì phủ cả văn phòng; phóng to vào bàn thì cùng số texel phủ vài mét nên bóng nét hơn nhiều lần.
