@@ -27,7 +27,10 @@ const { NodeIO } = req('@gltf-transform/core');
 const { ALL_EXTENSIONS } = req('@gltf-transform/extensions');
 const { MeshoptDecoder, MeshoptEncoder } = req('meshoptimizer');
 
-const GONE = { 'modern-white-conference-room-set': /^water_bottle/ }; // by material: no bottles on the tables
+/* By material. The meeting table comes laid: bottles, a laptop, a keyboard, microphones, a phone, a cup, pads and pens. Only
+   the table itself stays (LAS_...). It has to be cut from files that still have every quad of its top: what stood on it hid
+   some, and they are seen now. */
+const GONE = { 'modern-white-conference-room-set': /^(?!LAS_)/ };
 const KEEP = /^kit-books/; // coloured book by book, told apart by their corners when they load (dressBooks in studio.js)
 const VIEWS = 320,
   WIDEST = 1.32, // radians off the vertical (the camera stops at 1.22)
@@ -331,6 +334,18 @@ function compare(a, b, views) {
   return { share: off / all, worst };
 }
 
+const boxOf = xyz => {
+  const box = [
+    [Infinity, Infinity, Infinity],
+    [-Infinity, -Infinity, -Infinity],
+  ];
+  xyz.forEach((v, i) => {
+    box[0][i % 3] = Math.min(box[0][i % 3], v);
+    box[1][i % 3] = Math.max(box[1][i % 3], v);
+  });
+  return box.map(p => p.map(v => +v.toFixed(4) + 0));
+};
+
 const areaOf = mesh =>
   mesh.listPrimitives().reduce((sum, p) => {
     const P = p.getAttribute('POSITION'),
@@ -379,7 +394,11 @@ if (require.main === module)
             d
               .getRoot()
               .listAccessors()
-              .reduce((s, a) => s + a.getCount() * a.getElementSize() * 4, 0),
+              .reduce((s, a) => s + a.getCount() * a.getElementSize() * 4, 0) +
+            d
+              .getRoot()
+              .listTextures()
+              .reduce((s, t) => s + Math.ceil((t.getSize()[0] * t.getSize()[1] * 16) / 3), 0), // (with its smaller copies)
           before = sizes(doc);
         let changed = false;
         for (const node of doc.getRoot().listNodes()) {
@@ -405,6 +424,7 @@ if (require.main === module)
           if (!mesh.listPrimitives().length) mesh.dispose();
         }
         const old = triangles(doc);
+        if (GONE[id] && !L) m.box = boxOf(old.xyz);
         if (L < m.files.length - 1) {
           const keep = seenQuads(old);
           if (keep.includes(0)) changed = true;
