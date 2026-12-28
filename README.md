@@ -72,7 +72,9 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 
 Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, đã có cả ánh sáng dội, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
 
-Trong văn phòng cobalt, nắng đi qua vách kính nhuộm xanh sàn và tường phía sau: đậm nhẹ ở chân kính rồi tan dần vào nền trắng. Màu này được tính một lần lúc tải từ kích thước vách kính và hướng nắng (`glassLight` trong `studio-art.js`), nên mỗi điểm ảnh sàn chỉ đọc thêm một ảnh nhỏ.
+Trong văn phòng cobalt, nắng đi qua vách kính nhuộm xanh sàn và tường phía sau: đậm nhẹ ở chân kính rồi tan dần vào nền trắng. Màu này được tính một lần lúc tải từ kích thước vách kính và hướng nắng (`glassLight` trong `studio-art.js`), nên mỗi điểm ảnh sàn chỉ đọc thêm một ảnh nhỏ. Kênh thứ tư của ảnh giữ độ cao mà nắng xuyên qua kính: mảng tường nào nắng chưa đi qua kính, hoặc quay lưng với nắng, thì không nhuộm.
+
+Bóng nướng sẵn trên sàn và tường ngả xanh trời, sáng hơn một chút ở chỗ tối (`skyShade`), phần được nắng giữ nguyên trắng. Thảm có viền may, một đường kẻ nhạt và sợi dệt đổi chiều theo ô, tính ngay tại điểm ảnh (`woven`); sợi tự mờ đi khi nhỏ hơn điểm ảnh nên nhìn xa không nhấp nháy.
 
 Tủ trưng bày có cửa kính nhưng mẫu 3D là khối đặc: mỗi điểm ảnh trên cửa tự dò theo hướng nhìn vào trong tủ, gặp tầng, lưng hay hông tủ thì lấy màu ở đó (`behindGlass` trong `app/js/stage/studio.js`). Không thêm lưới, không thêm lượt vẽ. Bàn họp, bàn giám đốc và lưng các màn hình dùng chung lớp hoàn thiện với dãy bàn làm việc (`casework`).
 

@@ -3,7 +3,7 @@
 import { REDUCE } from '../lib/util.js';
 import { T, sunFall } from './core.js';
 import { ctex } from './materials.js';
-import { field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
+import { cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
 
 const studioHues = {
@@ -234,10 +234,7 @@ function studioMaterials(root, model = '', kept = null) {
     }
     const y = F.positionWorld.y;
     if (model.startsWith('kit-rug')) {
-      const centre = F.positionGeometry.xz.div(F.vec2(0.8, 1.15)).abs();
-      const edge = F.max(centre.x, centre.y);
-      const margin = F.float(1).sub(F.smoothstep(0.003, 0.019, edge.sub(0.94).abs()));
-      mat.colorNode = F.mix(F.color(0x789fee), F.color(0xc1e3ff), margin);
+      mat.colorNode = woven(F, model === 'kit-rug3' ? [0.75, 1.075] : [0.8, 1.15]);
       mat.emissiveNode = mat.colorNode.mul(0.33);
     }
     if (shelf || books) {
@@ -309,6 +306,34 @@ function studioMaterials(root, model = '', kept = null) {
     if (books && !o.geometry.attributes.book) dressBooks(o.geometry);
     if (shelf || books) o.userData.unshadowed = true;
   });
+}
+
+/* A rug, given half its width and length in metres: a bound edge, a pale line inside it, and rows of loops that run the
+   other way in every second panel, as the pile of a carpet tile does. The loops fade out before they are finer than the
+   pixels, so the rug keeps still from afar. */
+function woven(F, half) {
+  const p = F.positionGeometry.xz,
+    inward = F.vec2(...half).sub(p.abs()),
+    edge = F.min(inward.x, inward.y); // metres from the rim
+  const pixel = F.fwidth(p).max(0.00001);
+  const panel = p.div(F.vec2(half[0] / 2, half[1] / 3)).floor();
+  const turned = panel.x.add(panel.y).mul(0.5).fract().mul(2); // 0 or 1
+  const pitch = 0.016;
+  const row = F.mix(p.x, p.y, turned).div(pitch).fract().sub(0.5).abs().mul(2);
+  const loop = F.mix(p.y, p.x, turned)
+    .div(pitch * 1.7)
+    .add(F.mix(p.x, p.y, turned).div(pitch).floor().mul(0.5))
+    .fract()
+    .sub(0.5)
+    .abs()
+    .mul(2);
+  const near = F.float(1).sub(F.smoothstep(pitch * 0.22, pitch * 0.55, F.max(pixel.x, pixel.y)));
+  const pile = F.mix(F.color(0x779eee), F.color(0x81a8f3), turned).mul(
+    row.mul(row).mul(0.2).add(loop.mul(0.07)).sub(0.1).mul(near).oneMinus(),
+  );
+  const line = F.float(1).sub(F.smoothstep(0.004, 0.011, edge.sub(0.062).abs()));
+  const bound = F.float(1).sub(F.smoothstep(0.016, 0.022, edge));
+  return F.mix(F.mix(pile, F.color(0xc1e3ff), line), F.color(0x4a78e2), bound);
 }
 
 // A white top's rim, from under it (0) to level with it (1): the work desks' cobalt laminate with its light.
@@ -540,7 +565,8 @@ function daylight(p) {
 
 /* What the glass walls do to the sunlight behind them (glassLight in studio-art.js), for the floor and the walls: a function
    that adds the picture to a material and returns the colour to multiply its light by, or null in an office without glass. A
-   point on a wall takes the colour of the floor its light would have reached. */
+   point on a wall takes the colour of the floor its light would have reached, if that light has been through the glass by
+   then (it came through higher up than the point is) and the wall faces the sun. */
 function throughGlass(root) {
   const panes = [];
   root.traverse(o => {
@@ -553,13 +579,24 @@ function throughGlass(root) {
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.generateMipmaps = map.needsUpdate = true;
-  return m => {
+  return (m, wall = false) => {
     const F = T.TSL,
       p = F.positionWorld;
     m.glassLight = map; // freed with the material
     const lands = p.xz.add(F.vec2(...fall).mul(p.y));
-    return F.texture(map, lands.sub(F.vec2(light.x, light.z)).div(F.vec2(light.wide, light.deep))).rgb.mul(255 / 128);
+    const seen = F.texture(map, lands.sub(F.vec2(light.x, light.z)).div(F.vec2(light.wide, light.deep)));
+    const colour = seen.rgb.mul(255 / 128);
+    if (!wall) return colour;
+    const behind = F.smoothstep(-0.02, 0.04, seen.a.mul(cast.tall).sub(p.y));
+    const faces = F.step(F.dot(F.normalWorld, F.vec3(sunFall.x, sunFall.y, sunFall.z)), -0.02);
+    return F.mix(F.vec3(1), colour, behind.mul(faces));
   };
+}
+
+// What the sun does not reach is lit by the sky and the cobalt around it: the baked shade was a neutral grey, which looked
+// like dirt on white. Cooler and a little lighter the deeper it is; the lit floor and walls keep their white.
+function skyShade(F, value) {
+  return F.mix(F.vec3(0.97, 1.14, 1.5), F.vec3(1), F.smoothstep(0.2, 1, value));
 }
 
 function studioWall(map, tint, glass) {
@@ -568,8 +605,8 @@ function studioWall(map, tint, glass) {
   const y = F.positionWorld.y;
   const bounce = F.mix(F.vec3(0.72, 0.78, 0.91), F.vec3(0.94, 0.956, 1), F.smoothstep(0.04, 2.9, y));
   const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
-  m.colorNode = bounce.mul(value.min(1.19)).add(daylight(F.positionWorld).mul(0.13));
-  if (glass) m.colorNode = m.colorNode.mul(glass(m));
+  m.colorNode = bounce.mul(value.min(1.19)).mul(skyShade(F, value)).add(daylight(F.positionWorld).mul(0.13));
+  if (glass) m.colorNode = m.colorNode.mul(glass(m, true));
   return m;
 }
 
@@ -695,7 +732,9 @@ function studioFloor(m, glass) {
   // the glow threshold, and a little reflected light falls into the penumbra.
   const value = F.dot(F.materialEmissive.rgb, F.vec3(0.2126, 0.7152, 0.0722));
   const stripe = daylight(F.positionWorld);
-  const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe).mul(value.min(1.19));
+  const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe)
+    .mul(value.min(1.19))
+    .mul(skyShade(F, value));
   const detail = F.vec3(1).sub(stipple.mul(0.195));
   // The conductors are recessed artwork, never extra coplanar meshes.
   const { art, lamp } = floorLines(m, p, footprint);

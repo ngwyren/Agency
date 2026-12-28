@@ -260,6 +260,7 @@ const cast = {
   head: [0.91, 0.98, 1.035],
   lip: 0.335, // the bright line where the sandblasted strip ends (studioPane)
   ribs: 83, // the ridges of the fluted glass, as in studioPane
+  tall: 3, // metres of height that the picture's fourth channel spans
 };
 function glassLight(panes, sun) {
   const walls = panes.map(({ min, max }) => {
@@ -276,7 +277,8 @@ function glassLight(panes, sun) {
     z = Math.min(...zs) - gap;
   const width = Math.ceil((Math.max(...xs) + gap - x) * cast.scale),
     height = Math.ceil((Math.max(...zs) + gap - z) * cast.scale);
-  const light = new Float32Array(width * height * 3).fill(1);
+  const light = new Float32Array(width * height * 3).fill(1),
+    met = new Float32Array(width * height); // how high on the glass it came through, 0 where there is none
   const ease = v => {
     const t = Math.min(1, Math.max(0, v));
     return t * t * (3 - 2 * t);
@@ -296,6 +298,7 @@ function glassLight(panes, sun) {
           pz = z + (j + 0.5) / cast.scale;
         const h = ((w.alongX ? pz : px) - w.at) / w.away; // how high on the pane this light came through
         if (h <= 0 || h >= reach) continue;
+        met[j * width + i] = Math.max(met[j * width + i], h);
         const u = (w.alongX ? px : pz) - h * w.slip,
           blur = 0.02 + 0.09 * h;
         const share = ease((u - w.from) / blur + 0.5) * ease((w.to - u) / blur + 0.5) * ease((w.top - h) / blur + 0.5);
@@ -311,9 +314,11 @@ function glassLight(panes, sun) {
       }
   }
   const data = new Uint8Array(width * height * 4).fill(255);
-  for (let n = 0; n < width * height; n++)
+  for (let n = 0; n < width * height; n++) {
     for (let c = 0; c < 3; c++) data[4 * n + c] = Math.min(255, Math.round(light[3 * n + c] * 128));
+    data[4 * n + 3] = Math.min(255, Math.round((met[n] / cast.tall) * 255));
+  }
   return { data, width, height, x, z, wide: width / cast.scale, deep: height / cast.scale };
 }
 
-export { ink, field, inlays, ribbons, beaconMap, flowMap, routeField, glassLight };
+export { cast, ink, field, inlays, ribbons, beaconMap, flowMap, routeField, glassLight };
