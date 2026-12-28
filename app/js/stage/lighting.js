@@ -1,6 +1,6 @@
 /* Sun, fill and sky light; soft shadows from a shadow map fitted to the view; the studio light probe for real furniture. */
 import { clamp } from '../lib/util.js';
-import { G, T, camera, fill, hemi, renderer, scene, sun } from './core.js';
+import { G, T, camera, fill, hemi, renderer, scene, sun, sunFall } from './core.js';
 import { gfxCalm } from './graphics.js';
 import { wake } from './loop.js';
 
@@ -113,7 +113,7 @@ function fitLights() {
   // the sun ~52 degrees up (it was ~68, nearly overhead): shadows fall clear of what casts them, so desks and people stand
   // on the floor with visible shape instead of hiding their shadow underneath, as in most isometric games
   const sd = r * 1.6 + 8;
-  sun.position.set(c.x - sd * 0.48, G.floorY + sd * 0.79, c.z + sd * 0.38);
+  sun.position.set(c.x, G.floorY, c.z).addScaledVector(sunFall, -sd);
   sun.target.position.copy(c);
   const sc = sun.shadow.camera,
     e = r * 1.12 + 2;

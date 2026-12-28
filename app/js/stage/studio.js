@@ -1,9 +1,9 @@
 /* The DMC miniature. Apply the same finishes at every detail level, including levels first seen on zoom.
    Stylized finishes use the same palette on every streamed mesh. */
 import { REDUCE } from '../lib/util.js';
-import { T } from './core.js';
+import { T, sunFall } from './core.js';
 import { ctex } from './materials.js';
-import { field, flowMap, ink, ribbons, routeField } from './studio-art.js';
+import { field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
 
 const studioHues = {
@@ -414,13 +414,38 @@ function daylight(p) {
     .clamp(0, 1);
 }
 
-function studioWall(map, tint) {
+/* What the glass walls do to the sunlight behind them (glassLight in studio-art.js), for the floor and the walls: a function
+   that adds the picture to a material and returns the colour to multiply its light by, or null in an office without glass. A
+   point on a wall takes the colour of the floor its light would have reached. */
+function throughGlass(root) {
+  const panes = [];
+  root.traverse(o => {
+    if (o.isMesh && o.material.name === 'glass') panes.push(new T.Box3().setFromObject(o));
+  });
+  if (!panes.length) return null;
+  const fall = [sunFall.x / -sunFall.y, sunFall.z / -sunFall.y],
+    light = glassLight(panes, fall);
+  const map = new T.DataTexture(light.data, light.width, light.height);
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = map.needsUpdate = true;
+  return m => {
+    const F = T.TSL,
+      p = F.positionWorld;
+    m.glassLight = map; // freed with the material
+    const lands = p.xz.add(F.vec2(...fall).mul(p.y));
+    return F.texture(map, lands.sub(F.vec2(light.x, light.z)).div(F.vec2(light.wide, light.deep))).rgb.mul(255 / 128);
+  };
+}
+
+function studioWall(map, tint, glass) {
   const F = T.TSL,
     m = new T.MeshBasicNodeMaterial({ map, color: tint });
   const y = F.positionWorld.y;
   const bounce = F.mix(F.vec3(0.72, 0.78, 0.91), F.vec3(0.94, 0.956, 1), F.smoothstep(0.04, 2.9, y));
   const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
   m.colorNode = bounce.mul(value.min(1.19)).add(daylight(F.positionWorld).mul(0.13));
+  if (glass) m.colorNode = m.colorNode.mul(glass(m));
   return m;
 }
 
@@ -527,7 +552,7 @@ function floorLines(m, p, footprint) {
 }
 
 // White ceramic with fine stippling and the recessed route pattern.
-function studioFloor(m) {
+function studioFloor(m, glass) {
   const F = T.TSL,
     p = F.positionWorld.xz,
     pixel = F.fwidth(p).max(0.0001);
@@ -550,7 +575,10 @@ function studioFloor(m) {
   const detail = F.vec3(1).sub(stipple.mul(0.195));
   // The conductors are recessed artwork, never extra coplanar meshes.
   const { art, lamp } = floorLines(m, p, footprint);
-  const base = light.mul(art).mul(detail);
+  const base = light
+    .mul(art)
+    .mul(detail)
+    .mul(glass ? glass(m) : 1);
   m.emissiveNode = base;
   if (!REDUCE) {
     // Mint contacts keep their independent 2.5 second pulse.
@@ -637,4 +665,4 @@ function studioBase(root, boxes) {
   shadow.renderOrder = -1;
 }
 
-export { studioMaterials, studioCrew, studioHues, studioFloor, studioWall, studioBase };
+export { studioMaterials, studioCrew, studioHues, studioFloor, studioWall, studioBase, throughGlass };

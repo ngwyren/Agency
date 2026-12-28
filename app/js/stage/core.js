@@ -66,6 +66,7 @@ const camera = new T.OrthographicCamera(-10, 10, 10, -10, -400, 400);
 // so the furniture sits in the same light as the room around it
 const hemi = new T.HemisphereLight(0xf0f4ff, 0xd4dae6, 1.45);
 const sun = new T.DirectionalLight(0xfff0dc, 2.35);
+const sunFall = new T.Vector3(0.48, -0.79, -0.38); // the way its light travels, about 52 degrees down
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0004;
@@ -153,6 +154,7 @@ export {
   seeded,
   store,
   sun,
+  sunFall,
   v3,
   v3b,
   world,

@@ -249,4 +249,71 @@ function ribbons(g, w, h) {
     g.stroke();
   }
 }
-export { ink, field, inlays, ribbons, beaconMap, flowMap, routeField };
+/* The colour the sun takes on through the glass walls, where it lands on the floor. A pane throws a slanted sheet of light:
+   deep cobalt beside its foot, where the glass is sandblasted, and pale, wide and soft further out, as the sun is not a
+   point. `panes` are the glass sheets as boxes in metres, `sun` is how far the light moves [x, z] while it falls one metre.
+   Returns a picture of the part of the floor that is reached, `x`, `z`, `wide`, `deep` in metres; a colour of 128 leaves the
+   floor as it is, and 255 doubles it. The frames throw their own live shadow. */
+const cast = {
+  scale: 64, // texels to a metre
+  foot: [0.61, 0.88, 1.32],
+  head: [0.91, 0.98, 1.035],
+  lip: 0.335, // the bright line where the sandblasted strip ends (studioPane)
+  ribs: 83, // the ridges of the fluted glass, as in studioPane
+};
+function glassLight(panes, sun) {
+  const walls = panes.map(({ min, max }) => {
+    const alongX = max.x - min.x > max.z - min.z;
+    return alongX
+      ? { alongX, at: (min.z + max.z) / 2, from: min.x, to: max.x, top: max.y, away: sun[1], slip: sun[0] }
+      : { alongX, at: (min.x + max.x) / 2, from: min.z, to: max.z, top: max.y, away: sun[0], slip: sun[1] };
+  });
+  const gap = 0.25; // clear floor around it all, so that its far, smaller copies keep a clear rim too
+  const ends = (k, i) => panes.flatMap(p => [p.min[k], p.max[k], p.min[k] + p.max.y * sun[i], p.max[k] + p.max.y * sun[i]]);
+  const xs = ends('x', 0),
+    zs = ends('z', 1),
+    x = Math.min(...xs) - gap,
+    z = Math.min(...zs) - gap;
+  const width = Math.ceil((Math.max(...xs) + gap - x) * cast.scale),
+    height = Math.ceil((Math.max(...zs) + gap - z) * cast.scale);
+  const light = new Float32Array(width * height * 3).fill(1);
+  const ease = v => {
+    const t = Math.min(1, Math.max(0, v));
+    return t * t * (3 - 2 * t);
+  };
+  for (const w of walls) {
+    const reach = w.top + 0.1, // metres of height
+      across = [w.at, w.at + reach * w.away],
+      along = [w.from - 0.1, w.to + 0.1, w.from - 0.1 + reach * w.slip, w.to + 0.1 + reach * w.slip];
+    const [xr, zr] = w.alongX ? [along, across] : [across, along];
+    const x0 = Math.max(0, Math.floor((Math.min(...xr) - x) * cast.scale)),
+      x1 = Math.min(width, Math.ceil((Math.max(...xr) - x) * cast.scale)),
+      z0 = Math.max(0, Math.floor((Math.min(...zr) - z) * cast.scale)),
+      z1 = Math.min(height, Math.ceil((Math.max(...zr) - z) * cast.scale));
+    for (let j = z0; j < z1; j++)
+      for (let i = x0; i < x1; i++) {
+        const px = x + (i + 0.5) / cast.scale,
+          pz = z + (j + 0.5) / cast.scale;
+        const h = ((w.alongX ? pz : px) - w.at) / w.away; // how high on the pane this light came through
+        if (h <= 0 || h >= reach) continue;
+        const u = (w.alongX ? px : pz) - h * w.slip,
+          blur = 0.02 + 0.09 * h;
+        const share = ease((u - w.from) / blur + 0.5) * ease((w.to - u) / blur + 0.5) * ease((w.top - h) / blur + 0.5);
+        if (!share) continue;
+        const pale = Math.sqrt(h / w.top) * 0.85 + 0.15 * ease((h - cast.lip + 0.03) / 0.06);
+        const ridge = Math.exp(-((cast.ribs * blur) ** 2) / 40) * Math.sin(cast.ribs * (u + w.at)) * 0.07;
+        const line = Math.exp(-(((h - cast.lip) / 0.03) ** 2)) * 0.07;
+        const k = 3 * (j * width + i);
+        for (let c = 0; c < 3; c++) {
+          const through = (cast.foot[c] + (cast.head[c] - cast.foot[c]) * pale) * (1 + ridge + line);
+          light[k + c] *= 1 + (through - 1) * share;
+        }
+      }
+  }
+  const data = new Uint8Array(width * height * 4).fill(255);
+  for (let n = 0; n < width * height; n++)
+    for (let c = 0; c < 3; c++) data[4 * n + c] = Math.min(255, Math.round(light[3 * n + c] * 128));
+  return { data, width, height, x, z, wide: width / cast.scale, deep: height / cast.scale };
+}
+
+export { ink, field, inlays, ribbons, beaconMap, flowMap, routeField, glassLight };

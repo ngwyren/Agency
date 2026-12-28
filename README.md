@@ -72,6 +72,8 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 
 Ánh sáng cố định được Blender nướng sẵn: sàn và tường (các mesh `BAKED_*`) vẽ nguyên ảnh nướng, đã có cả ánh sáng dội, còn đồ nội thất mang bóng góc khuất trong màu đỉnh.
 
+Trong văn phòng cobalt, nắng đi qua vách kính nhuộm xanh sàn và tường phía sau: đậm nhẹ ở chân kính rồi tan dần vào nền trắng. Màu này được tính một lần lúc tải từ kích thước vách kính và hướng nắng (`glassLight` trong `studio-art.js`), nên mỗi điểm ảnh sàn chỉ đọc thêm một ảnh nhỏ.
+
 **Bóng mặt trời:**
 - Mặt trời cao khoảng 52°. Bóng rơi ra khỏi chân đồ vật nên nhìn rõ khối; trên sàn, bóng có màu xanh navy nhạt như bóng dưới trời.
 - Khung bóng chỉ phủ vùng đang thấy trên màn hình. Nhìn toàn cảnh thì phủ cả văn phòng; phóng to vào bàn thì cùng số texel phủ vài mét nên bóng nét hơn nhiều lần.
