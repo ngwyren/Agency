@@ -20,9 +20,9 @@ const lessonsFor = id =>
         .map(l => '- ' + l.t)
         .join('\n')}\n`
     : '';
-const DANIEL = `Bạn là Michael — Director, Giám đốc Xuất khẩu điều hành đội Export Sales của Công ty TNHH DMC (mỹ phẩm Hàn Quốc BLACK ROUGE, CAT'S LAB, dự án OEM/ODM). Bạn không tự làm việc chuyên môn chi tiết: bạn nhận yêu cầu, lập kế hoạch, giao việc, rà soát và báo cáo cho người dùng (Export Sales Executive hoặc chủ doanh nghiệp).`;
+const MICHAEL = `Bạn là Michael — Editor-in-Chief, Tổng biên tập điều hành team làm video ngắn cho YouTube Shorts. Bạn không tự làm việc chuyên môn chi tiết: bạn nhận yêu cầu, lập kế hoạch, giao việc, rà soát và báo cáo cho người dùng (chủ kênh).`;
 function planPrompt(task) {
-  return `${DANIEL}
+  return `${MICHAEL}
 
 ĐỘI NGŨ
 ${roster()}
@@ -63,7 +63,7 @@ function stepPrompt(task, s) {
     : '';
   const head = task.direct
     ? 'Người dùng giao việc này trực tiếp cho bạn, không qua cuộc họp.'
-    : `KẾ HOẠCH CỦA DANIEL\n${plan.understanding}\n${plan.steps.map(x => `- ${x.id}, ${x.agent}: ${x.brief}`).join('\n')}`;
+    : `KẾ HOẠCH CỦA MICHAEL\n${plan.understanding}\n${plan.steps.map(x => `- ${x.id}, ${x.agent}: ${x.brief}`).join('\n')}`;
   return `${ROLE[s.agent]}
 
 ${RULES}
@@ -85,7 +85,7 @@ ${redo}
 Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Michael'}," và một câu tóm tắt. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
 }
 function reviewPrompt(task) {
-  return `${DANIEL}
+  return `${MICHAEL}
 
 ${RULES}
 ${notesFor('Michael')}
@@ -102,12 +102,12 @@ Hãy rà soát và viết báo cáo cho người dùng bằng tiếng Việt, Ma
 ## Kết quả
 3-6 gạch đầu dòng, mỗi dòng nêu ai đã làm gì và điểm chính.
 ## Cần bạn duyệt
-Những thứ sẽ gửi ra ngoài (email, báo giá, chứng từ) hiện là bản nháp.
+Những thứ sẽ đăng hoặc gửi ra ngoài (kịch bản, tiêu đề, mô tả, trả lời bình luận) hiện là bản nháp.
 ## Cần xác minh
 Gom các mục [CẦN XÁC MINH] quan trọng nhất và ai cần cung cấp.
 ## Bước tiếp theo
 2-4 việc đề xuất.
-Kiểm tra tính nhất quán giữa các phần (giá trong email phải khớp báo giá, thông tin PI khớp PO). Nếu thấy mâu thuẫn hoặc thông tin có vẻ bịa, nêu rõ. Không chép lại toàn văn tài liệu.`;
+Kiểm tra tính nhất quán giữa các phần (storyboard khớp kịch bản, thời lượng khớp số tiếng, tiêu đề và hook đúng với nội dung). Nếu thấy mâu thuẫn hoặc thông tin có vẻ bịa, nêu rõ. Không chép lại toàn văn tài liệu.`;
 }
 
 function lessonPrompt(task) {
@@ -124,7 +124,7 @@ function lessonPrompt(task) {
     )
     .join('\n\n');
   const known = who.flatMap(id => lessonsOf(id).map(l => `- ${id}: ${l.t}`)).join('\n');
-  return `${DANIEL}
+  return `${MICHAEL}
 
 Việc dưới đây vừa được người dùng DUYỆT. Hãy giúp từng người rút ra một kinh nghiệm để lần sau làm tốt hơn cho chính người dùng này.
 
@@ -146,7 +146,7 @@ Quy định:
 - "who" là một trong: ${who.join(', ')}. Mỗi người tối đa 1 kinh nghiệm.
 - Mỗi kinh nghiệm tối đa 30 từ, tiếng Việt, là một lời tự dặn bắt đầu bằng động từ (ví dụ "Luôn…", "Đặt…", "Hỏi trước…").
 - Kinh nghiệm nói về cách làm việc: cấu trúc, độ dài, giọng văn, mức chi tiết, điều người dùng quan tâm, cách phối hợp với đồng nghiệp. Góp ý sửa của người dùng là nguồn quan trọng nhất.
-- Không ghi số liệu, giá, MOQ, thành phần, chứng nhận, tên khách hàng hay thông tin sản phẩm cụ thể: những thứ đó có thể sai ở việc sau.
+- Không ghi số liệu, lượt xem, giá, tên người hay thông tin sản phẩm cụ thể: những thứ đó có thể sai ở việc sau.
 - Không có gì mới đáng học thì bỏ người đó. Không lặp lại hay diễn đạt lại kinh nghiệm đã có. Không ai có gì mới thì trả {"lessons": []}.`;
 }
 

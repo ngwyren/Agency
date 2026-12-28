@@ -332,14 +332,11 @@ function renderFoot(task) {
       h('button', { class: 'btn pri', type: 'button', text: 'Duyệt kết quả', onclick: () => approve(task) }),
       copyBtn(() => allText(task), 'Sao chép tất cả'),
     );
-    el.append(
-      h('small', { text: 'Chưa có gì được gửi ra ngoài. Email, báo giá và chứng từ đều là bản nháp để bạn tự gửi.' }),
-      row,
-    );
+    el.append(h('small', { text: 'Chưa có gì được đăng. Kịch bản, tiêu đề và mô tả đều là bản nháp để bạn tự đăng.' }), row);
   } else if (st === 'approved') {
     row.append(copyBtn(() => allText(task), 'Sao chép tất cả'));
     el.append(
-      h('small', { text: 'Bạn đã duyệt lúc ' + when(task.approvedAt) + '. Việc gửi email hay báo giá vẫn do bạn thực hiện.' }),
+      h('small', { text: 'Bạn đã duyệt lúc ' + when(task.approvedAt) + '. Việc quay và đăng video vẫn do bạn thực hiện.' }),
       row,
     );
   } else if (st === 'stopped' || st === 'error') {
@@ -492,10 +489,10 @@ function renderTeamPanel() {
       id: 'note-' + t.id,
       placeholder:
         t.id === 'Niko'
-          ? 'Ví dụ: luôn ký tên tôi cuối email, giọng thân thiện hơn'
+          ? 'Ví dụ: xưng mình với các bạn, giọng vui hơn'
           : t.id === 'Franklin'
-            ? 'Ví dụ: báo giá mặc định theo FOB Busan'
-            : 'Ví dụ: ưu tiên thị trường GCC, trả lời thật ngắn',
+            ? 'Ví dụ: chỉ dùng cảnh quay được bằng điện thoại'
+            : 'Ví dụ: ưu tiên video dưới 30 giây, trả lời thật ngắn',
     });
     ta.value = S.notes[t.id] || '';
     const msg = h('span', { class: 'msg', text: can ? '' : 'Chưa kết nối nơi lưu: chỉ giữ đến khi đóng app.' });

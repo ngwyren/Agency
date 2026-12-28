@@ -1,29 +1,25 @@
 /* The knowledge store's starting text and fields, and the suggested first tasks. */
 
 const BRAIN0 = {
-  company: `Công ty TNHH DMC. Xuất khẩu B2B mỹ phẩm Hàn Quốc.
-Thương hiệu: BLACK ROUGE (trang điểm, son) và CAT'S LAB. Nhận dự án OEM/ODM: sản xuất theo nhãn riêng hoặc công thức riêng.
-Khách hàng mục tiêu: nhà phân phối, nhà nhập khẩu, chuỗi bán lẻ, beauty store, nhà bán hàng trên sàn TMĐT, brand owner (cho OEM/ODM).
-Quy trình sales: Inquiry → Tư vấn sản phẩm → Sample → Quotation → Negotiation → PO → Sản xuất hoặc chuẩn bị hàng → Shipment → After-sales / Reorder.`,
+  company: `Team làm video ngắn cho YouTube Shorts, khung dọc 9:16, mặc định 15–60 giây.
+Quy trình: Xu hướng → Ý tưởng và hook → Kịch bản → Storyboard → Quay → Dựng và đóng gói → Người dùng duyệt và đăng → Số liệu → Ý tưởng tiếp.
+Chủ kênh tự quay, tự đăng và gửi số liệu từ YouTube Studio.
+Chủ đề kênh, khán giả và kiểu video: chưa có, cần chủ kênh cho biết.`,
   products: '',
   policy: '',
   notes: '',
 };
 const BRAIN_FIELDS = [
-  ['company', 'Công ty và phạm vi kinh doanh', ''],
-  ['products', 'Sản phẩm, giá, MOQ', 'Dán catalogue, danh sách SKU, bảng giá FOB/EXW, MOQ, giá sàn, năng lực OEM/ODM.'],
-  [
-    'policy',
-    'Chứng nhận và chính sách phân phối',
-    'Chứng nhận đang có (CGMP, ISO 22716, CFS, Halal...), thị trường đã có nhà phân phối độc quyền, MAP, kênh online.',
-  ],
-  ['notes', 'Ghi chú khác', 'Mục tiêu doanh số, thị trường ưu tiên, điều khoản thanh toán chuẩn, cảng xuất hàng.'],
+  ['company', 'Kênh và cách làm việc', ''],
+  ['products', 'Chủ đề và sản phẩm', 'Chủ đề chính, series đang làm, thông tin sản phẩm thật nếu video nói về sản phẩm.'],
+  ['policy', 'Giọng kênh và điều không làm', 'Giọng nói, cách xưng hô, từ hay dùng, chủ đề tránh, nhạc và hình được phép dùng.'],
+  ['notes', 'Ghi chú khác', 'Khán giả, số video mỗi tuần, mục tiêu, số liệu các video đã đăng.'],
 ];
 const SUGGEST = [
-  'Soạn chuỗi 4 email chào hàng BLACK ROUGE cho nhà phân phối mỹ phẩm ở UAE',
-  "Lập kế hoạch vào thị trường Saudi Arabia cho CAT'S LAB",
-  'Chuẩn bị form brief và khung báo giá cho khách OEM son tint',
-  'Checklist chứng từ và đăng ký mỹ phẩm cho lô đầu tiên sang UAE',
+  'Tìm 10 ý tưởng Shorts kèm hook 3 giây đầu cho kênh',
+  'Viết kịch bản 30 giây cho ý tưởng tốt nhất, có storyboard',
+  'Viết 3 tiêu đề, mô tả và hashtag cho video sắp đăng',
+  'Lập lịch đăng 2 tuần, mỗi tuần 4 video',
 ];
 
 export { BRAIN0, BRAIN_FIELDS, SUGGEST };

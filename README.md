@@ -1,46 +1,48 @@
-# Team AI Export Sales — Công ty TNHH DMC (BLACK ROUGE, CAT'S LAB, OEM/ODM)
+# Team AI làm YouTube Shorts
 
 ## Cấu trúc
 ```
 export-agency/
-├── CLAUDE.md                  ← Giám đốc (phiên Claude chính) + thông tin doanh nghiệp
+├── CLAUDE.md                  ← Tổng biên tập (phiên Claude chính) + hồ sơ kênh
 ├── .claude/agents/            ← 6 nhân viên
-│   ├── market-researcher.md   1. Nghiên cứu thị trường
-│   ├── lead-hunter.md         2. Tìm kiếm khách hàng
-│   ├── outreach-writer.md     3. Email chào hàng
-│   ├── pricing-quotation.md   4. Báo giá
-│   ├── logistics-docs.md      5. Logistics & chứng từ
-│   └── account-manager.md     6. Chăm sóc khách hàng / CRM
+│   ├── trend-researcher.md    1. Nghiên cứu xu hướng
+│   ├── idea-hunter.md         2. Ý tưởng và hook
+│   ├── script-writer.md       3. Kịch bản
+│   ├── visual-director.md     4. Storyboard, cảnh quay, ảnh bìa
+│   ├── post-producer.md       5. Hậu kỳ, tiêu đề, bản quyền
+│   └── channel-manager.md     6. Lịch đăng, bình luận, số liệu
 ├── .claude/hooks/             ← Phiên cloud nạp thêm skill của repo Skills (khai báo trong .claude/settings.json)
 ├── workspace/                 ← Nơi lưu sản phẩm của team
-│   ├── products/ markets/ leads/ emails/ quotes/ shipments/ crm/
-│   └── internal/ sales-kit/ exhibitions/
+│   ├── channel/ trends/ ideas/ scripts/ storyboards/ publish/ products/
+│   └── (dữ liệu sales cũ: markets/ leads/ emails/ crm/…, giữ nguyên)
 ├── app/                       ← App văn phòng AI 3D, chạy trong Claude
 └── blender/                   ← Dựng và render văn phòng 3D (Blender 5.3)
 ```
 
 ## Bắt đầu
-1. Mở `CLAUDE.md`, điền phần **Thông tin doanh nghiệp** ở cuối file.
+1. Mở `CLAUDE.md`, điền phần **Hồ sơ kênh** ở cuối file.
 2. Mở Claude Code trong thư mục `export-agency/`:
    ```bash
    cd export-agency && claude
    ```
 3. Gõ `/agents` để kiểm tra 6 nhân viên đã được nhận.
-4. Giao việc cho Giám đốc, ví dụ:
-   - "Nghiên cứu thị trường Nhật và Hàn cho cà phê robusta rang xay, rồi tìm 30 nhà nhập khẩu và soạn email chào hàng."
-   - "Khách ABC GmbH hỏi giá 1 container 40'HC hạt điều W320 CIF Hamburg — lập báo giá và checklist chứng từ."
-   - "Báo cáo pipeline tuần này và cho tôi biết cần follow-up ai."
+4. Giao việc cho Michael, ví dụ:
+   - "Tìm 10 ý tưởng Shorts về chăm sóc da cho người bận rộn, kèm hook."
+   - "Niko viết kịch bản 30 giây cho ý số 3, Franklin làm storyboard."
+   - "Đây là số liệu tuần này, Trevor xem nên làm tiếp video nào."
 
-Giám đốc sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song song khi được), kiểm duyệt và báo cáo lại.
+Michael sẽ tự chia việc, giao cho nhân viên phù hợp (chạy song song khi được), kiểm duyệt và báo cáo lại.
 
 ## An toàn
-- Team chỉ **soạn nháp**: không tự gửi email, ký hợp đồng hay thanh toán.
+- Team chỉ **soạn nháp**: không tự đăng video, trả lời bình luận, gửi email hay thanh toán.
 - Dữ liệu chưa xác minh được đánh dấu `[CẦN XÁC MINH]`.
 
 ## App văn phòng AI (`app/`)
 **Hiện app đang ở bản sạch:** chỉ hiện văn phòng 3D và các nhân viên. Các phần khác của giao diện đang ẩn và sẽ được thêm lại dần, gồm thanh trên cùng, khung giao việc, nút góc nhìn, bảng tổng quan, hàng avatar, nhãn tên và thẻ thông tin. Danh sách phần đang ẩn nằm trong `app/css/base.css`, ở dòng `.clean … {display:none}`. Bỏ một mục khỏi danh sách để hiện lại phần đó, hoặc bỏ `class="clean"` ở `#app` để hiện lại tất cả.
 
 Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào ô dưới cùng. Cả team vào phòng họp bàn việc, ai về bàn nấy làm, rồi Michael mang báo cáo tới bàn duyệt. Bạn duyệt, hoặc ghi góp ý để team làm lại. Muốn giao thẳng một người, không họp, thì chọn tên ở mục **Giao cho**.
+
+**Cài thành app trên máy:** mở artifact trong app Claude cho máy tính, vào menu của artifact rồi chọn **Install as app**. App đã cài mở bản trực tuyến, nên bản cập nhật tự về, không phải cài lại.
 
 - `index.html`: khung giao diện. Nó nạp `css/` (giao diện, chia theo vùng màn hình), three.js, rồi `js/main.js`.
 - `js/`: code của app, 50 module, mỗi file một việc. Code chia làm 4 tầng:

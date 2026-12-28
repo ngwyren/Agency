@@ -12,6 +12,36 @@ import { buildTeamList, renderOverview, renderTeamRow } from './ui/overview.js';
 import { showTask } from './ui/panel.js';
 import { openHelp, openScene } from './ui/sheets.js';
 
+// the installed app's own icon (desktop window, Start menu, Dock): a white isometric office on cobalt
+function appIcon() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d'),
+    sky = g.createLinearGradient(0, 0, 256, 256);
+  sky.addColorStop(0, '#3f7bff');
+  sky.addColorStop(1, '#0a2fb8');
+  g.fillStyle = sky;
+  g.beginPath();
+  g.roundRect(8, 8, 240, 240, 54);
+  g.fill();
+  const face = (fill, ...pts) => {
+    g.fillStyle = fill;
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.fill();
+  };
+  // a block standing on (x, y), its front corner: half its width across, its height
+  const block = (x, y, w, h) => {
+    const d = w / 2;
+    face('#ffffff', [x, y - h], [x + w, y - h - d], [x, y - h - 2 * d], [x - w, y - h - d]);
+    face('#c9d8ff', [x, y], [x, y - h], [x - w, y - h - d], [x - w, y - d]);
+    face('#93b0ff', [x, y], [x, y - h], [x + w, y - h - d], [x + w, y - d]);
+  };
+  block(128, 208, 84, 22);
+  block(128, 164, 40, 62);
+  return c.toDataURL('image/png');
+}
+
 async function fetchBuf(url, label) {
   const r = await fetch(url);
   if (!r.ok) throw Object.assign(new Error('không tải được ' + url), { status: r.status });
@@ -250,6 +280,7 @@ async function start(data) {
   (async () => {
     try {
       const d = window.claude && typeof window.claude.use === 'function' && (await window.claude.use('desktop'));
+      if (d && d.app && d.app.dock) d.app.dock.setIcon(appIcon()).catch(() => {});
       if (!d || !d.install) return;
       const st = await d.install.state(),
         b = $('#b-install');

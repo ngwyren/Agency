@@ -5,7 +5,7 @@
    - needs run from 0 to 1 and drift with what the person is doing (work tires and stresses, a coffee restores energy);
    - places advertise what they give (a sofa: less stress; the coffee machine: energy), with a number of slots;
    - when free, a person scores every option by how much it would help their needs now and picks among the best two.
-   Nothing here is about the business: no product, price or customer appears on a screen unless the team is writing it. */
+   Nothing here is about the business: no product, figure or viewer appears on a screen unless the team is writing it. */
 
 // name, label in the info card, the value a fresh person starts near
 const NEEDS = [
@@ -107,7 +107,7 @@ const PLACE_KINDS = [
 const NOT_FOR_BREAKS = ['meet', 'staff', 'dir', 'you'];
 
 /* A few words two colleagues trade when one walks over to the other's desk ({t}: a kind of work the host does, from
-   SCREENS: never a figure or a name of a customer), small talk at the coffee machine or the pantry, and what each says in a
+   SCREENS: never a figure or a viewer's name), small talk at the coffee machine or the pantry, and what each says in a
    quick team huddle. */
 const CHAT = {
   open: ['Rảnh chút không, cho mình hỏi cái này', 'Đang làm gì đấy?', 'Xem giúp mình cái này với'],
@@ -168,28 +168,28 @@ const SCREENS = {
   Michael: { app: 'doc', title: 'Kế hoạch & rà soát', topics: ['Kế hoạch tuần của team', 'Báo cáo cho bạn', 'Lịch họp'] },
   Tommy: {
     app: 'browser',
-    title: 'Nghiên cứu thị trường',
-    topics: ['Xu hướng K-beauty theo thị trường', 'Quy định nhập khẩu mỹ phẩm', 'Đối thủ cùng phân khúc', 'Kênh phân phối'],
+    title: 'Nghiên cứu xu hướng',
+    topics: ['Xu hướng tuần này', 'Kênh cùng mảng', 'Khán giả hỏi gì', 'Từ khoá'],
   },
   CJ: {
     app: 'sheet',
-    title: 'Danh sách khách tiềm năng',
-    topics: ['Nhà phân phối theo thị trường', 'Hội chợ làm đẹp', 'Chấm điểm lead'],
-    cols: ['Công ty', 'Thị trường', 'Kênh', 'Điểm'],
+    title: 'Kho ý tưởng',
+    topics: ['Ý tưởng video', 'Hook 3 giây đầu', 'Chấm điểm ý tưởng'],
+    cols: ['Ý tưởng', 'Hook', 'Dạng', 'Điểm'],
   },
-  Niko: { app: 'mail', title: 'Hộp thư', topics: ['Hộp thư đến', 'Bản nháp chào hàng', 'Follow-up'] },
+  Niko: { app: 'mail', title: 'Kịch bản', topics: ['Kịch bản đang viết', 'Lời thoại', 'Câu kết'] },
   Franklin: {
     app: 'sheet',
-    title: 'Báo giá',
-    topics: ['Bảng giá theo MOQ', 'Incoterms', 'Phương án đàm phán'],
-    cols: ['SKU', 'MOQ', 'Incoterm', 'Ghi chú'],
+    title: 'Storyboard',
+    topics: ['Storyboard', 'Danh sách cảnh quay', 'Ảnh bìa'],
+    cols: ['Cảnh', 'Giây', 'Góc máy', 'Ghi chú'],
   },
-  Jason: { app: 'doc', title: 'Chứng từ & logistics', topics: ['Checklist chứng từ xuất khẩu', 'Lịch gửi mẫu', 'Hồ sơ công bố'] },
+  Jason: { app: 'doc', title: 'Hậu kỳ', topics: ['Phiếu dựng', 'Phụ đề', 'Tiêu đề và mô tả'] },
   Trevor: {
     app: 'crm',
-    title: 'CRM khách hàng',
-    topics: ['Pipeline', 'Lịch follow-up', 'Báo cáo định kỳ'],
-    stages: ['Lead', 'Mẫu', 'Báo giá', 'Đàm phán', 'PO'],
+    title: 'Lịch kênh',
+    topics: ['Lịch đăng', 'Bình luận', 'Báo cáo tuần'],
+    stages: ['Ý tưởng', 'Kịch bản', 'Quay', 'Dựng', 'Đăng'],
   },
   You: { app: 'inbox', title: 'Bàn duyệt', topics: ['Việc chờ duyệt'] },
 };
