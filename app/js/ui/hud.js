@@ -53,8 +53,7 @@ function buildHud() {
   el = h(
     'section',
     { class: 'hud', id: 'hud', 'aria-label': 'Tiến độ công việc' },
-    h('header', null, h('b', { text: 'Tiến độ' }), fold),
-    h('div', { class: 'htot' }, h('strong', { class: 'hn' }), total.el),
+    h('header', null, h('b', { text: 'Tiến độ' }), h('strong', { class: 'hn' }), total.el, fold),
     list,
   );
   el._total = total;
@@ -64,7 +63,7 @@ function buildHud() {
     fold.setAttribute('aria-label', open ? 'Mở rộng' : 'Thu gọn');
     fold.title = open ? 'Mở rộng' : 'Thu gọn';
   });
-  if (app.clientWidth < 720) fold.click(); // a phone shows the total alone until opened
+  fold.click(); // one line, the whole task's share, until opened
   app.append(el);
   renderHud();
 }

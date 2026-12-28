@@ -78,6 +78,8 @@ Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Mich
 - Ghi khi: lập kế hoạch, họp, mỗi người bắt đầu, xong một phần, xong hẳn, rà soát, chờ duyệt (`review`), người dùng đã duyệt (`done`).
 - `prog` là phần việc đã xong thật (số mục xong / tổng số mục), không đoán. Chỉ liệt kê người có tham gia.
 - `text` là đoạn thật người đó vừa viết (tối đa 900 ký tự, xuống dòng ngắn); màn hình máy tính của họ hiện 6–7 dòng cuối.
+- `view` làm màn hình hiện đúng phần mềm người đó đang dùng, bằng dữ liệu thật (mẫu ở đầu file `app/js/stage/screen-apps.js`): `research` (Tommy), `ideas` (CJ), `script` (Niko), `story` (Franklin), `edit` (Jason).
+- Video dựng bằng Remotion + three.js trong `video/` (cách chạy: `video/README.md`).
 
 ## Hồ sơ kênh (người dùng điền vào, hoặc nói trong chat)
 - Tên kênh và link: ...
