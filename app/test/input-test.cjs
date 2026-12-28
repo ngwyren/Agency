@@ -42,11 +42,22 @@ const APP = path.join(__dirname, '..');
         r = Math.hypot(...o);
       return { x: t.x, z: t.z, theta: Math.atan2(o[0], o[2]), phi: Math.acos(o[1] / r), zoom: c.zoom };
     });
+  // wait for n frames to be drawn: the first after loading can take several seconds here, longer than any fixed pause
+  const frames = n =>
+    page.evaluate(
+      n =>
+        new Promise(done => {
+          const f = () => (n-- > 0 ? requestAnimationFrame(f) : done());
+          f();
+        }),
+      n,
+    );
   // wait until the view stops drifting: a drag's damping eases on for many frames, and a frame takes most of a second here
   const still = async () => {
     let prev = await view();
     for (let i = 0; i < 60; i++) {
       await page.waitForTimeout(300);
+      await frames(3);
       const v = await view();
       if (Math.hypot(v.x - prev.x, v.z - prev.z) < 1e-4 && Math.abs(v.theta - prev.theta) < 1e-5) return;
       prev = v;
@@ -75,6 +86,7 @@ const APP = path.join(__dirname, '..');
   const zoomed = async () => {
     for (let i = 0, same = 0, z = NaN; i < 60 && same < 4; i++) {
       await settle(300);
+      await frames(3);
       const now = (await view()).zoom;
       same = now === z ? same + 1 : 0;
       z = now;

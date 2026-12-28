@@ -6,10 +6,12 @@
     const t = setTimeout(res, ms);
     if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej({ code: 'cancelled' }); }, { once: true });
   });
+  const watching = new Set(); // { path, next }: told what the document holds at once, then again after each write to it
   const docRef = path => ({
     path,
     async get() { const d = store.get(path); return { exists: !!d, id: path.split('/').pop(), data: () => d && JSON.parse(JSON.stringify(d)), metadata: { fromCache: false } }; },
-    async set(data) { if (new Blob([JSON.stringify(data)]).size > 256000) throw { code: 'too_large' }; store.set(path, JSON.parse(JSON.stringify(data))); persist(); window.__writes = (window.__writes || 0) + 1; },
+    async set(data) { if (new Blob([JSON.stringify(data)]).size > 256000) throw { code: 'too_large' }; store.set(path, JSON.parse(JSON.stringify(data))); persist(); window.__writes = (window.__writes || 0) + 1; for (const w of watching) if (w.path === path) this.get().then(d => watching.has(w) && w.next(d)); },
+    onSnapshot(next) { const w = { path, next }; watching.add(w); this.get().then(d => watching.has(w) && next(d)); return () => watching.delete(w); },
     collection: name => colRef(path + '/' + name),
   });
   const colRef = path => {

@@ -188,6 +188,7 @@ const APP = path.join(__dirname, '..');
     run(uneven, 900, true);
     r.loadingSlowLater = at();
 
+    localStorage.removeItem('dmc-gfx-step'); // Auto opens on the step it held last; forget the cases' own, as on a first visit
     setGfx('auto');
     return r;
   });
