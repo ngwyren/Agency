@@ -383,7 +383,7 @@ function check(doc, name, areas) {
   return tris;
 }
 
-module.exports = { quads, match };
+module.exports = { quads, match, check };
 if (require.main === module)
   (async () => {
     const [source, dest] = process.argv.slice(2);
