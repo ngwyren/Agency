@@ -134,7 +134,7 @@ function fitLights() {
    share the same spot in the light's view, so fitting the receivers in view (floor to head height) covers their casters.
    Like a game's shadow cascade, the size moves in 12% steps and the window slides in whole texels: when the camera pans,
    each texel keeps sampling the same place, so shadow edges hold still instead of crawling. */
-const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, movedAt: 0, refitAt: 0 };
+const shadowFit = { full: 20, key: '', inv: new T.Matrix4(), w: 0, h: 0, movedAt: 0, refitAt: 0, sharp: false };
 const fitO = new T.Vector3(),
   fitD = new T.Vector3(),
   fitP = new T.Vector3(),
@@ -157,9 +157,10 @@ function fitShadow(lively = true) {
     full = shadowFit.full,
     n = sun.shadow.mapSize.x;
   camera.updateMatrixWorld();
-  // nothing to fit while the view holds still and has had its sharpening (a new office or map size clears the key)
+  // nothing to fit while the view holds still and has had its sharpening (a new office or map size clears the key). `sharp`
+  // says it had: after a stall the first frame can come later than this, and the wide, blurred window used to stay
   const moved = !camSeen.equals(camera.matrixWorld) || !lensSeen.equals(camera.projectionMatrix);
-  if (!moved && shadowFit.key && t - shadowFit.movedAt > 600) return;
+  if (!moved && shadowFit.key && shadowFit.sharp && t - shadowFit.movedAt > 600) return;
   sc.position.copy(sun.position);
   sc.lookAt(sun.target.position);
   sc.updateMatrixWorld(true); // as three places it at render
@@ -193,6 +194,7 @@ function fitShadow(lively = true) {
     camSeen.copy(camera.matrixWorld);
     lensSeen.copy(camera.projectionMatrix);
     shadowFit.movedAt = now;
+    shadowFit.sharp = false;
   }
   if (now - shadowFit.movedAt < 400) wake(400); // be around to sharpen when it settles
   if (now - shadowFit.movedAt < 180 && shadowFit.w) {
@@ -204,7 +206,7 @@ function fitShadow(lively = true) {
     // zooming out: room for the next frames too, so a new window every few frames rather than every one
     w = w > shadowFit.w ? step(w * 1.35) : shadowFit.w;
     hh = hh > shadowFit.h ? step(hh * 1.35) : shadowFit.h;
-  }
+  } else shadowFit.sharp = true;
   const tw = w / n,
     th = hh / n;
   let cx = (x0 + x1) / 2,
