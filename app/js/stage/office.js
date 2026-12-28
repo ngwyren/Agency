@@ -19,7 +19,7 @@ import { engine } from './pipeline.js';
 import { rc, rcD, rcO, real, seatCache } from './seating.js';
 import { makeStreamer } from './stream.js';
 import { studioNav } from './studio-routes.js';
-import { studioMaterials, studioBase, studioFloor, studioWall } from './studio.js';
+import { studioBase, studioFloor, studioMaterials, studioWall, throughGlass } from './studio.js';
 import { A } from '../state.js';
 import { STAFF } from '../team/team.js';
 
@@ -693,6 +693,7 @@ async function loadOffice(buf, name, streamed, standing = false) {
     if (o.isMesh && /^BAKED[_\s.-]/i.test(String((o.userData && o.userData.name) || o.name || (o.parent && o.parent.name) || '')))
       baked.push(o);
   });
+  const glass = cobalt ? throughGlass(root) : null;
   for (const o of baked) {
     const src = Array.isArray(o.material) ? o.material[0] : o.material;
     const again = /floor/i.test(o.name) ? floorLight : /wall/i.test(o.name) ? wallLight : null;
@@ -711,9 +712,9 @@ async function loadOffice(buf, name, streamed, standing = false) {
         ? // polished floor: the baked light shows as is (emissive), and the surface still reflects (light highlights + SSR)
           bakedFloor(map, tint)
         : cobalt
-          ? studioWall(map, tint)
+          ? studioWall(map, tint, glass)
           : new T.MeshBasicMaterial({ map, color: tint });
-    if (cobalt && o.material.isMeshStandardNodeMaterial) studioFloor(o.material);
+    if (cobalt && o.material.isMeshStandardNodeMaterial) studioFloor(o.material, glass);
     if (src) src.dispose();
     o.castShadow = o.receiveShadow = false;
     o.userData.keep = true;

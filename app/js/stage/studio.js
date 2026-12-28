@@ -1,10 +1,10 @@
 /* The DMC miniature. Apply the same finishes at every detail level, including levels first seen on zoom.
    Stylized finishes use the same palette on every streamed mesh. */
 import { REDUCE } from '../lib/util.js';
-import { T } from './core.js';
+import { T, sunFall } from './core.js';
 import { ctex } from './materials.js';
-import { inlays, ribbons, beaconMap, flowMap } from './studio-art.js';
-import { spacing } from './studio-routes.js';
+import { field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
+import { spacing, tiles } from './studio-routes.js';
 
 const studioHues = {
   Michael: '#273961',
@@ -289,15 +289,6 @@ function studioMaterials(root, model = '', kept = null) {
       mat.metalness = 0.33;
       mat.emissiveNode = F.vec3(0.57, 0.94, 1.14).mul(cap.mul(0.64).add(0.13)); // 0.13: the floor's light on the frames
     }
-    if (model === 'apple-imac-2024' && /back silver/i.test(m.name)) {
-      const p = F.positionGeometry.xy;
-      const v = p.y.sub(0.275).add(p.x.mul(0.27));
-      const flare = F.smoothstep(0.085, 0.155, v).mul(0.145);
-      mat.colorNode = F.mix(F.color(0x86b4fd), F.color(0xf3fcff), F.smoothstep(0.065, 0.45, p.y));
-      mat.emissiveNode = F.vec3(0.76, 0.94, 1).mul(flare);
-      mat.metalness = 0.22;
-      mat.roughness = 0.31;
-    }
     if (model === 'electric-desk') {
       const edge = F.float(1).sub(F.normalWorld.y.abs());
       const band = F.smoothstep(0.47, 0.48, y);
@@ -307,6 +298,7 @@ function studioMaterials(root, model = '', kept = null) {
       mat.emissiveNode = F.vec3(0.46, 0.79, 1.1).mul(edge.mul(band).mul(0.28));
       mat.roughness = 0.37;
     }
+    Object.assign(mat, casework(model, m.name));
     finishes.set(m, mat);
     if (key !== null) kept.set(key, mat);
     return mat;
@@ -317,6 +309,138 @@ function studioMaterials(root, model = '', kept = null) {
     if (books && !o.geometry.attributes.book) dressBooks(o.geometry);
     if (shelf || books) o.userData.unshadowed = true;
   });
+}
+
+// A white top's rim, from under it (0) to level with it (1): the work desks' cobalt laminate with its light.
+function laminate(F, height) {
+  const side = F.float(1).sub(F.normalWorld.y.abs()).mul(F.step(0, height));
+  return {
+    side,
+    blue: F.mix(F.color(0x1745cc), F.color(0x8cd8ff), F.smoothstep(0.1, 0.95, height)),
+    light: F.vec3(0.46, 0.79, 1.1).mul(side.mul(0.28)),
+  };
+}
+
+/* The meeting table, the director's desk and the display cabinets, in the finishes of the desks and the counter around them
+   (each had one flat colour over all its parts), and the backs of the screens, the director's like everyone's. A part is
+   told by where it lies in the model (its own metres, so nothing slides when a level is swapped), as the parts share a
+   material. */
+function casework(model, name) {
+  const F = T.TSL,
+    p = F.positionGeometry,
+    flat = F.normalWorld.y.abs();
+  if (model === 'modern-white-conference-room-set') {
+    // four white panels around a frosted strip, with the two cable lids in it
+    const { side, blue, light } = laminate(F, p.y.sub(0.722).div(0.026));
+    const x = p.x.abs(),
+      z = p.z.abs(),
+      off = F.max(x.sub(0.199), z.sub(0.999)); // from the strip's border, less than 0 inside
+    const lid = F.step(x, 0.1).mul(F.step(z.sub(0.5).abs(), 0.2));
+    const strip = F.mix(F.mix(F.color(0x9fc4ff), F.color(0xdcefff), F.smoothstep(0.1, 1, z)), F.color(0x6f9af2), lid);
+    const panel = F.mix(F.color(0xe9f4ff), F.color(0xffffff), F.smoothstep(0, 0.34, off));
+    const top = F.mix(panel, strip, F.step(off, 0));
+    const leg = F.mix(F.color(0x6f98ec), F.color(0xdfecff), F.smoothstep(0.02, 0.66, p.y));
+    const line = F.float(1)
+      .sub(F.smoothstep(0.004, 0.013, off.abs()))
+      .mul(F.step(0.74, p.y))
+      .mul(flat);
+    return {
+      colorNode: F.mix(F.mix(leg, top, F.step(0.7215, p.y)), blue, side),
+      emissiveNode: light.add(F.vec3(0.3, 0.55, 0.8).mul(line.mul(0.5))),
+      roughness: 0.37,
+    };
+  }
+  if (model === 'executive-office-desk' && /white|blue/.test(name)) {
+    const { side, blue, light } = laminate(F, p.y.sub(0.75).div(0.03));
+    const onTop = F.step(0.7495, p.y);
+    if (/white/.test(name)) {
+      const white = F.mix(F.color(0xe9f4ff), F.color(0xffffff), F.smoothstep(0.1, 0.42, p.x.sub(0.547).abs()));
+      return { colorNode: F.mix(white, blue, side), emissiveNode: light, roughness: 0.37 };
+    }
+    if (/001/.test(name)) {
+      const leg = F.mix(F.color(0x2f62e2), F.color(0xb9d8ff), F.smoothstep(0, 0.72, p.y));
+      return { colorNode: leg, emissiveNode: leg.mul(0.19), roughness: 0.37 };
+    }
+    // the low cupboard beside it wears the counter's etched glass, and the end of the desk over it a sky-blue top
+    const core = F.mix(F.color(0x193acd), F.color(0x538df8), F.smoothstep(0.09, 0.42, p.y));
+    const pane = F.mix(core, F.color(0xdcf3ff), F.smoothstep(0.31, 0.68, p.y));
+    const strip = F.float(1).sub(F.smoothstep(0.004, 0.016, p.y.sub(0.22).abs()));
+    const box = F.mix(pane, F.color(0xe1efff), flat.mul(F.step(0.3, p.y)));
+    return {
+      colorNode: F.mix(F.mix(box, F.color(0xc6defd), onTop), blue, side),
+      emissiveNode: pane
+        .mul(0.19)
+        .add(F.vec3(0.72, 0.95, 1.18).mul(strip.mul(0.67)))
+        .mul(F.float(1).sub(flat))
+        .mul(F.float(1).sub(onTop))
+        .add(light),
+      roughness: 0.3,
+    };
+  }
+  if (model === 'apple-imac-2024' ? /back silver/i.test(name) : model === 'mac-studio-computer-set' && name === 'body') {
+    const flare = F.smoothstep(0.085, 0.155, p.y.sub(0.275).add(p.x.mul(0.27))).mul(0.145);
+    return {
+      colorNode: F.mix(F.color(0x86b4fd), F.color(0xf3fcff), F.smoothstep(0.065, 0.45, p.y)),
+      emissiveNode: F.vec3(0.76, 0.94, 1).mul(flare),
+      metalness: 0.22,
+      roughness: 0.31,
+    };
+  }
+  if (model === 'bk-display-cabinet') {
+    // the panes fill a round-cornered opening; the shell's bevel around it lies at the same depth
+    const corner = p.xy.sub(F.vec2(0, 0.94)).abs().sub(F.vec2(0.366, 0.773));
+    const opening = corner.max(0).length().add(F.max(corner.x, corner.y).min(0));
+    const door = F.step(opening, 0.06).mul(F.step(0.5, F.normalGeometry.z)).mul(F.step(0.186, p.z)).mul(F.step(p.z, 0.1955));
+    const shell = F.mix(F.color(0xb4cbf6), F.color(0xf6faff), F.smoothstep(0.08, 1.1, p.y));
+    const body = F.mix(F.color(0x3a68e0), shell, F.step(0.0795, p.y));
+    const inside = behindGlass(F);
+    return {
+      colorNode: F.mix(body, inside.mul(0.3), door),
+      emissiveNode: F.mix(body.mul(0.09), inside.mul(0.72), door),
+      roughnessNode: F.mix(F.float(0.4), F.float(0.2), door),
+    };
+  }
+  return null;
+}
+
+/* What shows through the display cabinets' glass doors. The model is solid there, and a see-through door would have the
+   cabinet drawn twice and sorted; instead each pixel of the door follows its line of sight into the case until it meets a
+   shelf, the back or a side (the model's own measures), and takes the colour of that. A strip of light runs under every
+   shelf. The view is orthographic, so the way in is one direction for the whole picture. */
+function behindGlass(F) {
+  const p = F.positionGeometry,
+    n = F.normalWorld,
+    sight = F.cameraWorldMatrix.mul(F.vec4(0, 0, -1, 0)).xyz,
+    pitch = 0.3353, // from shelf to shelf
+    deep = 0.375;
+  const across = F.dot(sight, F.vec3(n.z, 0, n.x.negate())),
+    down = sight.y.negate().max(0.02),
+    inward = F.dot(sight, n).negate().max(0.02);
+  const rise = p.y.sub(0.0999).div(pitch).fract().mul(pitch); // over the shelf below
+  const toShelf = rise.div(down),
+    toBack = F.float(deep).div(inward),
+    way = F.step(0, across).mul(2).sub(1),
+    toSide = F.float(0.4225).sub(p.x.mul(way)).max(0).div(across.abs().max(0.001));
+  const on = (a, b, c) => F.step(a, F.min(b, c));
+  const met = F.min(F.min(toShelf, toBack), toSide),
+    height = rise.sub(met.mul(down)).div(pitch).clamp(0, 1),
+    depth = met.mul(inward).div(deep).clamp(0, 1);
+  const back = F.mix(F.color(0x5a90f3), F.color(0xcdefff), F.smoothstep(0, 0.9, height));
+  const shelf = F.mix(F.color(0xdcefff), F.color(0x7aa6f6), F.smoothstep(0.05, 1, depth));
+  const shade = F.mix(F.float(1), F.float(0.8), on(toSide, toBack, toShelf));
+  const seen = F.mix(back.mul(shade), shelf, on(toShelf, toBack, toSide));
+  const soft = F.fwidth(p.y).max(0.0005);
+  const strip = F.smoothstep(soft.negate(), soft, rise.sub(pitch - 0.02));
+  // and the pane itself: a light tint, and a broad and a thin reflection that slide as the view turns
+  const slant = p.x.add(p.y.mul(0.5)).add(across.mul(0.4)).div(1.05).fract().sub(0.5).abs();
+  const glint = F.float(1)
+    .sub(F.smoothstep(0.075, 0.095, slant))
+    .add(
+      F.float(1)
+        .sub(F.smoothstep(0.008, 0.016, slant.sub(0.135).abs()))
+        .mul(0.7),
+    );
+  return F.mix(F.mix(seen, F.vec3(1.05, 1.26, 1.4), strip), F.vec3(0.93, 1.06, 1.18), glint.mul(0.34).add(0.08));
 }
 
 // A broad slanted reflection and a thin one beside it, sliding over the glass as the view turns.
@@ -414,13 +538,38 @@ function daylight(p) {
     .clamp(0, 1);
 }
 
-function studioWall(map, tint) {
+/* What the glass walls do to the sunlight behind them (glassLight in studio-art.js), for the floor and the walls: a function
+   that adds the picture to a material and returns the colour to multiply its light by, or null in an office without glass. A
+   point on a wall takes the colour of the floor its light would have reached. */
+function throughGlass(root) {
+  const panes = [];
+  root.traverse(o => {
+    if (o.isMesh && o.material.name === 'glass') panes.push(new T.Box3().setFromObject(o));
+  });
+  if (!panes.length) return null;
+  const fall = [sunFall.x / -sunFall.y, sunFall.z / -sunFall.y],
+    light = glassLight(panes, fall);
+  const map = new T.DataTexture(light.data, light.width, light.height);
+  map.magFilter = T.LinearFilter;
+  map.minFilter = T.LinearMipmapLinearFilter;
+  map.generateMipmaps = map.needsUpdate = true;
+  return m => {
+    const F = T.TSL,
+      p = F.positionWorld;
+    m.glassLight = map; // freed with the material
+    const lands = p.xz.add(F.vec2(...fall).mul(p.y));
+    return F.texture(map, lands.sub(F.vec2(light.x, light.z)).div(F.vec2(light.wide, light.deep))).rgb.mul(255 / 128);
+  };
+}
+
+function studioWall(map, tint, glass) {
   const F = T.TSL,
     m = new T.MeshBasicNodeMaterial({ map, color: tint });
   const y = F.positionWorld.y;
   const bounce = F.mix(F.vec3(0.72, 0.78, 0.91), F.vec3(0.94, 0.956, 1), F.smoothstep(0.04, 2.9, y));
   const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
   m.colorNode = bounce.mul(value.min(1.19)).add(daylight(F.positionWorld).mul(0.13));
+  if (glass) m.colorNode = m.colorNode.mul(glass(m));
   return m;
 }
 
@@ -446,8 +595,88 @@ function movingStrips(m, uv, base) {
   return F.mix(plate, ink, core).add(ink.mul(halo.mul(halo)).mul(0.58));
 }
 
+/* The floor's lines, worked out at each pixel from their distance in metres: seams, route wires, the ends of the wires and
+   the mint nodes (studio-art.js has their measures, and draws the same floor as a picture for Blender). They were one
+   3072 x 2304 picture, 137 texels to a metre, and went soft as soon as you zoomed in on a desk. A line now covers just the
+   share of a pixel that lies on it: sharp close up, and without shimmer from afar, where it is thinner than a pixel.
+   Returns the floor's colour (white where there is no line) and the light of the nodes. */
+function floorLines(m, p, footprint) {
+  const F = T.TSL,
+    { pitch, columns, rows, radius } = tiles;
+  m.routes = new T.DataTexture(routeField(), field.width, field.height);
+  m.routes.magFilter = m.routes.minFilter = T.LinearFilter;
+  m.routes.needsUpdate = true;
+  const near = F.texture(m.routes, p.div(F.vec2(22.4, 16.8)).add(0.5));
+  // from the closest corner of the lattice; and the distance to the round-cornered tile this pixel is on
+  const corner = p
+    .div(pitch)
+    .add(F.vec2(columns / 2, rows / 2).add(0.5))
+    .fract()
+    .sub(0.5)
+    .mul(pitch);
+  const inner = F.vec2(radius).sub(corner.abs());
+  const seam = inner.max(0).length().add(F.max(inner.x, inner.y).min(0)).sub(radius).abs();
+  // Every wire runs along the tiles' edges too, so one direction serves both: how far a pixel reaches across the line, seen
+  // at a slant or not.
+  const across = inner
+    .max(0.0001)
+    .normalize()
+    .mul(F.step(F.vec2(0), corner).mul(2).sub(1));
+  const reach = F.vec2(F.dot(F.dFdx(p), across), F.dot(F.dFdy(p), across))
+    .length()
+    .max(0.0001);
+  const line = (d, width) =>
+    d
+      .add(reach.mul(0.5))
+      .min(width / 2)
+      .sub(d.sub(reach.mul(0.5)).max(-width / 2))
+      .div(reach)
+      .clamp(0, 1);
+  const soft = footprint.mul(0.75);
+  const dot = (d, r) => F.float(r).sub(d).div(soft).add(0.5).clamp(0, 1);
+
+  let art = F.vec3(1);
+  const lay = (share, colour) => {
+    art = F.mix(art, typeof colour === 'string' ? F.color(colour) : colour, share);
+  };
+  const inside = F.step(p.x.abs(), (columns * pitch) / 2 + 0.02).mul(F.step(p.y.abs(), (rows * pitch) / 2 + 0.02));
+  for (const [width, colour] of ink.seam) lay(line(seam, width).mul(inside), colour);
+  const away = F.float(1).sub(F.smoothstep(0.1, 0.4, near.a)); // no wire around: the way to one means nothing
+  const wire = near.rg
+    .mul(255 / 127)
+    .sub(128 / 127)
+    .mul(field.reach)
+    .length()
+    .add(away.mul(0.2));
+  for (const [width, colour] of ink.wire) lay(line(wire, width), colour);
+  const end = F.float(1).sub(near.b).mul(field.end),
+    ending = F.smoothstep(0, 0.1, near.b);
+  for (const [r, colour] of ink.end) lay(dot(end, r).mul(ending), colour);
+
+  const node = F.smoothstep(0.6, 0.9, near.a),
+    centre = corner.length(),
+    { outer, shade, ring, mint, fall, stops, spot, shine } = ink.node;
+  const dx = fall[1][0] - fall[0][0],
+    dz = fall[1][1] - fall[0][1];
+  const t = F.dot(corner.sub(F.vec2(...fall[0])), F.vec2(dx, dz)).div(dx * dx + dz * dz);
+  const glass = F.mix(
+    F.mix(F.color(stops[0][1]), F.color(stops[1][1]), t.div(stops[1][0]).clamp(0, 1)),
+    F.color(stops[2][1]),
+    t
+      .sub(stops[1][0])
+      .div(1 - stops[1][0])
+      .clamp(0, 1),
+  );
+  lay(dot(corner.sub(F.vec2(...shade)).length(), outer[0]).mul(node), outer[1]);
+  lay(dot(centre, ring[0]).mul(node), ring[1]);
+  lay(dot(centre, mint).mul(node), glass);
+  lay(dot(corner.sub(F.vec2(...shine)).length(), spot[0]).mul(node), spot[1]);
+  const fallOff = size => F.exp(centre.div(size).pow2().negate());
+  return { art, lamp: fallOff(0.057).mul(0.7).add(fallOff(0.115).mul(0.3)).mul(node) };
+}
+
 // White ceramic with fine stippling and the recessed route pattern.
-function studioFloor(m) {
+function studioFloor(m, glass) {
   const F = T.TSL,
     p = F.positionWorld.xz,
     pixel = F.fwidth(p).max(0.0001);
@@ -469,23 +698,24 @@ function studioFloor(m) {
   const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe).mul(value.min(1.19));
   const detail = F.vec3(1).sub(stipple.mul(0.195));
   // The conductors are recessed artwork, never extra coplanar meshes.
-  m.map = ctex(3072, 2304, inlays).tex;
-  const uv = p.div(F.vec2(22.4, -16.8)).add(0.5);
-  const base = light.mul(F.texture(m.map, uv).rgb).mul(detail);
+  const { art, lamp } = floorLines(m, p, footprint);
+  const base = light
+    .mul(art)
+    .mul(detail)
+    .mul(glass ? glass(m) : 1);
   m.emissiveNode = base;
   if (!REDUCE) {
     // Mint contacts keep their independent 2.5 second pulse.
-    m.beacons = ctex(1536, 1152, beaconMap).tex;
-    m.beacons.colorSpace = T.NoColorSpace;
-    const lamp = F.texture(m.beacons, uv).rgb;
-    const strength = F.max(lamp.r, F.max(lamp.g, lamp.b));
     const phase = F.time.mul((2 * Math.PI) / 2.5).sub(F.dot(p, F.vec2(0.87, 1.19)));
     const pulse = F.smoothstep(-0.45, 0.92, F.sin(phase));
-    const dim = strength.mul(strength.mul(0.56).add(pulse.mul(0.42)));
-    const glow = lamp.mul(pulse).mul(strength.mul(1.9).add(0.84));
+    const dim = lamp.mul(lamp.mul(0.56).add(pulse.mul(0.42)));
+    const glow = F.vec3(56 / 255, 1, 207 / 255)
+      .mul(lamp)
+      .mul(pulse)
+      .mul(lamp.mul(1.9).add(0.84));
     m.emissiveNode = base.mul(F.float(1).sub(dim)).add(glow);
   }
-  m.emissiveNode = movingStrips(m, uv, m.emissiveNode);
+  m.emissiveNode = movingStrips(m, p.div(F.vec2(22.4, -16.8)).add(0.5), m.emissiveNode);
   m.metalness = 0;
   m.roughnessNode = F.float(0.54);
 }
@@ -559,4 +789,4 @@ function studioBase(root, boxes) {
   shadow.renderOrder = -1;
 }
 
-export { studioMaterials, studioCrew, studioHues, studioFloor, studioWall, studioBase };
+export { studioMaterials, studioCrew, studioHues, studioFloor, studioWall, studioBase, throughGlass };
