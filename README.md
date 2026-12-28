@@ -63,7 +63,7 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 - Pre-pass ghi pháp tuyến, chuyển động và độ sâu.
 - GTAO tính bóng góc khuất ở nửa độ phân giải; bóng này chỉ đè lên phần ánh sáng môi trường.
 - Pass chính vẽ cảnh đã chiếu sáng.
-- SSR tạo phản chiếu trên sàn bóng, kính và kim loại.
+- SSR tạo phản chiếu trên sàn bóng, kính và kim loại. Văn phòng xanh cobalt không dùng SSR: ở đó chỉ có khung kính mảnh nhận phản chiếu và hình ra loang lổ, nên khung nhận ánh sáng đều hắt từ sàn, mỗi khung hình bớt 7 lượt vẽ.
 - TRAA khử răng cưa và làm sạch nhiễu. Độ trong suốt quanh văn phòng cũng lấy từ TRAA, nên viền văn phòng không còn nhấp nháy.
   - Bản vá `vendor/patches/traa-stillness.patch` cho TRAA biết camera đang đứng yên. Sau khi bạn thả chuột khoảng 0,15–0,6 giây, điểm ảnh nào không chuyển động sẽ giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ (bàn phím, nan gỗ, chân ghế) bớt nhấp nháy. Camera vừa nhúc nhích là TRAA trở lại như cũ ngay, nên không bị bóng ma.
   - Đo ở góc nhìn bàn làm việc, camera đứng yên: số điểm ảnh nhấp nháy mạnh (lệch hơn 12 mức sáng) giảm 27% ở Medium và 39% ở High. Ở góc toàn cảnh, mức thay đổi nằm trong sai số giữa các lần đo.

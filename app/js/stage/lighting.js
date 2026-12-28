@@ -84,7 +84,11 @@ function lookFor(custom) {
   scene.environment = custom ? studioEnv() : null;
   sun.color.set(G.cobalt ? 0xfffbf5 : 0xfff0dc);
   hemi.color.set(G.cobalt ? 0xc3e6ff : 0xf0f4ff);
-  hemi.groundColor.set(G.cobalt ? 0xa7bdea : 0xd4dae6);
+  // The studio's floor is white and lit, but its light is baked, so it lit nothing: every side turned from the sun fell to
+  // grey, white suits first. Its bounce comes back as the ground's share of the sky light, brighter than white can be
+  // picked (linear values). Tops see none of it, so shapes keep their light and shade.
+  if (G.cobalt) hemi.groundColor.setRGB(1.5, 1.8, 2.2);
+  else hemi.groundColor.set(0xd4dae6);
   fill.color.set(G.cobalt ? 0x98c5ff : 0xe4ebff);
   shadowSpread.value.setScalar((G.cobalt ? SHADOW_WIDE : SHADOW_SOFT) / sun.shadow.mapSize.x);
   if (G.cobalt) {

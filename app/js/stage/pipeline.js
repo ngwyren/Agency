@@ -12,6 +12,8 @@ import { setShadowMapSize } from './lighting.js';
    TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
    Neutral tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for
    what moves; the baked light already carries the bounce light a screen-space GI pass would add.
+   The cobalt studio goes without SSR: nothing there is a mirror but the slim frames of the glass, where the traced picture
+   came out as blotches; they get a steady light off the floor instead (studio.js), and the frame seven passes less.
    Levels: 2 High (AO and reflections at full resolution, TRAA, a soft glow, 4K shadows) > 1 Medium (the same at half
    resolution, no glow) > 0 Low (SMAA only). */
 function makeEngine() {
@@ -156,20 +158,22 @@ function makeEngine() {
   const glow = () => FX.bloom(finite(color, 16), 0.14, 0.3, 1.5);
   let traa = null,
     resetIn = 0; // kept so its history can be dropped (see resetHistory)
-  const beauty = finite(F.vec4(shaded.rgb.add(ssr), color.a));
-  // A shallow focus for the miniature, in metres from the plane through the orbit target. The orthographic
-  // depth buffer is linear. Read the resolved image so fine glass frames are stable even at the edge of focus.
+  let look = null; // the look the graph was built for: the studio takes no reflections
+  const beauty = () => finite(F.vec4(look ? shaded.rgb : shaded.rgb.add(ssr), color.a));
+  // A shallow focus for the miniature, in metres from the plane through the orbit target. Only the far ends of the room
+  // leave it: it used to begin under two metres out, and the whole overview looked hazy. The orthographic depth buffer is
+  // linear. Read the resolved image so fine glass frames are stable even at the edge of focus.
   const focus = F.uniform(new T.Vector2());
   const miniature = image => {
     const depth = preDepth.mul(camera.far - camera.near).add(camera.near);
-    const radius = F.smoothstep(1.75, 8, depth.sub(focus.x).abs()).mul(focus.y);
+    const radius = F.smoothstep(3.5, 12, depth.sub(focus.x).abs()).mul(focus.y);
     const step = F.vec2(radius).div(F.screenSize);
     const source = traa.getTextureNode();
     return F.Fn(() => {
       const out = F.vec4(image.rgb, traa.a).toVar();
       F.If(radius.greaterThan(0.12), () => {
         let sum = traa;
-        const samples = level > 1 ? 16 : 8;
+        const samples = 8; // over two pixels at most, that is smooth
         for (let i = 0; i < samples; i++) {
           const r = Math.sqrt((i + 0.5) / samples),
             angle = i * 2.399963;
@@ -183,11 +187,12 @@ function makeEngine() {
   };
   const outputs = {
     // (RCAS sharpening after TRAA was tried here: the shading audit measured more grain and flicker on High, so no)
-    2: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))).add(glow()),
-    1: () => (traa = keepFinite(FX.traa(beauty, preDepth, preVel, camera))),
+    2: () => (traa = keepFinite(FX.traa(beauty(), preDepth, preVel, camera))).add(glow()),
+    1: () => (traa = keepFinite(FX.traa(beauty(), preDepth, preVel, camera))),
     0: () => ((traa = null), FX.smaa(plainColor)),
   };
   function build() {
+    look = G.cobalt;
     const ultra = level >= 2;
     aoPass.resolutionScale = ultra ? 1 : 0.5;
     // reflections at half resolution on every level: on High at full resolution they were most of the frame (measured on the
@@ -217,12 +222,13 @@ function makeEngine() {
       }
     },
     render() {
+      if (look !== G.cobalt) build(); // another office, another look
       if (resetIn && --resetIn === 0 && traa) traa.setSize(1, 1);
       pixel.value = (camera.right - camera.left) / Math.max(0.01, camera.zoom) / Math.max(1, renderer.domElement.width);
       // Keep a close-up crisp, regardless of where it is on screen.
       focus.value.set(
         camera.position.distanceTo(controls.target),
-        G.cobalt ? (level > 1 ? 3.7 : 2.65) * clamp(3.2 - camera.zoom, 0, 1) : 0,
+        G.cobalt ? (level > 1 ? 2 : 1.6) * clamp(3.2 - camera.zoom, 0, 1) : 0,
       );
       rp.render();
     },

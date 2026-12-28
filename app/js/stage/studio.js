@@ -49,7 +49,12 @@ function studioCrew(o, id) {
     const white = F.mix(F.color(0x99b3e2), F.vec3(1), sky.mul(0.68).add(height.mul(0.32)));
     const edge = F.smoothstep(0.08, 0.87, rim).mul(sky);
     m.colorNode = F.mix(white, F.color(0xa6badb), edge.mul(0.88));
-    m.emissiveNode = F.mix(F.color(0x597edb), F.color(0xb2c4de), sky).mul(rim.mul(0.3).add(0.024));
+    // and a little more of the white floor's light than furniture gets (lighting.js), less down at the boots: the suits
+    // are to read as white from every side
+    const bounce = F.float(1).sub(F.normalWorld.y).mul(0.5).mul(height.mul(0.6).add(0.4));
+    m.emissiveNode = F.mix(F.color(0x597edb), F.color(0xb2c4de), sky)
+      .mul(rim.mul(0.3).add(0.024))
+      .add(white.mul(F.vec3(0.19, 0.2, 0.215)).mul(bounce));
     return m;
   }
   if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
@@ -282,7 +287,7 @@ function studioMaterials(root, model = '', kept = null) {
       mat.colorNode = F.mix(F.color(0xcddeff), F.color(0x4673de), base);
       mat.roughness = 0.21;
       mat.metalness = 0.33;
-      mat.emissiveNode = F.vec3(0.57, 0.94, 1.14).mul(cap.mul(0.64).add(0.078));
+      mat.emissiveNode = F.vec3(0.57, 0.94, 1.14).mul(cap.mul(0.64).add(0.13)); // 0.13: the floor's light on the frames
     }
     if (model === 'apple-imac-2024' && /back silver/i.test(m.name)) {
       const p = F.positionGeometry.xy;
