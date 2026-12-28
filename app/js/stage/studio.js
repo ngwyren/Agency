@@ -3,7 +3,7 @@
 import { REDUCE } from '../lib/util.js';
 import { T, sunFall } from './core.js';
 import { ctex } from './materials.js';
-import { field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
+import { cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
 
 const studioHues = {
@@ -234,10 +234,7 @@ function studioMaterials(root, model = '', kept = null) {
     }
     const y = F.positionWorld.y;
     if (model.startsWith('kit-rug')) {
-      const centre = F.positionGeometry.xz.div(F.vec2(0.8, 1.15)).abs();
-      const edge = F.max(centre.x, centre.y);
-      const margin = F.float(1).sub(F.smoothstep(0.003, 0.019, edge.sub(0.94).abs()));
-      mat.colorNode = F.mix(F.color(0x789fee), F.color(0xc1e3ff), margin);
+      mat.colorNode = woven(F, model === 'kit-rug3' ? [0.75, 1.075] : [0.8, 1.15]);
       mat.emissiveNode = mat.colorNode.mul(0.33);
     }
     if (shelf || books) {
@@ -311,6 +308,34 @@ function studioMaterials(root, model = '', kept = null) {
   });
 }
 
+/* A rug, given half its width and length in metres: a bound edge, a pale line inside it, and rows of loops that run the
+   other way in every second panel, as the pile of a carpet tile does. The loops fade out before they are finer than the
+   pixels, so the rug keeps still from afar. */
+function woven(F, half) {
+  const p = F.positionGeometry.xz,
+    inward = F.vec2(...half).sub(p.abs()),
+    edge = F.min(inward.x, inward.y); // metres from the rim
+  const pixel = F.fwidth(p).max(0.00001);
+  const panel = p.div(F.vec2(half[0] / 2, half[1] / 3)).floor();
+  const turned = panel.x.add(panel.y).mul(0.5).fract().mul(2); // 0 or 1
+  const pitch = 0.016;
+  const row = F.mix(p.x, p.y, turned).div(pitch).fract().sub(0.5).abs().mul(2);
+  const loop = F.mix(p.y, p.x, turned)
+    .div(pitch * 1.7)
+    .add(F.mix(p.x, p.y, turned).div(pitch).floor().mul(0.5))
+    .fract()
+    .sub(0.5)
+    .abs()
+    .mul(2);
+  const near = F.float(1).sub(F.smoothstep(pitch * 0.22, pitch * 0.55, F.max(pixel.x, pixel.y)));
+  const pile = F.mix(F.color(0x779eee), F.color(0x81a8f3), turned).mul(
+    row.mul(row).mul(0.2).add(loop.mul(0.07)).sub(0.1).mul(near).oneMinus(),
+  );
+  const line = F.float(1).sub(F.smoothstep(0.004, 0.011, edge.sub(0.062).abs()));
+  const bound = F.float(1).sub(F.smoothstep(0.016, 0.022, edge));
+  return F.mix(F.mix(pile, F.color(0xc1e3ff), line), F.color(0x4a78e2), bound);
+}
+
 // A white top's rim, from under it (0) to level with it (1): the work desks' cobalt laminate with its light.
 function laminate(F, height) {
   const side = F.float(1).sub(F.normalWorld.y.abs()).mul(F.step(0, height));
@@ -321,10 +346,9 @@ function laminate(F, height) {
   };
 }
 
-/* The meeting table, the director's desk and the display cabinets, in the finishes of the desks and the counter around them
-   (each had one flat colour over all its parts), and the backs of the screens, the director's like everyone's. A part is
-   told by where it lies in the model (its own metres, so nothing slides when a level is swapped), as the parts share a
-   material. */
+/* The meeting table and the director's desk, in the finishes of the desks and the counter around them (each had one flat
+   colour over all its parts), and the backs of the screens, the director's like everyone's. A part is told by where it lies
+   in the model (its own metres, so nothing slides when a level is swapped), as the parts share a material. */
 function casework(model, name) {
   const F = T.TSL,
     p = F.positionGeometry,
@@ -386,61 +410,7 @@ function casework(model, name) {
       roughness: 0.31,
     };
   }
-  if (model === 'bk-display-cabinet') {
-    // the panes fill a round-cornered opening; the shell's bevel around it lies at the same depth
-    const corner = p.xy.sub(F.vec2(0, 0.94)).abs().sub(F.vec2(0.366, 0.773));
-    const opening = corner.max(0).length().add(F.max(corner.x, corner.y).min(0));
-    const door = F.step(opening, 0.06).mul(F.step(0.5, F.normalGeometry.z)).mul(F.step(0.186, p.z)).mul(F.step(p.z, 0.1955));
-    const shell = F.mix(F.color(0xb4cbf6), F.color(0xf6faff), F.smoothstep(0.08, 1.1, p.y));
-    const body = F.mix(F.color(0x3a68e0), shell, F.step(0.0795, p.y));
-    const inside = behindGlass(F);
-    return {
-      colorNode: F.mix(body, inside.mul(0.3), door),
-      emissiveNode: F.mix(body.mul(0.09), inside.mul(0.72), door),
-      roughnessNode: F.mix(F.float(0.4), F.float(0.2), door),
-    };
-  }
   return null;
-}
-
-/* What shows through the display cabinets' glass doors. The model is solid there, and a see-through door would have the
-   cabinet drawn twice and sorted; instead each pixel of the door follows its line of sight into the case until it meets a
-   shelf, the back or a side (the model's own measures), and takes the colour of that. A strip of light runs under every
-   shelf. The view is orthographic, so the way in is one direction for the whole picture. */
-function behindGlass(F) {
-  const p = F.positionGeometry,
-    n = F.normalWorld,
-    sight = F.cameraWorldMatrix.mul(F.vec4(0, 0, -1, 0)).xyz,
-    pitch = 0.3353, // from shelf to shelf
-    deep = 0.375;
-  const across = F.dot(sight, F.vec3(n.z, 0, n.x.negate())),
-    down = sight.y.negate().max(0.02),
-    inward = F.dot(sight, n).negate().max(0.02);
-  const rise = p.y.sub(0.0999).div(pitch).fract().mul(pitch); // over the shelf below
-  const toShelf = rise.div(down),
-    toBack = F.float(deep).div(inward),
-    way = F.step(0, across).mul(2).sub(1),
-    toSide = F.float(0.4225).sub(p.x.mul(way)).max(0).div(across.abs().max(0.001));
-  const on = (a, b, c) => F.step(a, F.min(b, c));
-  const met = F.min(F.min(toShelf, toBack), toSide),
-    height = rise.sub(met.mul(down)).div(pitch).clamp(0, 1),
-    depth = met.mul(inward).div(deep).clamp(0, 1);
-  const back = F.mix(F.color(0x5a90f3), F.color(0xcdefff), F.smoothstep(0, 0.9, height));
-  const shelf = F.mix(F.color(0xdcefff), F.color(0x7aa6f6), F.smoothstep(0.05, 1, depth));
-  const shade = F.mix(F.float(1), F.float(0.8), on(toSide, toBack, toShelf));
-  const seen = F.mix(back.mul(shade), shelf, on(toShelf, toBack, toSide));
-  const soft = F.fwidth(p.y).max(0.0005);
-  const strip = F.smoothstep(soft.negate(), soft, rise.sub(pitch - 0.02));
-  // and the pane itself: a light tint, and a broad and a thin reflection that slide as the view turns
-  const slant = p.x.add(p.y.mul(0.5)).add(across.mul(0.4)).div(1.05).fract().sub(0.5).abs();
-  const glint = F.float(1)
-    .sub(F.smoothstep(0.075, 0.095, slant))
-    .add(
-      F.float(1)
-        .sub(F.smoothstep(0.008, 0.016, slant.sub(0.135).abs()))
-        .mul(0.7),
-    );
-  return F.mix(F.mix(seen, F.vec3(1.05, 1.26, 1.4), strip), F.vec3(0.93, 1.06, 1.18), glint.mul(0.34).add(0.08));
 }
 
 // A broad slanted reflection and a thin one beside it, sliding over the glass as the view turns.
@@ -540,7 +510,8 @@ function daylight(p) {
 
 /* What the glass walls do to the sunlight behind them (glassLight in studio-art.js), for the floor and the walls: a function
    that adds the picture to a material and returns the colour to multiply its light by, or null in an office without glass. A
-   point on a wall takes the colour of the floor its light would have reached. */
+   point on a wall takes the colour of the floor its light would have reached, if that light has been through the glass by
+   then (it came through higher up than the point is) and the wall faces the sun. */
 function throughGlass(root) {
   const panes = [];
   root.traverse(o => {
@@ -553,13 +524,24 @@ function throughGlass(root) {
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.generateMipmaps = map.needsUpdate = true;
-  return m => {
+  return (m, wall = false) => {
     const F = T.TSL,
       p = F.positionWorld;
     m.glassLight = map; // freed with the material
     const lands = p.xz.add(F.vec2(...fall).mul(p.y));
-    return F.texture(map, lands.sub(F.vec2(light.x, light.z)).div(F.vec2(light.wide, light.deep))).rgb.mul(255 / 128);
+    const seen = F.texture(map, lands.sub(F.vec2(light.x, light.z)).div(F.vec2(light.wide, light.deep)));
+    const colour = seen.rgb.mul(255 / 128);
+    if (!wall) return colour;
+    const behind = F.smoothstep(-0.02, 0.04, seen.a.mul(cast.tall).sub(p.y));
+    const faces = F.step(F.dot(F.normalWorld, F.vec3(sunFall.x, sunFall.y, sunFall.z)), -0.02);
+    return F.mix(F.vec3(1), colour, behind.mul(faces));
   };
+}
+
+// What the sun does not reach is lit by the sky and the cobalt around it: the baked shade was a neutral grey, which looked
+// like dirt on white. Cooler and a little lighter the deeper it is; the lit floor and walls keep their white.
+function skyShade(F, value) {
+  return F.mix(F.vec3(0.97, 1.14, 1.5), F.vec3(1), F.smoothstep(0.2, 1, value));
 }
 
 function studioWall(map, tint, glass) {
@@ -568,8 +550,8 @@ function studioWall(map, tint, glass) {
   const y = F.positionWorld.y;
   const bounce = F.mix(F.vec3(0.72, 0.78, 0.91), F.vec3(0.94, 0.956, 1), F.smoothstep(0.04, 2.9, y));
   const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
-  m.colorNode = bounce.mul(value.min(1.19)).add(daylight(F.positionWorld).mul(0.13));
-  if (glass) m.colorNode = m.colorNode.mul(glass(m));
+  m.colorNode = bounce.mul(value.min(1.19)).mul(skyShade(F, value)).add(daylight(F.positionWorld).mul(0.13));
+  if (glass) m.colorNode = m.colorNode.mul(glass(m, true));
   return m;
 }
 
@@ -695,7 +677,9 @@ function studioFloor(m, glass) {
   // the glow threshold, and a little reflected light falls into the penumbra.
   const value = F.dot(F.materialEmissive.rgb, F.vec3(0.2126, 0.7152, 0.0722));
   const stripe = daylight(F.positionWorld);
-  const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe).mul(value.min(1.19));
+  const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe)
+    .mul(value.min(1.19))
+    .mul(skyShade(F, value));
   const detail = F.vec3(1).sub(stipple.mul(0.195));
   // The conductors are recessed artwork, never extra coplanar meshes.
   const { art, lamp } = floorLines(m, p, footprint);
