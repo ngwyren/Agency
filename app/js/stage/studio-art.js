@@ -288,7 +288,8 @@ const cast = {
   sill: [0.9, 1.06, 1.3], // the light of a window, from its sill
   lintel: [1.1, 1.15, 1.2], // to its lintel
   lip: 0.335, // the bright line where the sandblasted strip ends (studioPane)
-  ribs: 83, // the ridges of the fluted glass, as in studioPane
+  rib: 0.0425, // metres across a rib of the fluted glass (blender/even_flutes.cjs)
+  ribs: 83, // the ripples it leaves in the light on the floor
   tall: 3, // metres of height that the picture's fourth channel spans
 };
 function glassLight(panes, sun) {

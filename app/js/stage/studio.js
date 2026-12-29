@@ -100,7 +100,7 @@ function finish(model, name) {
   if (model === 'bk-mesh-tray' && /folder|tray/.test(name)) return /folder/.test(name) ? 0x7eaaf8 : 0xb7d0fb;
   if (model === 'bk-led-lamp') return 0xa9c8fb;
   if (model === 'bk-notebook' || model === 'bk-calculator') return 0x92bdfa;
-  if (/keyboard/.test(model) && /keys|keyboard|mouse/i.test(name)) return 0x93c2ff;
+  if (/keyboard$/.test(model) && /body|stand silver/i.test(name)) return 0x7fb0f9;
   if (/stand|frame|silver/i.test(name) && /apple-imac|mac-studio/.test(model)) return 0xd6e7ff;
   if (/^bk-(ip-phone|ipad-stand|charger-stand)$/.test(model)) return 0xa0c9ff;
   if (/notebook_mat_2|Buttons_Display/i.test(name)) return 0x729efe;
@@ -303,6 +303,12 @@ function casework(model, name) {
       roughness: 0.3,
     };
   }
+  if (model === 'bk-fluted-sideboard' && /porcelain/i.test(name)) {
+    // the cabinet's top, like the tables around it
+    const { side, blue, light } = laminate(F, p.y.sub(0.828).div(0.032));
+    const white = F.mix(F.color(0xe3f0ff), F.color(0xffffff), F.smoothstep(0.05, 0.18, p.z.abs()));
+    return { colorNode: F.mix(white, blue, side), emissiveNode: light, roughness: 0.37 };
+  }
   if (model === 'kit-reception' && /Black/.test(name)) {
     // the desktop behind the counter: the work desks' top, white at its edges
     const { side, blue, light } = laminate(F, p.y.sub(0.72).div(0.03));
@@ -446,6 +452,19 @@ function deskThing(model, name) {
     const band = within(p.x.sub(0.0415).abs().sub(0.0028), blur(p.xz));
     return { colorNode: F.mix(F.mix(F.color(0x92bdfa), pages, edge), F.color(0x2f5fe4), band), roughness: 0.6 };
   }
+  if (/keyboard$/.test(model) && /^(keys|keyboard|mouse)/i.test(name)) {
+    // pale caps on the blue plate, each lit as the flat face it is: their corners' normals lean, and left dark smears.
+    // Return and escape in cobalt
+    if (/mouse/i.test(name)) return { colorNode: F.color(0xdcebff), roughness: 0.34 };
+    const [left, right, back, front] = /imac/.test(model) ? [-0.216, 0.103, -0.063, 0.064] : [-0.259, 0.153, -0.059, 0.049];
+    const row = p.z.sub(back).div((front - back) / 6);
+    const enter = F.step(right - 0.034, p.x)
+      .mul(F.step(3, row))
+      .mul(F.step(row, 4))
+      .mul(/imac/.test(model) ? 1 : 0);
+    const escape = F.step(p.x, left + 0.018).mul(F.step(row, 1));
+    return { colorNode: F.mix(F.color(0xe4f0ff), F.color(0x3f6bee), F.max(enter, escape)), roughness: 0.5, flatShading: true };
+  }
   if (model === 'bk-calculator' && /Buttons|Glass/.test(name)) {
     // pale keys with a cobalt one in the corner; the glass over the display is lit
     if (/Buttons/.test(name)) {
@@ -523,9 +542,10 @@ function deskThing(model, name) {
 }
 
 // A broad slanted reflection and a thin one beside it, sliding over the glass as the view turns.
-function sheen(F) {
+// `bend` moves it along the glass, in metres; `turn` is how far the glass is turned from the view.
+function sheen(F, bend = 0, turn = F.normalView.x) {
   const p = F.positionWorld;
-  const stripe = p.x.add(p.z).add(p.y.mul(0.56)).add(F.normalView.x.mul(0.65)).mul(0.27).fract().sub(0.5).abs();
+  const stripe = p.x.add(p.z).add(bend).add(p.y.mul(0.56)).add(turn.mul(0.65)).mul(0.27).fract().sub(0.5).abs();
   return F.float(1)
     .sub(F.smoothstep(0.018, 0.108, stripe))
     .add(
@@ -544,7 +564,13 @@ function studioPane(name) {
     divider = name === 'felt',
     outside = name === 'window',
     ribs = name === 'fluted_glass';
-  const m = new T.MeshStandardNodeMaterial({ name, side: T.DoubleSide, transparent: true, depthWrite: false, roughness: 0.26 });
+  const m = new T.MeshStandardNodeMaterial({
+    name,
+    side: ribs ? T.FrontSide : T.DoubleSide, // one layer of ribs, the one towards the view
+    transparent: true,
+    depthWrite: false,
+    roughness: ribs ? 0.6 : 0.26,
+  });
   const across = p.x.add(p.z),
     angle = F.normalView.z.abs().clamp(0, 1);
   const edge = F.pow(F.float(1).sub(angle), 3);
@@ -591,12 +617,23 @@ function studioPane(name) {
       .add(lip.mul(0.4))
       .min(0.94);
     if (ribs) {
-      const phase = across.mul(83),
-        fadeAtDistance = F.float(1).sub(F.smoothstep(1.6, 4.6, F.fwidth(phase)));
-      const ridge = phase.sin().mul(fadeAtDistance).mul(0.5).add(0.5);
+      /* Each rib bends what it mirrors, so a reflection starts over at every one of them, and between two ribs runs a blue
+         groove. By the place across the mesh's own rib (blender/even_flutes.cjs), so shape and shade agree. From afar,
+         where a rib is finer than a pixel or two, all of it fades into its average, which keeps the glass quiet. */
+      const kept = F.smoothstep(0.16, 0.42, F.fwidth(across).div(cast.rib)).oneMinus();
+      const place = F.uv().x.sub(0.5).mul(2).mul(kept);
+      const bulge = place
+        .mul(place)
+        .oneMinus()
+        .sub(kept.oneMinus().mul(1 / 3)); // 1 along a rib's middle, 0 in the groove
+      const turned = F.cameraWorldMatrix.mul(F.vec4(0, 0, 1, 0)).xz;
+      const broken = sheen(F, place.mul(0.42), turned.x.add(turned.y));
       const frost = F.float(1).sub(F.smoothstep(0.32, 2.15, y));
-      m.opacityNode = frost.mul(ridge.mul(0.15).add(0.074)).add(0.015);
-      m.emissiveNode = blue.mul(0.24).add(ridge.mul(ridge).mul(0.42));
+      m.opacityNode = frost.mul(bulge.mul(-0.13).add(0.31)).add(broken.mul(0.16)).add(0.03);
+      m.emissiveNode = blue
+        .mul(0.26)
+        .add(bulge.mul(bulge).mul(0.3))
+        .add(F.vec3(0.84, 1, 1.12).mul(broken.mul(0.55)));
     }
   }
   return m;
@@ -622,11 +659,13 @@ function daylight(p) {
    without glass. A point on a wall takes the colour of the floor its light would have reached, if that light has been through the glass by
    then (it came through higher up than the point is) and the wall faces the sun. */
 function throughGlass(root) {
-  const panes = [];
+  const panes = [],
+    all = [];
   root.traverse(o => {
     const sky = o.isMesh && o.material.name === 'window';
     if (!sky && !(o.isMesh && o.material.name === 'glass')) return;
     const { min, max } = new T.Box3().setFromObject(o);
+    all.push({ min, max, sky });
     // a window lets the sun in only on the side it comes from (the office stands round the origin)
     const k = max.x - min.x > max.z - min.z ? 'z' : 'x';
     if (!sky || (min[k] + max[k]) * sunFall[k] < 0) panes.push({ min, max, sky });
@@ -638,7 +677,7 @@ function throughGlass(root) {
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.generateMipmaps = map.needsUpdate = true;
-  return (m, wall = false) => {
+  const through = (m, wall = false) => {
     const F = T.TSL,
       p = F.positionWorld;
     m.glassLight = map; // freed with the material
@@ -650,6 +689,42 @@ function throughGlass(root) {
     const faces = F.step(F.dot(F.normalWorld, F.vec3(sunFall.x, sunFall.y, sunFall.z)), -0.02);
     return F.mix(F.vec3(1), colour, behind.mul(faces));
   };
+  through.panes = all;
+  return through;
+}
+
+/* The glass walls and the windows mirrored in the polished floor, for its shader. The view has no perspective, so every pixel
+   looks the same way: the mirrored line of sight is followed to the plane of each pane, and what counts is how high up it
+   gets there. No second drawing of the room. Returns how much glass wall (x) and window (y) a pixel shows, 0 to 1. */
+function mirrored(F, p, panes) {
+  const look = F.cameraWorldMatrix.mul(F.vec4(0, 0, -1, 0)).xyz,
+    planes = new Map();
+  for (const { min, max, sky } of panes) {
+    const alongX = max.x - min.x > max.z - min.z,
+      [a, b] = alongX ? ['z', 'x'] : ['x', 'z'],
+      at = (min[a] + max[a]) / 2,
+      key = a + at.toFixed(2);
+    if (!planes.has(key)) planes.set(key, { alongX, at, spans: [] });
+    planes.get(key).spans.push([min[b], max[b], sky, min.y, max.y]);
+  }
+  let wall = F.float(0),
+    window = F.float(0);
+  for (const { alongX, at, spans } of planes.values()) {
+    const [here, beside] = alongX ? [p.y, p.x] : [p.x, p.y],
+      [ahead, aside] = alongX ? [look.z, look.x] : [look.x, look.z];
+    const run = F.float(at).sub(here).div(ahead.add(0.0001)),
+      height = run.mul(look.y.negate()),
+      place = beside.add(aside.mul(run)),
+      soft = height.abs().mul(0.09).add(0.012); // the higher up, the more the floor blurs it
+    const within = (v, from, to) =>
+      F.smoothstep(soft.negate(), soft, v.sub(from)).mul(F.smoothstep(soft.negate(), soft, F.float(to).sub(v)));
+    const fade = F.exp(height.max(0).mul(-1.35)).mul(F.step(0, height));
+    for (const [from, to, sky, low, high] of spans) {
+      if (sky) window = F.max(window, within(place, from, to).mul(within(height, low, high)));
+      else wall = F.max(wall, within(place, from, to).mul(fade));
+    }
+  }
+  return F.vec2(wall, window);
 }
 
 // What the sun does not reach is lit by the sky and the cobalt around it: the baked shade was a neutral grey, which looked
@@ -665,6 +740,12 @@ function studioWall(map, tint, glass) {
   const bounce = F.mix(F.vec3(0.72, 0.78, 0.91), F.vec3(0.94, 0.956, 1), F.smoothstep(0.04, 2.9, y));
   const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
   m.colorNode = bounce.mul(value.min(1.19)).mul(skyShade(F, value)).add(daylight(F.positionWorld).mul(0.13));
+  // a skirting board: satin blue like the foot of the glass walls, with a fine light along its top
+  const soft = F.fwidth(y).mul(0.6).max(0.0005);
+  const board = F.smoothstep(soft.negate(), soft, y.sub(0.085)).oneMinus(),
+    lit = F.smoothstep(soft.negate(), soft, y.sub(0.077).abs().sub(0.004)).oneMinus();
+  const tone = F.mix(F.color(0x7ea4ee), F.color(0xc4dcff), F.smoothstep(0, 0.08, y)).mul(value.min(1.1).mul(0.35).add(0.68));
+  m.colorNode = F.mix(F.mix(m.colorNode, tone, board), F.vec3(0.8, 0.95, 1.1), lit.mul(0.75));
   if (glass) m.colorNode = m.colorNode.mul(glass(m, true));
   return m;
 }
@@ -797,10 +878,14 @@ function studioFloor(m, glass) {
   const detail = F.vec3(1).sub(stipple.mul(0.195));
   // The conductors are recessed artwork, never extra coplanar meshes.
   const { art, lamp } = floorLines(m, p, footprint);
-  const base = light
+  let base = light
     .mul(art)
     .mul(detail)
     .mul(glass ? glass(m) : 1);
+  if (glass) {
+    const seen = mirrored(F, p, glass.panes);
+    base = base.mul(F.mix(F.vec3(1), F.vec3(0.6, 0.74, 1.02), seen.x.mul(0.8))).add(F.vec3(0.05, 0.085, 0.11).mul(seen.y));
+  }
   m.emissiveNode = base;
   if (!REDUCE) {
     // Mint contacts keep their independent 2.5 second pulse.

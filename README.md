@@ -74,6 +74,8 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 
 Trong văn phòng cobalt, nắng đi qua vách kính nhuộm xanh sàn và tường phía sau: đậm nhẹ ở chân kính rồi tan dần vào nền trắng. Màu này được tính một lần lúc tải từ kích thước vách kính và hướng nắng (`glassLight` trong `studio-art.js`), nên mỗi điểm ảnh sàn chỉ đọc thêm một ảnh nhỏ. Kênh thứ tư của ảnh giữ độ cao mà nắng xuyên qua kính: mảng tường nào nắng chưa đi qua kính, hoặc quay lưng với nắng, thì không nhuộm. Cửa sổ ở phía nắng cũng nằm trong ảnh này, nên dưới sàn có vệt nắng xanh nhạt nằm gọn trong bóng khung cửa. Lớp bắt bóng (`shadowCatcher` trong `materials.js`) chỉ nhận bóng ở mặt quay về phía nắng: tường không đổ bóng, nên trước đó bóng khung cửa xuyên qua tường và hiện ở mặt trong.
 
+Gân của vách kính là lưới thật, rộng đều khoảng 42 mm, do `node blender/even_flutes.cjs <studio-shell.glb> <file-mới.glb>` dựng lại trong file vỏ phòng (chạy với `GT_MODULES` như `quad_levels.cjs`). Shader tô theo vị trí ngang của từng gân, nên vệt sáng gãy khúc ở mỗi gân; nhìn xa, gân tự mờ về màu trung bình để không nhiễu. Sàn phản chiếu nhẹ vách kính và cửa sổ (`mirrored` trong `studio.js`): góc nhìn không có phối cảnh nên chỉ cần tính tia phản chiếu tại điểm ảnh, không vẽ phòng thêm lần nào.
+
 Bóng nướng sẵn trên sàn và tường ngả xanh trời, sáng hơn một chút ở chỗ tối (`skyShade`), phần được nắng giữ nguyên trắng. Thảm có viền may, một đường kẻ nhạt và sợi dệt đổi chiều theo ô, tính ngay tại điểm ảnh (`woven`); sợi tự mờ đi khi nhỏ hơn điểm ảnh nên nhìn xa không nhấp nháy.
 
 Bàn họp, bàn giám đốc và lưng các màn hình dùng chung lớp hoàn thiện với dãy bàn làm việc (`casework` trong `app/js/stage/studio.js`).
