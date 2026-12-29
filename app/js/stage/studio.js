@@ -97,6 +97,8 @@ function finish(model, name) {
   }
   if (model === 'bk-whiteboard' && /metal|aluminum|adjustment/i.test(name)) return 0x5380da;
   if (model === 'bk-notebook' && /pen/i.test(name)) return 0xff8c61;
+  if (model === 'bk-mesh-tray' && /folder|tray/.test(name)) return /folder/.test(name) ? 0x7eaaf8 : 0xb7d0fb;
+  if (model === 'bk-led-lamp') return 0xa9c8fb;
   if (model === 'bk-notebook' || model === 'bk-calculator') return 0x92bdfa;
   if (/keyboard/.test(model) && /keys|keyboard|mouse/i.test(name)) return 0x93c2ff;
   if (/stand|frame|silver/i.test(name) && /apple-imac|mac-studio/.test(model)) return 0xd6e7ff;
@@ -232,7 +234,7 @@ function studioMaterials(root, model = '', kept = null) {
       mat.emissiveNode = F.vec3(0.46, 0.79, 1.1).mul(edge.mul(band).mul(0.28));
       mat.roughness = 0.37;
     }
-    Object.assign(mat, casework(model, m.name));
+    Object.assign(mat, casework(model, m.name) || deskThing(model, m.name));
     finishes.set(m, mat);
     if (key !== null) kept.set(key, mat);
     return mat;
@@ -303,8 +305,11 @@ function casework(model, name) {
       .sub(F.smoothstep(0.004, 0.013, off.abs()))
       .mul(F.step(0.74, p.y))
       .mul(flat);
+    // a sky-blue border on the top: white on a white floor, the far edges of the table were lost
+    const rim = F.float(1).sub(F.smoothstep(0.012, 0.02, F.min(F.float(0.8).sub(x), F.float(1.6).sub(z))));
+    const edged = F.mix(top, F.color(0x9cc3ff), rim);
     return {
-      colorNode: F.mix(F.mix(leg, top, F.step(0.7215, p.y)), blue, side),
+      colorNode: F.mix(F.mix(leg, edged, F.step(0.7215, p.y)), blue, side),
       emissiveNode: light.add(F.vec3(0.3, 0.55, 0.8).mul(line.mul(0.5))),
       roughness: 0.37,
     };
@@ -343,6 +348,112 @@ function casework(model, name) {
       emissiveNode: F.vec3(0.76, 0.94, 1).mul(flare),
       metalness: 0.22,
       roughness: 0.31,
+    };
+  }
+  return null;
+}
+
+/* The small things on the desks and the counter's lip. White paper on a white desk was a blank shape, and the tablet a blue
+   plate. All of it is worked out at the pixel from where it lies in the model, in metres: no picture is loaded, and what
+   is finer than a pixel fades into its average, so nothing flickers from afar. */
+function deskThing(model, name) {
+  const F = T.TSL,
+    p = F.positionGeometry;
+  const within = (d, soft) => F.float(1).sub(F.smoothstep(soft.negate(), soft, d)); // d: metres outside a shape
+  const box = (q, x, y, w, h, r) => {
+    const o = q
+      .sub(F.vec2(x, y))
+      .abs()
+      .sub(F.vec2(w / 2 - r, h / 2 - r));
+    return o.max(0).length().add(F.max(o.x, o.y).min(0)).sub(r);
+  };
+  const pile = model === 'paper-piles-pile-5';
+  if (pile || (model === 'bk-mesh-tray' && /^(stack_paper|paperA4)/.test(name))) {
+    if (name !== 'paper_txt') {
+      // sheets on sheets: a line every few of them, and deeper in tone towards the desk
+      const pitch = 0.0026,
+        near = F.float(1).sub(F.smoothstep(pitch * 0.3, pitch * 0.7, F.fwidth(p.y).max(0.00001)));
+      const between = p.y.div(pitch).fract().sub(0.5).abs().mul(2).pow2();
+      const depth = pile ? F.smoothstep(0, 0.033, p.y) : F.float(0.8);
+      return {
+        colorNode: F.mix(F.color(0xaac6f5), F.color(0xf8fbff), depth).mul(between.sub(0.33).mul(near).mul(0.17).oneMinus()),
+      };
+    }
+    // the top sheet, printed: a heading, a picture and lines of text; `q` is metres from its middle, along its own sides
+    const o = p.xz.sub(F.vec2(-0.0014, -0.0019)),
+      q = F.vec2(F.dot(o, F.vec2(0.9949, 0.1004)), F.dot(o, F.vec2(0.1004, -0.9949)));
+    const pixel = F.fwidth(q),
+      soft = F.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
+    const pitch = 0.0092,
+      row = q.y.div(pitch).floor(),
+      wide = row.mul(12.9898).sin().mul(43758.5453).fract().mul(0.05); // how much shorter this line is
+    const across = q.y.div(pitch).fract().sub(0.5).abs().mul(pitch);
+    const near = F.float(1).sub(F.smoothstep(pitch * 0.25, pitch * 0.6, soft));
+    const ink = F.mix(F.float(0.3), within(across.sub(0.0014), soft), near);
+    const text = within(F.max(q.x.abs().sub(0.08), q.x.sub(F.float(0.08).sub(wide))), soft)
+      .mul(within(q.y.add(0.015).abs().sub(0.11), soft))
+      .mul(ink)
+      .mul(F.step(0.5, row.div(6).fract().mul(6))); // every sixth line is left out
+    const photo = within(box(q, 0.042, 0.055, 0.076, 0.056, 0.004), soft),
+      margin = within(box(q, 0.042, 0.055, 0.09, 0.07, 0.004), soft);
+    const sky = F.mix(F.color(0x5b8df5), F.color(0xbfe6ff), F.smoothstep(0.03, 0.08, q.y));
+    const white = F.color(0xf8fbff);
+    const page = F.mix(F.mix(white, F.color(0x7f9fe0), text), white, margin);
+    return {
+      colorNode: F.mix(F.mix(page, sky, photo), F.color(0x3f6bee), within(box(q, -0.046, 0.121, 0.068, 0.011, 0.003), soft)),
+      roughness: 0.6,
+    };
+  }
+  if (model === 'bk-ip-phone') {
+    // pale keys and a small lit display on the slope beside the handset: `rise` is metres above it, `q` lies along it
+    const slope = F.vec3(0, 0.794, 0.608),
+      rise = F.dot(p, slope).sub(0.0656),
+      q = F.vec2(p.x, p.y.mul(0.608).sub(p.z.mul(0.794)));
+    const pixel = F.fwidth(q),
+      soft = F.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
+    const beside = F.step(0.002, p.x)
+      .mul(F.step(-0.038, q.y))
+      .mul(F.step(0.95, F.dot(F.normalGeometry, slope)));
+    const keys = F.step(0.0016, rise).mul(F.step(rise, 0.0045)).mul(beside);
+    const display = within(box(q, 0.0965, 0.0547, 0.157, 0.0165, 0.003), soft).mul(beside);
+    const lit = F.mix(F.color(0x2a62ee), F.color(0x9fe4ff), F.smoothstep(0.02, 0.17, p.x));
+    return {
+      colorNode: F.mix(F.mix(F.color(0xa0c9ff), F.color(0xe9f3ff), keys), lit.mul(0.3), display),
+      emissiveNode: lit.mul(display).mul(0.7),
+      roughness: 0.45,
+    };
+  }
+  if (model === 'bk-ipad-stand' && /^Cube/.test(name)) {
+    // a landscape on the glass, in the blues of the screen in the meeting room
+    const q = F.vec2(p.x, p.y.add(p.z).mul(Math.SQRT1_2).sub(0.0912)),
+      pixel = F.fwidth(q),
+      soft = F.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
+    const front = F.step(0.6, F.normalGeometry.y.sub(F.normalGeometry.z).mul(Math.SQRT1_2));
+    const shown = within(box(q, 0, 0, 0.262, 0.197, 0.007), soft).mul(front),
+      glass = within(box(q, 0, 0, 0.274, 0.209, 0.012), soft).mul(front);
+    const hill = (height, sway, turn, phase) => within(q.y.sub(q.x.mul(turn).add(phase).sin().mul(sway)).sub(height), soft);
+    const sky = F.mix(F.color(0xc8f2ff), F.color(0x3d7df6), F.smoothstep(-0.03, 0.1, q.y));
+    const sun = within(q.sub(F.vec2(0.055, 0.035)).length().sub(0.019), soft);
+    const far = F.mix(F.mix(sky, F.color(0xf6fdff), sun), F.color(0x6ca4fb), hill(-0.012, 0.016, 27, 0.4));
+    const view = F.mix(far, F.color(0x1f4fe0), hill(-0.048, 0.013, 21, 2.6));
+    return {
+      colorNode: F.mix(F.mix(F.color(0xdbe9ff), F.color(0x16307c), glass), view.mul(0.18), shown),
+      emissiveNode: view.mul(shown).mul(0.82),
+      roughness: 0.24,
+    };
+  }
+  if (model === 'kit-reception' && /Beige/.test(name)) {
+    // the lip in front: white above, sky blue below, and the thin light of the panel under it along its lower edge
+    const side = F.float(1).sub(F.normalWorld.y.abs()).mul(F.step(0.8, p.y));
+    const tone = F.mix(F.color(0xa6c8ff), F.color(0xffffff), F.smoothstep(0.87, 1.07, p.y));
+    const light = F.float(1).sub(F.smoothstep(0.004, 0.014, p.y.sub(0.872).abs()));
+    return {
+      colorNode: F.mix(F.color(0xf2f6ff), tone, side),
+      emissiveNode: tone
+        .mul(0.2)
+        .add(F.vec3(0.46, 0.79, 1.1).mul(light.mul(0.4)))
+        .mul(side),
+      roughness: 0.42,
     };
   }
   return null;
