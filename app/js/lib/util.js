@@ -25,6 +25,9 @@ const untilAbort = (promise, signal) =>
     ? Promise.resolve()
     : Promise.race([promise, new Promise(res => signal.addEventListener('abort', res, { once: true }))]);
 const str = (v, n) => (typeof v === 'string' ? v : v == null ? '' : String(v)).trim().slice(0, n);
+const SAY_MAX = 400; // a line someone says is kept whole up to here (they are asked for 22 words)
+// how long a line stays up: long enough to read it
+const readMs = text => clamp(1300 + text.length * 45, 2000, 12000);
 const dayStart = () => {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
@@ -37,4 +40,4 @@ const when = ts => {
   return isNaN(d) ? '' : `${p2(d.getHours())}:${p2(d.getMinutes())}, ${dayMonth(d)}`;
 };
 
-export { REDUCE, clamp, dayMonth, dayStart, ease, lerp, sleep, str, untilAbort, when };
+export { REDUCE, SAY_MAX, clamp, dayMonth, dayStart, ease, lerp, readMs, sleep, str, untilAbort, when };

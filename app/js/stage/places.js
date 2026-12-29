@@ -131,10 +131,5 @@ function claim(id, kind, from, ok) {
 function release(id) {
   for (const [k, v] of held) if (v === id) held.delete(k);
 }
-// the others at a spot of the same kind within a few metres (two at the coffee machine talk)
-const sharing = (id, p) =>
-  [...held]
-    .filter(([k, v]) => v !== id && places().some(q => q.id === k && q.kind === p.kind && Math.hypot(q.x - p.x, q.z - p.z) < 3))
-    .map(([, v]) => v);
 
-export { claim, kinds, places, release, sharing, spareSeats };
+export { claim, kinds, places, release, spareSeats };

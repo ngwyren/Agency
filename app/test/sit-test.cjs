@@ -299,7 +299,7 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
             issues.push(id + ' needs a distinct tinted visor');
           lenses.add(tint.Visor);
         }
-        // Check the actual markers, including visits and hand-ins. Every hop
+        // Check the actual markers, including hand-ins. Every hop
         // between two designated stops must exist in the painted network.
         const { spans, tiles, tracks, spacing } = await import('/js/stage/studio-routes.js');
         const { pitch, columns, rows, offset } = tiles;
@@ -346,13 +346,7 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
           if (orange && (key(points[0]) !== key(points.at(-1)) || Math.abs(metres - 2 * spacing) > 1e-5))
             issues.push('discontinuous orange loop');
         }
-        const stops = [
-          ...ids.map(d.homeOf),
-          ...meeting.map(id => d.meetSpot(id)),
-          ...d.places(),
-          G.anchors.STAND_Report,
-          ...ids.map(id => G.nav.visitStop(id, d.seatOf(id))),
-        ];
+        const stops = [...ids.map(d.homeOf), ...meeting.map(id => d.meetSpot(id)), ...d.places(), G.anchors.STAND_Report];
         const unique = [...new Map(stops.map(p => [key(p), p])).values()];
         for (const a of unique)
           for (const b of unique) {

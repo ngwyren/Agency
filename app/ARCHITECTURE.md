@@ -55,7 +55,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `team/roles.js` | Vai trò từng người (`ROLE`) và luật chung (`RULES`) gửi cho Claude. |
 | `team/knowledge.js` | Nội dung mặc định của kho kiến thức và các việc gợi ý. |
 | `team/mechanics.js` | Quy luật văn phòng (`MECH_DEFS`): đi lại, lúc rảnh, chuyển động, hiệu ứng, kèm giới hạn và mặc định. |
-| `team/life.js` | Dữ liệu đời sống văn phòng: nhu cầu, việc lúc rảnh và điểm của từng việc, loại chỗ nghỉ, câu nói (cả lúc cáu, thở dài), ứng dụng trên màn hình từng người, kiểu gõ phím từng người (`TYPING`), dáng đi từng người (`WALKS`). |
+| `team/life.js` | Dữ liệu đời sống văn phòng: nhu cầu, việc lúc rảnh và điểm của từng việc, loại chỗ nghỉ, ứng dụng trên màn hình từng người, kiểu gõ phím từng người (`TYPING`), dáng đi từng người (`WALKS`). |
 | `team/growth.js` | Tự học: điểm kinh nghiệm cho từng loại việc, cấp và danh hiệu, độ thạo (`skillOf`). |
 | `state.js` | Trạng thái sống: `S` (việc, lưu trữ, tab), `A` (từng người), `Stage`. |
 | `stage/stub.js` | Văn phòng thay thế khi không có 3D. |
@@ -109,7 +109,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `feelings.js` | Thỉnh thoảng một hành động cảm xúc: vươn vai, ngủ gật, cáu đập bàn (đồ trên bàn nảy lên), giậm chân, thở dài, xoay ghế khi xong việc, nghịch ghế. |
 | `movement.js` | Mỗi người mỗi khung hình: né nhau, giữ khoảng cách, đi, ngồi, gõ phím, ăn mừng. Đi thì tăng tốc vài bước đầu và chậm dần ở nửa mét cuối; quay người theo lò xo tắt dần, quay đón trước góc rẽ. Lách qua người đang đứng mà sau lưng là đồ đạc thì người đứng tránh sang. Người đang ngồi xuống hay đứng dậy không tránh được (ghế còn kéo ra sau lưng), nên ai đi tới mà bước tiếp sẽ lấn vào họ thì đứng chờ họ xong, tối đa 3 giây (trước đây có lần một người lách sát 0,37 m sau lưng người đang ngồi xuống ở lối hẹp sau hàng ghế phòng họp). Né người khác mà đi lệch qua một điểm rẽ (vd. ở khung cửa) thì đi tiếp tới điểm sau nếu nhìn thẳng thấy nó, không quay lại điểm đã qua. |
 | `errands.js` | Đi đâu đó: về bàn, đi cả nhóm không va nhau (lịch tính cả lúc tăng tốc, giảm tốc, `walkCurve`), chỗ họp. |
-| `life.js` | Đời sống văn phòng: nhu cầu (năng lượng, căng thẳng, giao tiếp), chọn việc lúc rảnh theo điểm, nghỉ khi căng thẳng, sang bàn bàn bạc; có việc thì bỏ ngay để làm. Chỗ nghỉ được xin qua `placeFor`: một người chỉ nhận chiếc ghế mà thân mình ngồi lọt (`suits` của `seatfit.js`). |
+| `life.js` | Đời sống văn phòng: nhu cầu (năng lượng, căng thẳng, giao tiếp), chọn việc lúc rảnh theo điểm, nghỉ khi căng thẳng; có việc thì bỏ ngay để làm. Chỗ nghỉ được xin qua `placeFor`: một người chỉ nhận chiếc ghế mà thân mình ngồi lọt (`suits` của `seatfit.js`). |
 | `places.js` | Chỗ nghỉ dạng Smart Object: mỗi chỗ ghi nó dùng để làm gì (cà phê, nghỉ, ăn nhẹ, đọc sách), mỗi lúc một người giữ; `claim` nhận thêm một điều kiện của người xin (ghế có vừa người không). Danh sách ghế trống được tính một lần rồi nhớ; chỉ tính lại khi có thêm khối thế thân của đồ đạc (thứ tia dò chạm vào). |
 | `screen-apps.js` | Phần mềm trên màn hình khi team làm video cho đoạn chat: trang tra cứu, bảng ý tưởng, kịch bản, storyboard, dựng video có timeline. Nội dung lấy từ bản ghi của việc. |
 | `tv.js` | Màn hình phòng họp: đang họp thì hiện đúng cuộc họp đó (việc đang bàn, đã họp bao lâu, câu vừa nói và hai câu trước, ai đang nghĩ, đang nói, đã nói), không họp thì về ảnh nền. Vẽ lại tối đa hai lần một giây, không cùng khung hình với màn hình máy tính. |
@@ -245,11 +245,11 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
   - Thẻ thông tin hiện ba thanh này. Mặt nhân vật cũng thể hiện: mệt thì mí nặng và ngáp, căng thẳng thì mí căng.
 - **Chọn việc.** Người đang rảnh chấm điểm từng việc theo mức nó giúp nhu cầu lúc này, rồi chọn một trong hai việc điểm cao nhất. Điểm tăng nhanh hơn nhu cầu, nên nhu cầu gấp nhất thắng rõ. Việc vừa làm bị trừ điểm.
   - Ở bàn: đọc tài liệu (màn hình mở trang về một mảng việc của người đó) hoặc ngồi tại bàn.
-  - Đi ra ngoài: pha cà phê, nghỉ trên sofa khi căng thẳng, ăn nhẹ ở pantry, đọc sách ở kệ, sang bàn đồng nghiệp bàn bạc.
+  - Đi ra ngoài: pha cà phê, nghỉ trên sofa khi căng thẳng, ăn nhẹ ở pantry, đọc sách ở kệ.
   - Căng thẳng trên 0,8 hoặc năng lượng dưới 0,15 thì bỏ việc ở bàn, đi nghỉ ngay.
 - **Smart Object.** `stage/places.js` lấy chỗ nghỉ từ điểm neo `POI_` và các ghế, sofa không phải bàn hay ghế họp. Mỗi chỗ có loại (cà phê, nghỉ, pantry, đọc sách), theo tên và khu vực. Phải giữ chỗ trước khi đi, nên hai người không bao giờ đi tới cùng một ghế.
 - **StateTree.** Mỗi việc đi qua các bước: đi tới, ở đó, về bàn. Có việc thật thì mọi việc khác dừng ngay, người đó về bàn làm việc. Việc thật là bước của một task, cuộc họp, hoặc lúc mang báo cáo. Ai bị đưa đi chỗ khác thì bỏ việc đang làm.
-- **Nói chuyện.** Hai người ở máy cà phê có thể trao đổi vài câu. Người sang bàn đồng nghiệp hỏi về một mảng việc của người kia, người kia trả lời. Phòng họp chỉ có người khi có việc thật.
+- **Nói chuyện.** Chữ trong bong bóng là nguyên văn lời agent, không có câu soạn sẵn: câu nói trong cuộc họp (`meeting.js`, hoặc bản ghi từ chat), và câu mở đầu của bài khi nộp việc hay đưa báo cáo (`sayOpening` trong `runner.js`). Câu dài thì để lâu hơn cho kịp đọc (`readMs`). Lúc rảnh không ai nói gì, và phòng họp chỉ có người khi có việc thật.
   - Câu nói chỉ có tên mảng việc, không có số liệu hay tên khách.
   - Nói thì miệng mấp máy theo chữ, người nghe quay sang nhìn.
 - **Giới hạn.** Cùng lúc tối đa 3 người ra khỏi bàn, 2 người khi đang có task. Hai người không đứng dậy cùng một lúc. Tắt "Ra pantry, sofa khi rảnh" trong quy luật thì ai đang ngoài bàn về bàn hết.

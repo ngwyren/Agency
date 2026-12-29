@@ -19,10 +19,8 @@ import { puff } from './particles.js';
 import { handTo, holdPose, turnWorld } from './reach.js';
 import { S, working } from '../state.js';
 import { skillOf } from '../team/growth.js';
-import { FEEL_LINES } from '../team/life.js';
 
 const TAU = Math.PI * 2;
-const pick = a => a[Math.floor(Math.random() * a.length)];
 const between = (a, b) => a + Math.random() * (b - a);
 const ease = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 // 0 → 1 over [a, b], 1 → 0 over [c, d]
@@ -50,7 +48,7 @@ function feelOf(c) {
 const seatedAtDesk = c => c.spot === 'desk' && !c.path && c.w.sit > 0.9 && c.tw.sit > 0.5;
 const onSwivel = c => !!(c.ch && c.ch.phase === 'sat');
 const handsFree = c => c.w.type < 0.15 && c.tw.type < 0.5;
-const quiet = (c, fnow) => fnow >= c.talkUntil && c.w.cheer < 0.05 && !c.talkTo; // on the speech clock (api.say)
+const quiet = (c, fnow) => fnow >= c.talkUntil && c.w.cheer < 0.05; // on the speech clock (api.say)
 function may(c, f, name, now, chance) {
   if ((f.wait[name] || 0) > now) return false;
   const K = KINDS[name],
@@ -110,7 +108,6 @@ function feelTick(c, dt, now) {
         c.face && (c.face.yawn = fnow + 500);
       } else if (free && n.stress > 0.6 && may(c, f, 'sigh', now)) {
         begin(c, f, 'sigh', now, { mood: 'stressed' });
-        api.say(c.id, pick(FEEL_LINES.sigh), 'say', 1500);
       } else if (free && swivel && !working(c.st) && !c.deskWork && may(c, f, 'fidget', now))
         begin(c, f, 'fidget', now, { dir: Math.random() < 0.5 ? -1 : 1 });
     }
@@ -159,12 +156,10 @@ function startAngry(c, f, now) {
   const ch = c.ch && onSwivel(c) ? c.ch.ch : null;
   begin(c, f, 'angry', now, { hit: {}, mood: 'angry', after: 'angry' });
   if (ch) ch.back0 = ch.back;
-  api.say(c.id, pick(FEEL_LINES.angry), 'say', 1500);
   steam(c, 3);
 }
 function startStomp(c, f, now) {
   begin(c, f, 'stomp', now, { hit: {}, mood: 'angry', after: 'angry' });
-  api.say(c.id, pick(FEEL_LINES.angry), 'say', 1500);
 }
 function startDoze(c, f, now) {
   begin(c, f, 'doze', now, { nods: 1 + (Math.random() < 0.45 ? 1 : 0), nod: 0, phase: 'sink', at: now, mood: 'sleepy' });
@@ -179,7 +174,7 @@ function dozeTick(c, f, a, t, now, fnow) {
   if (a.phase === 'sink' && s > 2.6) [a.phase, a.at, a.hold] = ['deep', now, between(2, 4)];
   else if (a.phase === 'deep' && s > a.hold) {
     [a.phase, a.at] = ['jerk', now];
-    api.say(c.id, '!', 'say', 700);
+    api.say(c.id, null); // the z's end
     if (c.face) c.face.surprised = fnow;
     c.sqv += 1.8;
     if (ch) ch.back0 = ch.back;

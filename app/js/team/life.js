@@ -29,57 +29,44 @@ const JOLT = {
   wait: { stress: 0.02 }, // waiting on someone else
 };
 
-/* What a person can do when free. where: the kind of place (see PLACE_KINDS) or 'desk' / 'colleague'.
-   gives: the change to each need over the whole activity. secs: how long it lasts (a range). barks: said on the way. */
+/* What a person can do when free. where: the kind of place (see PLACE_KINDS) or 'desk'.
+   gives: the change to each need over the whole activity. secs: how long it lasts (a range). */
 const ACTIVITIES = {
   coffee: {
     label: 'Pha cà phê',
     where: 'coffee',
     secs: [9, 15],
-    gives: { energy: 0.45, stress: -0.08, social: 0.05 },
-    barks: ['Đi pha ly cà phê đã', 'Nạp chút năng lượng', 'Ai uống cà phê không?'],
+    gives: { energy: 0.45, stress: -0.08, social: 0.15 },
   },
   rest: {
     label: 'Nghỉ ngơi cho bớt căng',
     where: 'rest',
     secs: [16, 26],
     gives: { stress: -0.5, energy: 0.12 },
-    barks: ['Phù, căng quá, nghỉ chút đã', 'Ngồi thở một lát cho đầu óc thoáng', 'Nghỉ năm phút rồi làm tiếp'],
   },
   pantry: {
     label: 'Ăn nhẹ ở pantry',
     where: 'pantry',
     secs: [12, 20],
-    gives: { energy: 0.3, stress: -0.15, social: 0.15 },
-    barks: ['Xuống pantry ăn chút gì', 'Đói rồi, đi kiếm đồ ăn nhẹ'],
+    gives: { energy: 0.3, stress: -0.15, social: 0.3 },
   },
   browse: {
     label: 'Đọc sách, nhìn ra cửa sổ',
     where: 'browse',
     secs: [10, 18],
     gives: { stress: -0.2, energy: 0.05 },
-    barks: ['Đổi gió chút', 'Đọc vài trang cho thư giãn'],
-  },
-  chat: {
-    label: 'Bàn bạc với đồng nghiệp',
-    where: 'colleague',
-    secs: [10, 16],
-    gives: { social: 0.45, stress: -0.1 },
-    barks: [],
   },
   research: {
     label: 'Đọc tài liệu, nghiên cứu',
     where: 'desk',
     secs: [14, 28],
     gives: { energy: -0.04, social: -0.02 },
-    barks: [],
   },
   stay: {
     label: 'Ở bàn làm việc',
     where: 'desk',
     secs: [8, 16],
     gives: {},
-    barks: [],
   },
 };
 
@@ -90,7 +77,6 @@ const SCORE = {
   rest: n => 1.4 * n.stress ** 2 + 0.02,
   pantry: n => 0.6 * (1 - n.energy) ** 2 + 0.3 * (1 - n.social) ** 2 + 0.02,
   browse: n => 0.4 * n.stress ** 2 + 0.05,
-  chat: n => 0.9 * (1 - n.social) ** 2 + 0.04,
   research: n => 0.2 + 0.12 * n.energy,
   stay: () => 0.18,
 };
@@ -106,16 +92,6 @@ const PLACE_KINDS = [
 // spare seats in these zones are someone's place of work, not a break spot
 const NOT_FOR_BREAKS = ['meet', 'staff', 'dir', 'you'];
 
-/* A few words two colleagues trade when one walks over to the other's desk ({t}: a kind of work the host does, from
-   SCREENS: never a figure or a viewer's name), and small talk at the coffee machine or the pantry. */
-const CHAT = {
-  open: ['Rảnh chút không, cho mình hỏi cái này', 'Đang làm gì đấy?', 'Xem giúp mình cái này với'],
-  topic: ['Mình hỏi chút về {t} nhé', 'Bên bạn có gì mới về {t} không?', 'Cùng xem lại phần {t} chút nhé'],
-  reply: ['Ừ, để mình gửi qua cho', 'Gần xong rồi, chiều nhé', 'Được, mình xem ngay', 'Ok, cùng chốt luôn'],
-  close: ['Cảm ơn nha!', 'Vậy nhé, làm tiếp thôi', 'Ok, mình về bàn đây'],
-  small: ['Hôm nay nhiều việc ghê', 'Uống gì không, mình pha luôn', 'Làm xong phần này là nhẹ người', 'Nghỉ chút cho tỉnh'],
-  smallReply: ['Chuẩn luôn', 'Ừ, nghỉ chút rồi làm tiếp', 'Cho mình một ly với', 'Haha, cố lên'],
-};
 /* How each person types (stage/reach.js), so no two look alike at the keys. spread: each hand's distance from the keys'
    middle, as a share of their width; rate: keys a second for each hand; lift: how high a finger rises (m); hunch: how much
    further they lean in than their reach needs (radians); head: how far the head bows to the keys (radians); way:
@@ -150,12 +126,6 @@ const WALKS = {
   Trevor: { pace: 0.98, bounce: 0.013, double: 0.15, sway: 0.08, lean: 0, twist: 0.06 }, // easy-going, a little swagger
   You: { pace: 1, bounce: 0.012, double: 0, sway: 0.07, lean: 0.02, twist: 0.04 },
 };
-// said with a feeling that shows (stage/feelings.js): a temper lost, a sigh
-const FEEL_LINES = {
-  angry: ['Grrr!', 'Sao lại thế này!', 'Hừm!', 'Lại lỗi nữa à!'],
-  sigh: ['Haizz…', 'Phù…', 'Mệt ghê…'],
-};
-
 /* Each person's computer: the app their work lives in, the tabs or documents it shows when they research or browse, and
    the column heads of their sheets. Only names of kinds of work, never data. */
 const SCREENS = {
@@ -188,4 +158,4 @@ const SCREENS = {
   You: { app: 'inbox', title: 'Bàn duyệt', topics: ['Việc chờ duyệt'] },
 };
 
-export { ACTIVITIES, CHAT, DRIFT, FEEL_LINES, JOLT, NEEDS, TYPING, NOT_FOR_BREAKS, PLACE_KINDS, SCORE, SCREENS, WALKS };
+export { ACTIVITIES, DRIFT, JOLT, NEEDS, TYPING, NOT_FOR_BREAKS, PLACE_KINDS, SCORE, SCREENS, WALKS };

@@ -85,13 +85,6 @@ for (const row of [hall, back]) {
 }
 lane(at(-2, hall), at(-4, hall), at(-4, -7), [-2.925, rowAt(-7)]);
 
-// A visitor stops on the aisle behind the host, clear of their desk.
-function visitStop(host, desk) {
-  if (host === 'Michael') return { x: columnAt(-11), z: rowAt(-8) };
-  if (host === 'You') return { x: 0, z: 5.4 };
-  return { x: desk.x, z: rowAt(desk.z > 1 ? south : north) };
-}
-
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Two orange strips share a closed loop. The three blue branches are
@@ -183,7 +176,7 @@ function studioNav(nav) {
     if (distance(a, start.point) > 0.001) steps.push(start.point);
     return [a, ...steps.reverse()];
   }
-  return { ...nav, path, visitStop };
+  return { ...nav, path };
 }
 // Empty destinations end in a recessed contact, not a cut-off line.
 function wireEnds() {

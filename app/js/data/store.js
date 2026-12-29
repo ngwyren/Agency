@@ -2,7 +2,7 @@
 import { listenChat } from './chat.js';
 import { LIVE, PILL, newTask, setAgent } from '../agents/runner.js';
 import { isClean, toast } from '../lib/dom.js';
-import { str } from '../lib/util.js';
+import { SAY_MAX, str } from '../lib/util.js';
 import { S, Stage } from '../state.js';
 import { LESSONS_MAX, cleanGrowth } from '../team/growth.js';
 import { BRAIN_FIELDS } from '../team/knowledge.js';
@@ -120,7 +120,7 @@ function unpack(o) {
       questions: (o.plan.questions || []).map(q => str(q, 260)),
       meeting: (o.plan.meeting || [])
         .filter(m => m && WHO[renamed(m.who)])
-        .map(m => ({ who: renamed(m.who), to: WHO[renamed(m.to)] ? renamed(m.to) : null, say: str(m.say, 240) })),
+        .map(m => ({ who: renamed(m.who), to: WHO[renamed(m.to)] ? renamed(m.to) : null, say: str(m.say, SAY_MAX) })),
       steps: o.plan.steps
         .filter(s => s && STAFF.includes(renamed(s.agent)))
         .map(s => {

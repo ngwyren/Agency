@@ -3,7 +3,7 @@
      { id, title, at: ms, status: planning | meeting | working | reviewing | review | done,
        people: { CJ: { st: idle | work | done | error, prog: 0..1, text, view } },
          text: what they are writing, view: the program on their screen and what is in it (stage/screen-apps.js)
-       meeting: [{ who, to, say }],  the lines so far: each is added when that person has thought and answered
+       meeting: [{ who, to, say }],  the lines so far, word for word: each is added when that person has thought and answered
        thinking: ['CJ'],             whose answer is being worked out at this moment
        since: ms }                   when the meeting began
    "meeting" brings Michael and those people to the meeting room. It runs in real time: a line is said when it comes in, in
@@ -11,7 +11,7 @@
    the team in the chat takes: they go back to their desks once the status has moved on and the last line is said.
    "review" waits for approval, "done" clears the HUD. A task inside the app (S.run) goes first. */
 import { setAgent } from '../agents/runner.js';
-import { clamp, sleep, str } from '../lib/util.js';
+import { SAY_MAX, clamp, readMs, sleep, str } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
 import { STAFF } from '../team/team.js';
 import { renderHud } from '../ui/hud.js';
@@ -37,7 +37,7 @@ function read(d) {
   const lines = (Array.isArray(d.meeting) ? d.meeting : [])
     .filter(m => m && who.includes(m.who) && str(m.say, 9))
     .slice(0, 80)
-    .map(m => ({ who: m.who, to: who.includes(m.to) ? m.to : null, say: str(m.say, 240) }));
+    .map(m => ({ who: m.who, to: who.includes(m.to) ? m.to : null, say: str(m.say, SAY_MAX) }));
   const thinking = d.status === 'meeting' && Array.isArray(d.thinking) ? who.filter(id => d.thinking.includes(id)) : [];
   return { id: str(d.id, 60), status: d.status, title: str(d.title, 120), people, lines, thinking, since: +d.since || 0 };
 }
@@ -113,7 +113,7 @@ async function meet(first) {
       said++;
       // long enough to read; shorter while others have already answered, so the room keeps up with the team
       const behind = S.chat.lines.length - said,
-        ms = clamp(1300 + l.say.length * 45, 2000, 5600) / (1 + 0.5 * Math.min(3, behind));
+        ms = readMs(l.say) / (1 + 0.5 * Math.min(3, behind));
       Stage.say(l.who, l.say, 'say', ms, l.to);
       showRoom();
       await sleep(ms + 250);

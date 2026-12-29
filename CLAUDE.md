@@ -84,7 +84,8 @@ Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Mich
 - **Họp theo thời gian thật.** Cuộc họp dài đúng bằng lúc các agent nghĩ và trả lời, không soạn sẵn cả cuộc họp rồi ghi một lần:
   1. Trước khi gọi agent, ghi `status: "meeting"`, `since`, và `thinking` là những người đang được gọi.
   2. Ai trả lời xong thì ghi ngay: thêm đúng câu của người đó vào cuối `meeting`, bỏ tên khỏi `thinking`. Người được hỏi thì thêm vào `thinking` rồi mới gọi.
-  3. Chỉ đổi `status` khi `thinking` đã trống và Michael đã chốt.
+  3. **Lời thoại là nguyên văn.** `say` chép y nguyên câu agent trả lời, không tóm tắt, không viết lại, không viết hộ. Vì vậy khi gọi agent vào họp, yêu cầu trả về đúng một câu nói tối đa 22 từ (và `to` nếu nói với một người). Ai không được gọi thì không có câu nào. Câu của Michael là câu Michael nói thật khi mở và chốt.
+  4. `people` có đủ người dự họp ngay từ lần ghi đầu. Chỉ đổi `status` khi `thinking` đã trống và Michael đã chốt.
   Màn hình trong phòng họp hiện đúng những gì có trong bản ghi này: việc đang họp, câu vừa nói, ai đang nghĩ, đã họp bao lâu.
 - `prog` là phần việc đã xong thật (số mục xong / tổng số mục), không đoán. Chỉ liệt kê người có tham gia.
 - `text` là đoạn thật người đó vừa viết (tối đa 900 ký tự, xuống dòng ngắn); màn hình máy tính của họ hiện 6–7 dòng cuối.

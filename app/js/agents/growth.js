@@ -5,7 +5,7 @@
 import { lessonPrompt } from './prompts.js';
 import { renamed, saveGrowth } from '../data/store.js';
 import { toast } from '../lib/dom.js';
-import { A, S, Stage } from '../state.js';
+import { S, Stage } from '../state.js';
 import { LESSONS_MAX, LESSON_LEN, TITLES, XP, freshGrowth, levelOf } from '../team/growth.js';
 import { TEAM } from '../team/team.js';
 import { renderCard } from '../ui/card.js';
@@ -83,11 +83,6 @@ async function reflect(task) {
   }
   if (!got.length) return;
   saveGrowth();
-  got.forEach(({ id }, k) =>
-    setTimeout(() => {
-      if (A[id].st === 'idle' || A[id].st === 'done') Stage.say(id, 'Rút kinh nghiệm cho lần sau', 'say', 2400);
-    }, 700 * k),
-  );
   toast(`Team vừa rút ra ${got.length} kinh nghiệm mới. Xem ở tab Team.`, 4500);
 }
 // the user deletes one lesson (Team tab)

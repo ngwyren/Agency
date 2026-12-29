@@ -578,7 +578,7 @@ function swivel(c, ch, dt) {
   if (o) {
     const p = at(ch, 0),
       a = wrap(Math.atan2(o.root.position.x - p.x, o.root.position.z - p.z) - ch.ys),
-      most = c.talkTo || c.spot === 'desk' ? 2 : 1.1; // in a meeting, neighbours sit close
+      most = c.spot === 'desk' ? 2 : 1.1; // in a meeting, neighbours sit close
     tt = clamp(a * 0.85, -most, most);
     // never into a neighbour: the body swings round with the seat
     for (const f of [1, 0.6, 0.3, 0]) {

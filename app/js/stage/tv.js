@@ -67,10 +67,16 @@ function meetingPicture(g, m, speaking, secs, beat) {
     g.textAlign = 'start';
     font(g, 9, 700);
     put(g, last.to ? `${last.who} → ${last.to}` : last.who, L + 37, top + 16, '#2f63e6');
-    font(g, 12.5, 600);
-    wrap(g, last.say, R - L - 48, Math.floor((133 - top - 20) / 14.5)).forEach((t, i) =>
-      put(g, t, L + 37, top + 31 + i * 14.5, NAVY),
-    );
+    // the whole of it, as said: a long one in smaller letters
+    let px = 12.5,
+      said = [];
+    for (; ; px -= 1) {
+      font(g, px, 600);
+      const room = Math.floor((133 - top - 20) / (px * 1.16));
+      said = wrap(g, last.say, R - L - 48, px > 6.5 ? 99 : room);
+      if (said.length <= room) break;
+    }
+    said.forEach((t, i) => put(g, t, L + 37, top + 18.5 + px + i * px * 1.16, NAVY));
   } else {
     font(g, 12.5, 600);
     put(g, secs === null ? 'Chờ mọi người ngồi vào bàn' : 'Chưa ai nói', L + 12, top + 25, NAVY);

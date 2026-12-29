@@ -1,14 +1,11 @@
-/* Who someone is talking with. Two people in a conversation face each other: a chat at a colleague's desk, a word at the
-   coffee machine (life.js sets talkTo on both), Michael handing you the report; in the meeting room everyone turns to
-   whoever is speaking. The eyes and head go to them (face.js), a standing body turns to them (here) and a swivel chair
-   turns its sitter toward them (chairs.js). */
+/* Who someone is talking with. Two people in a conversation face each other: Michael handing you the report; in the meeting
+   room everyone turns to whoever is speaking. The eyes and head go to them (face.js), a standing body turns to them (here)
+   and a swivel chair turns its sitter toward them (chairs.js). */
 import { angLerp, chars } from './characters.js';
 import { clock } from './clock.js';
 
 // the person c is talking with or listening to now, or null
 function partnerOf(c) {
-  const o = c.talkTo && chars[c.talkTo];
-  if (o) return o;
   if (c.id === 'Michael' && c.spot === 'report') return chars.You || null;
   const m = chars.Michael;
   if (c.id === 'You' && m && m.spot === 'report' && !m.path) return m;
@@ -44,21 +41,4 @@ function faceTalker(c) {
   }
 }
 
-// a chat or a word in passing is over: neither talks to the other any more
-function untalk(id) {
-  const c = chars[id];
-  if (!c || !c.talkTo) return;
-  const o = chars[c.talkTo];
-  if (o && o.talkTo === id) o.talkTo = null;
-  c.talkTo = null;
-}
-function talkWith(a, b) {
-  untalk(a);
-  untalk(b);
-  if (chars[a] && chars[b]) {
-    chars[a].talkTo = b;
-    chars[b].talkTo = a;
-  }
-}
-
-export { faceTalker, partnerOf, talkWith, untalk };
+export { faceTalker, partnerOf };

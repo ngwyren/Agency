@@ -5,7 +5,7 @@
    and it is over when nobody has anything left to work out.
    A person whose call fails passes: the work itself will tell what is wrong. */
 import { meetPrompt } from './prompts.js';
-import { str } from '../lib/util.js';
+import { SAY_MAX, str } from '../lib/util.js';
 
 const AT_ONCE = 2; // as many calls at a time as the steps of a task get
 
@@ -50,7 +50,7 @@ async function holdMeeting({ task, sample, signal, say, thinks }) {
     thinks([...thinking]);
     const next = queue.shift();
     if (next) next();
-    const words = str(r && r.say, 240);
+    const words = str(r && r.say, SAY_MAX);
     if (!words || signal.aborted) return null;
     const to = r.to !== id && there.includes(r.to) ? r.to : null;
     return { line: { who: id, to: asked ? asked.who : to, say: words }, asks: kind === 'turn' && r.ask === true && to };
@@ -67,7 +67,12 @@ async function holdMeeting({ task, sample, signal, say, thinks }) {
   }
   const wakeAll = () => queue.splice(0).forEach(next => next());
   signal.addEventListener('abort', wakeAll, { once: true });
-  opening.forEach(speak);
+  if (opening.length) opening.forEach(speak);
+  else {
+    // his plan came without one: he thinks of it now
+    const first = await think('Michael', 'open');
+    if (first) speak(first.line);
+  }
   await Promise.all(staff.map(turn));
   await floor;
   const end = await think('Michael', 'close');

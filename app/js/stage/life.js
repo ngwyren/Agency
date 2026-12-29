@@ -2,35 +2,29 @@
    - Needs (energy, stress, social; team/life.js) drift with what someone is doing: work tires and stresses, a meeting is
      company, a break restores. A failed step adds stress, a hand-in takes a little off. The face shows them (face.js).
    - When free, a person weighs every option by how much it would help right now (utility, as in The Sims) and picks one
-     of the best two: research at the desk, a coffee, a rest on a sofa when stressed, a bite at the pantry, a browse at the
-     shelf, or a word with a colleague at their desk. What was just done counts for less, so nobody loops on one thing.
+     of the best two: research at the desk, a coffee, a rest on a sofa when stressed, a bite at the pantry or a browse at
+     the shelf. What was just done counts for less, so nobody loops on one thing.
    - Each option runs as a small state machine (go, at, back: a StateTree's states), claims its spot first (places.js:
      Smart Objects), and gives way at once when work arrives: a task's steps, meetings and hand-ins always win.
-   - Nobody meets in the meeting room on their own: a meeting there is always a real one (agents/meeting.js, data/chat.js).
+   - Nobody says a word here. What is said in the office is what the agents really said or wrote (agents/runner.js,
+     agents/meeting.js, data/chat.js), so nobody walks over for a talk, or meets, without one of those behind it.
    A few people at most are away at a time, and two never leave in the same instant. */
 import { REDUCE, clamp } from '../lib/util.js';
 import { chars } from './characters.js';
 import { G, api } from './core.js';
-import { goHome, goTo, seatOf } from './errands.js';
+import { goHome, goTo } from './errands.js';
 import { selId } from './input.js';
 import { MECH } from './mechanics.js';
-import { claim, kinds, release, sharing } from './places.js';
+import { claim, kinds, release } from './places.js';
 import { suits } from './seatfit.js';
-import { talkWith, untalk } from './talk.js';
 import { S, working } from '../state.js';
 import { skillOf } from '../team/growth.js';
-import { ACTIVITIES, CHAT, DRIFT, JOLT, NEEDS, SCORE, SCREENS } from '../team/life.js';
+import { ACTIVITIES, DRIFT, JOLT, NEEDS, SCORE, SCREENS } from '../team/life.js';
 import { STAFF } from '../team/team.js';
 
 const PEOPLE = ['Michael', ...STAFF];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const between = ([a, b]) => a + Math.random() * (b - a);
-// one of the kinds of work on someone's screen, as words inside a sentence
-const topicOf = id => {
-  const t = pick((SCREENS[id] && SCREENS[id].topics) || ['việc đang làm']);
-  return /^\p{Lu}\p{Ll}/u.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
-};
-const line = (list, id) => pick(list).replace('{t}', topicOf(id));
 // the pause at the desk before thinking again (MECH.every: the rule "how often someone gets up")
 const gap = () => MECH.every * 1000 * (0.15 + Math.random() * 0.3);
 
@@ -75,13 +69,12 @@ function lifeState(id, prev, st) {
   if (j) for (const k in j) c.needs[k] = clamp(c.needs[k] + j[k] * (k === 'stress' && j[k] > 0 ? calmOf(id).stress : 1), 0, 1);
 }
 
-// free: at their desk, nothing assigned, not walking, not picked out by you (Michael only with no task running);
-// orDesk: reading up or sitting at the desk counts as free too (a colleague may take them from it)
 const deskAct = act => act && (act.name === 'research' || act.name === 'stay');
-function isFree(id, orDesk) {
+// free: at their desk, nothing assigned, not walking, not picked out by you (Michael only with no task running)
+function isFree(id) {
   const c = chars[id];
   if (!c || !c.life || c.path || c.spot !== 'desk' || selId === id) return false;
-  if (c.life.act && !(orDesk && deskAct(c.life.act))) return false;
+  if (c.life.act) return false;
   if (c.st !== 'idle' && c.st !== 'done') return false;
   return !(id === 'Michael' && api.busy);
 }
@@ -100,32 +93,13 @@ function stop(id, home) {
   c.deskWork = false;
   c.life.nextThink = performance.now() + gap();
   release(id);
-  untalk(id); // a talk cut short: both turn away
-  if (act.name === 'chat') endHost(act.host, id);
-  if (act.name === 'host' && act.guest) stop(act.guest, true);
   if (home && act.dest && c.dest === act.dest && c.spot !== 'desk') goHome(id);
-}
-function endHost(host, guest) {
-  const H = chars[host];
-  if (H && H.life && H.life.act && H.life.act.guest === guest) {
-    H.life.act = null;
-    H.life.nextThink = performance.now() + gap();
-  }
 }
 function finish(id, now) {
   const c = chars[id],
     act = c.life.act;
   release(id);
-  untalk(id);
   c.deskWork = false;
-  if (act.name === 'chat') {
-    endHost(act.host, id);
-    const H = chars[act.host];
-    if (H && H.needs) {
-      H.needs.social = clamp(H.needs.social + 0.3, 0, 1);
-      H.needs.stress = clamp(H.needs.stress - 0.05, 0, 1);
-    }
-  }
   if (!act.away) {
     c.life.act = null;
     c.life.nextThink = act.urgent ? now : now + gap();
@@ -177,77 +151,14 @@ function start(id, o, now) {
   }
   act.phase = 'go';
   lastLeave = now;
-  if (o.name === 'chat') {
-    // stand beside the colleague's desk, facing them; they stop what they were doing for it
-    const H = chars[o.host];
-    if (H.life.act) stop(o.host, false);
-    H.life.act = { name: 'host', label: 'Trao đổi với ' + id, phase: 'at', t0: now, until: Infinity, away: false, guest: id };
-    act.host = o.host;
-    act.label = 'Bàn bạc với ' + o.host;
-    act.dur = 8;
-    act.lines = [
-      [0, id, Math.random() < 0.5 ? pick(CHAT.open) : line(CHAT.topic, o.host), 2600],
-      [2900, o.host, pick(CHAT.reply), 2400],
-      [5600, id, pick(CHAT.close), 1900],
-    ];
-    act.k = 0;
-    walkTo(id, act, o.spot);
-    return;
-  }
-  if (a.barks.length && Math.random() < 0.45) api.say(id, pick(a.barks), 'say', 2200);
   const p = o.place;
   act.place = p;
   walkTo(id, act, { x: p.x, z: p.z, yaw: p.yaw, sit: p.sit, spot: 'poi' });
 }
 
-/* a free spot beside a colleague's desk, on open floor, with nobody standing there: a polite step away, about half a
-   metre of floor between the two (more for round bodies), since the host turns round on the chair to face them; a
-   little closer only where the floor is tight */
-function besideDesk(host, id) {
-  const a = seatOf(host),
-    yaw = a.yaw || 0,
-    bodies = (chars[host].bodyR || 0.24) + ((chars[id] && chars[id].bodyR) || 0.24);
-  if (G.nav?.visitStop) {
-    const { x, z } = G.nav.visitStop(host, a);
-    if (!G.nav.isOpen(x, z) || Object.values(chars).some(o => Math.hypot(o.root.position.x - x, o.root.position.z - z) < 0.6))
-      return null;
-    return { x, z, yaw: Math.atan2(a.x - x, a.z - z), sit: false, spot: 'visit' };
-  }
-  for (const [ang, r] of [
-    [Math.PI / 2, 0.62],
-    [-Math.PI / 2, 0.62],
-    [Math.PI * 0.75, 0.68],
-    [-Math.PI * 0.75, 0.68],
-    [Math.PI, 0.78],
-    [Math.PI / 2, 0.45],
-    [-Math.PI / 2, 0.45],
-    [Math.PI, 0.55],
-  ]) {
-    const x = a.x + Math.sin(yaw + ang) * (r + bodies),
-      z = a.z + Math.cos(yaw + ang) * (r + bodies);
-    if (G.nav && !G.nav.isOpen(x, z)) continue;
-    if (Object.values(chars).some(o => Math.hypot(o.root.position.x - x, o.root.position.z - z) < 0.6)) continue;
-    return { x, z, yaw: Math.atan2(a.x - x, a.z - z), sit: false, spot: 'visit' };
-  }
-  return null;
-}
-// someone to talk to: at their desk with nothing assigned (reading counts as free), one of the nearest two
 // a free break spot of a kind for someone, theirs from then on: a seat only if their body fits it (seatfit.js: nobody
 // squeezes into an armchair narrower than they are, or sits up on its arms)
 const placeFor = (who, kind) => claim(who, kind, chars[who].root.position, p => !p.sit || suits(chars[who], p));
-function hostFor(id) {
-  const me = chars[id].root.position;
-  const ok = PEOPLE.filter(h => h !== id && isFree(h, true))
-    .map(h => [h, Math.hypot(chars[h].root.position.x - me.x, chars[h].root.position.z - me.z)])
-    .filter(([, d]) => d < 14)
-    .sort((a, b) => a[1] - b[1])
-    .slice(0, 2);
-  for (const [h] of Math.random() < 0.5 ? ok : ok.reverse()) {
-    const spot = besideDesk(h, id);
-    if (spot) return { host: h, spot };
-  }
-  return null;
-}
 
 // the free person who has waited longest decides what to do next
 let lastLeave = 0;
@@ -269,14 +180,7 @@ function think(now) {
   for (const name in ACTIVITIES) {
     const a = ACTIVITIES[name],
       o = { name };
-    if (a.where !== 'desk') {
-      if (!canLeave) continue;
-      if (a.where === 'colleague') {
-        const h = hostFor(who);
-        if (!h) continue;
-        Object.assign(o, h);
-      } else if (!have.has(a.where)) continue;
-    }
+    if (a.where !== 'desk' && !(canLeave && have.has(a.where))) continue;
     o.s = SCORE[name](n) * (0.85 + Math.random() * 0.3) * (name === c.life.last ? 0.6 : 1);
     opts.push(o);
   }
@@ -285,26 +189,11 @@ function think(now) {
   let [o] = opts;
   if (opts[1] && Math.random() < opts[1].s ** 2 / (opts[0].s ** 2 + opts[1].s ** 2)) o = opts[1];
   if (!o) return;
-  if (ACTIVITIES[o.name].where !== 'desk' && ACTIVITIES[o.name].where !== 'colleague') {
+  if (ACTIVITIES[o.name].where !== 'desk') {
     o.place = placeFor(who, ACTIVITIES[o.name].where);
     if (!o.place) o = { name: 'stay' };
   }
   start(who, o, now);
-}
-
-// two people at the coffee machine or the pantry trade a few words
-function smallTalk(id, act, now) {
-  if (act.talked || now - act.t0 < 1500 || !act.place) return;
-  act.talked = true;
-  const other = sharing(id, act.place).find(o => {
-    const x = chars[o].life && chars[o].life.act;
-    return x && x.phase === 'at' && !x.talked;
-  });
-  if (!other || Math.random() < 0.4) return;
-  chars[other].life.act.talked = true;
-  talkWith(id, other); // they turn to each other (talk.js)
-  api.say(id, pick(CHAT.small), 'say', 2300);
-  act.reply = { at: now + 2600, who: other };
 }
 
 // every frame, from the loop
@@ -335,21 +224,6 @@ function lifeTick(now) {
       continue;
     }
     if (act.phase !== 'at') continue;
-    if (act.name === 'chat' && !act.met) {
-      act.met = true;
-      talkWith(id, act.host); // face to face: the host turns round on their chair (chairs.js)
-    }
-    if (act.name === 'chat')
-      while (act.k < act.lines.length && now - act.t0 >= act.lines[act.k][0]) {
-        const [, who, text, ms] = act.lines[act.k++];
-        api.say(who, text, 'say', ms);
-      }
-    if (act.name === 'coffee' || act.name === 'pantry') smallTalk(id, act, now);
-    if (act.reply && now >= act.reply.at) {
-      const o = chars[act.reply.who];
-      if (o.life.act && o.life.act.phase === 'at') api.say(act.reply.who, pick(CHAT.smallReply), 'say', 2200);
-      act.reply = null;
-    }
     // a pressing need cuts reading at the desk short: up for a rest or a coffee now
     if (deskAct(act) && (c.needs.stress > 0.8 || c.needs.energy < 0.15)) act.until = act.urgent = now;
     if (now >= act.until) finish(id, now);

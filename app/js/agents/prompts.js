@@ -52,11 +52,12 @@ Quy định:
 }
 const linesOf = ls => ls.map(l => `${l.who}${l.to ? ` → ${l.to}` : ''}: ${l.say}`).join('\n');
 /* One person's turn in the meeting (agents/meeting.js), thought out while it is going on. `heard`: what has been said so far.
-   kind: 'turn' (their own word on their part), 'answer' (to `asked`, a line said to them), 'close' (Michael sums up). */
+   kind: 'open' (Michael opens it), 'turn' (their own word on their part), 'answer' (to `asked`, a line said to them), 'close' (Michael sums up). */
 function meetPrompt(task, id, kind, heard, asked) {
   const plan = task.plan,
     others = [...new Set(['Michael', ...plan.steps.map(s => s.agent)])].filter(x => x !== id);
   const now = {
+    open: 'Bạn mở cuộc họp. Nói đúng một câu: việc là gì, ai lo phần nào. Để "ask": false.',
     turn: `Đến lượt bạn. Nghĩ kỹ về phần việc của bạn: cần gì từ phần của đồng nghiệp, còn thiếu thông tin nào, dễ vướng ở đâu. Rồi nói đúng một câu.
 Cần một điều từ người đang họp thì hỏi thẳng người đó và để "ask": true. Không cần hỏi ai thì nói bạn làm gì trước và để "ask": false.`,
     answer: `${asked && asked.who} vừa hỏi bạn: "${asked && asked.say}". Nghĩ rồi trả lời đúng một câu, theo phần việc và dữ liệu bạn đang có. Để "ask": false.`,
@@ -137,7 +138,7 @@ Team vừa nộp các phần việc dưới đây.
 
 ${task.plan.steps.map(s => `### ${s.agent} — ${s.deliverable}\n${(s.text || '').slice(0, 6000)}`).join('\n\n')}
 
-Hãy rà soát và viết báo cáo cho người dùng bằng tiếng Việt, Markdown, tối đa 350 từ, đúng bốn mục:
+Hãy rà soát và viết báo cáo cho người dùng bằng tiếng Việt, Markdown, tối đa 350 từ. Dòng đầu tiên là đúng một câu bạn nói với người dùng khi đưa báo cáo (tối đa 22 từ, không tiêu đề), rồi tới đúng bốn mục:
 ## Kết quả
 3-6 gạch đầu dòng, mỗi dòng nêu ai đã làm gì và điểm chính.
 ## Cần bạn duyệt

@@ -4,7 +4,7 @@ import { holdMeeting } from './meeting.js';
 import { planPrompt, reviewPrompt, stepPrompt } from './prompts.js';
 import { mine, renamed, save } from '../data/store.js';
 import { say, toast } from '../lib/dom.js';
-import { REDUCE, clamp, sleep, str, untilAbort } from '../lib/util.js';
+import { REDUCE, SAY_MAX, readMs, sleep, str, untilAbort } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
 import { STAFF, TEAM, WHO } from '../team/team.js';
 import { renderCard } from '../ui/card.js';
@@ -146,9 +146,7 @@ function normPlan(p) {
   const meeting = (Array.isArray(p.meeting) ? p.meeting : [])
     .filter(m => m && m.who === 'Michael' && str(m.say, 9))
     .slice(0, 3)
-    .map(m => ({ who: m.who, to: there.has(renamed(m.to)) ? renamed(m.to) : null, say: str(m.say, 240) }));
-  if (!meeting.length)
-    meeting.push({ who: 'Michael', say: 'Mỗi người xem phần việc của mình, cần gì của nhau thì hỏi luôn nhé.' });
+    .map(m => ({ who: m.who, to: there.has(renamed(m.to)) ? renamed(m.to) : null, say: str(m.say, SAY_MAX) }));
   return {
     understanding: str(p.understanding, 600),
     steps,
@@ -171,6 +169,31 @@ const tail = text => {
     )
     .filter(Boolean);
   return (ls[ls.length - 1] || '').slice(-80);
+};
+/* What someone says when they hand in their work: the sentence it opens with, word for word (the prompts ask each piece to
+   open with one). Headings and tables are not speech; only the marks of Markdown are left out. */
+const opening = text => {
+  const ls = String(text || '')
+    .split('\n')
+    .filter(l => !/^\s*(#|\||[-*_]{3,}\s*$|```)/.test(l))
+    .map(l =>
+      l
+        .replace(/^\s*(?:>|[-*+]|\d+[.)])\s+/, '')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/\*\*|__|`/g, '')
+        .trim(),
+    )
+    .filter(Boolean);
+  // "Hi Michael," on a line of its own belongs to the next one
+  const l = ls.length > 1 && ls[0].length < 30 && /[,!.:]$/.test(ls[0]) ? `${ls[0]} ${ls[1]}` : ls[0] || '';
+  const end = /^.{30,}?[.!?…](?=\s|$)/.exec(l);
+  return (end ? end[0] : l).slice(0, SAY_MAX);
+};
+// said aloud, if there is something to say
+const sayOpening = (id, text) => {
+  const words = opening(text);
+  if (words) Stage.say(id, words, 'say', readMs(words));
+  else Stage.say(id, null);
 };
 const stepOf = (task, id) => task.plan.steps.find(x => x.id === id);
 const progressOf = len => Math.min(0.95, 1 - Math.exp(-len / 2600));
@@ -325,7 +348,7 @@ async function deliverReport(task) {
     if (A.Michael.st === 'walk' && !S.run) {
       if (arrived && task.status === 'review') {
         setAgent('Michael', { st: 'deliver', note: 'Chờ bạn duyệt' });
-        Stage.say('Michael', 'Báo cáo đây, bạn xem và duyệt giúp nhé', 'say', 4200);
+        sayOpening('Michael', task.report);
       } else {
         setAgent('Michael', { st: 'idle', note: '' });
         Stage.release();
@@ -354,7 +377,6 @@ async function meeting(task, sample) {
     thinking = [];
   const screen = () =>
     Stage.tv({ title: task.title || task.text, since, who, thinking, lines: task.plan.meeting.slice(0, task.said) });
-  Stage.say('Michael', 'Mời cả team vào phòng họp', 'say', 1800);
   screen();
   who.forEach(id => setAgent(id, { st: 'walk', note: 'Đi họp' }));
   await untilAbort(Stage.gather(who), now);
@@ -368,7 +390,7 @@ async function meeting(task, sample) {
       sample,
       signal: now,
       say: async line => {
-        const ms = clamp(1300 + line.say.length * 45, 2000, 5600);
+        const ms = readMs(line.say);
         Stage.say(line.who, line.say, 'say', ms, line.to);
         task.said = lines.length;
         renderMeet(task);
@@ -472,7 +494,7 @@ async function doStep(task, s, sample) {
     s.prev = null;
     grow(s.agent, 'step'); // experience (agents/growth.js)
     setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable, tail: '' });
-    Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600);
+    sayOpening(s.agent, s.text);
     renderStep(task, s);
     save(task);
     renderOverview();
@@ -554,7 +576,6 @@ function approve(task) {
     Stage.release();
     if (A.Michael.st === 'deliver') setAgent('Michael', { st: 'done', note: '' });
   }
-  Stage.say('You', 'Đã duyệt', 'say', 2200);
   Stage.inbox(waiting);
   const ids = task.plan ? [...new Set(task.plan.steps.map(s => s.agent))] : [];
   ids.forEach(id => {
