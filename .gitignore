@@ -24,3 +24,5 @@ app/test/out/
 node_modules/
 blender/among-us-mau.png
 blender/among-us/
+# videos stay out of this public repo
+workspace/**/*.mp4
