@@ -78,7 +78,7 @@ Bóng nướng sẵn trên sàn và tường ngả xanh trời, sáng hơn một
 
 Bàn họp, bàn giám đốc và lưng các màn hình dùng chung lớp hoàn thiện với dãy bàn làm việc (`casework` trong `app/js/stage/studio.js`).
 
-Đồ nhỏ trên bàn (xấp giấy, máy tính bảng, khay hồ sơ, điện thoại) và mép quầy lễ tân cũng tô màu ngay tại điểm ảnh, theo toạ độ của chính mẫu đó, nên không thêm lưới hay ảnh nào (`deskThing` trong cùng file).
+Đồ nhỏ trên bàn (xấp giấy, máy tính bảng, khay hồ sơ, điện thoại, máy tính tay, sổ, đế sạc) và mép quầy lễ tân cũng tô màu ngay tại điểm ảnh, theo toạ độ của chính mẫu đó, nên không thêm lưới hay ảnh nào (`deskThing` trong cùng file).
 
 **Bóng mặt trời:**
 - Mặt trời cao khoảng 52°. Bóng rơi ra khỏi chân đồ vật nên nhìn rõ khối; trên sàn, bóng có màu xanh navy nhạt như bóng dưới trời.
@@ -232,7 +232,7 @@ File `.glb` không đưa lên repo (đã có trong `.gitignore`), vì repo công
 
 Để chạy bản đã dựng, giải nén `Agency-Claude-3D.zip` vào thư mục gốc sau khi lấy mã nguồn. Xem [hướng dẫn mở cảnh](HANDOFF.md) để cập nhật artifact trên Claude.
 
-Bản này dùng `standing` trong `app/scene/scene.json` và `look` bằng `cobalt` trong `app/scene/stream.json`. Sơ đồ hiện tại có 22 mẫu nội thất với 42 vị trí, đã bỏ ghế, cây, máy nước cạnh cửa sổ, chai nước trên bàn, máy in, hai tủ kính trưng bày, tủ thấp ngoài phòng họp và năm tủ sách. Phím **0** đưa camera về toàn phòng. Thẻ tên bằng HTML đi theo nhân vật trong bản web. Tám nhân vật dùng chung màu trắng sứ cho thân và ba lô. Mỗi người có một màu kính riêng trong `studioHues` ở `app/js/stage/studio.js` và `palette` ở `blender/finish_quads.py`. Bản web vẽ sơ đồ bảng bằng Canvas. Blender đóng gói bản tương ứng từ `blender/agenda.png`.
+Bản này dùng `standing` trong `app/scene/scene.json` và `look` bằng `cobalt` trong `app/scene/stream.json`. Sơ đồ hiện tại có 22 mẫu nội thất với 42 vị trí, đã bỏ ghế, cây, máy nước cạnh cửa sổ, chai nước trên bàn, máy in, hai tủ kính trưng bày, tủ thấp ngoài phòng họp và năm tủ sách. Phím **0** đưa camera về toàn phòng. Thẻ tên bằng HTML đi theo nhân vật trong bản web. Tám nhân vật dùng chung màu trắng sứ cho thân và ba lô. Mỗi người có một màu kính riêng trong `studioHues` ở `app/js/stage/studio.js` và `palette` ở `blender/finish_quads.py`. Bản web vẽ sơ đồ bảng ngay tại điểm ảnh, từ một bản đồ khoảng cách nhỏ (`boardField` trong `studio-art.js`), nên nét luôn sắc khi phóng to. Blender đóng gói bản tương ứng từ `blender/agenda.png`.
 
 Sàn trắng, khe gạch và tuyến đi lại dùng chung lưới vuông 0,90 m (24 cột và 17 hàng) trong `app/js/stage/studio-routes.js`. Khi đổi điểm đứng, cập nhật cả `marks` trong `stream.json` và đầu tuyến tương ứng. Bản web tính khe gạch, tuyến và các chấm ngay trong shader của sàn (`floorLines` trong `studio.js`), theo số đo `ink` và bảng khoảng cách `routeField` trong `studio-art.js`, nên nét sắc ở mọi mức zoom và nhẹ bộ nhớ hơn một ảnh lớn. Blender dùng ảnh `blender/inlays.png` cho nền và `blender/ribbons.png` cho màn hình. Hai vạch cam chạy quanh bàn và các vạch xanh chạy trên ba nhánh. Đường đi và vạch sáng dùng chung các đỉnh của tuyến. Một vòng hiệu ứng kéo dài 12,5 giây (300 khung hình ở 24 fps), gồm năm nhịp sáng của các chấm xanh ngọc. Khi sửa tuyến, xuất lại các canvas `inlays` (3072 × 2304), `beaconMap` (1536 × 1152) từ `blender/floor_pictures.js` và `flowMap` (2048 × 1536) từ `app/js/stage/studio-art.js` lần lượt thành `inlays.png`, `beacons.png` và `flow.png` trong `blender/`. Hai bản đồ ánh sáng dùng dữ liệu màu tuyến tính.
 

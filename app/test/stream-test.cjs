@@ -91,7 +91,7 @@ const APP = path.join(__dirname, '..');
         if (!t || !t.isTexture || seen.has(t)) continue;
         seen.add(t);
         const im = t.image;
-        if (im instanceof HTMLCanvasElement) continue; // drawn by the app (the whiteboard's agenda), not a picture from a file
+        if (t.isDataTexture || im instanceof HTMLCanvasElement) continue; // made by the app (the whiteboard, the big screen), not from a file
         if (im && typeof im.close === 'function') im.width ? n.kept++ : n.bitmap++;
         else n.other++;
       }

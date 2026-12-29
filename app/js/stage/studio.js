@@ -3,7 +3,7 @@
 import { REDUCE } from '../lib/util.js';
 import { T, sunFall } from './core.js';
 import { ctex } from './materials.js';
-import { cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
+import { board, boardField, cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
 
 const studioHues = {
@@ -107,33 +107,6 @@ function finish(model, name) {
   return 0xf2f6ff;
 }
 
-// The agenda follows the four existing paper notes. Use metres in the board's
-// local frame, before instancing, so it never slides when a level is swapped.
-function agenda(g, w, h) {
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = '#c3d7f6';
-  for (let x = 25; x < w; x += 25) for (let y = 25; y < h; y += 25) g.fillRect(x, y, 2.5, 2.5);
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  g.strokeStyle = '#668ce3';
-  g.lineWidth = 6;
-  g.stroke(
-    new window.Path2D(
-      'M 245 156 H 590 m -17 -14 l 17 14 -17 14 M 170 218 Q 173 321 252 325 m -14 -16 l 14 16 -18 10 M 386 326 C 470 325 519 370 607 370 m -16 -15 l 16 15 -17 13 M 675 226 V 300 m -14 -16 l 14 16 14 -16',
-    ),
-  );
-  g.strokeStyle = '#a0b6e2';
-  g.lineWidth = 8;
-  g.stroke(new window.Path2D('M 263 432 H 408 M 263 461 H 374 M 263 490 H 320'));
-  for (const [i, colour] of ['#afd5ff', '#6aceee', '#4d73f3'].entries()) {
-    g.fillStyle = colour;
-    g.beginPath();
-    g.roundRect(515 + 36 * i, 461 - 20 * i, 23, 33 + 20 * i, 6);
-    g.fill();
-  }
-}
-
 /* `kept` (stream.js): the finishes this model has already, by what decides them. Its other detail levels then wear the very
    same materials, which is what lets a level be swapped without building a shader. A cut-out keeps its own: its picture
    comes with the level. */
@@ -168,19 +141,6 @@ function studioMaterials(root, model = '', kept = null) {
       mat.map = m.map;
       mat.alphaTest = m.alphaTest;
       mat.colorNode = F.vec4(F.color(color), F.materialColor.a);
-    }
-    if (model === 'bk-whiteboard' && m.name === 'Plane.004_Baked') {
-      const xy = F.positionGeometry.xy.sub(F.vec2(0, 1.33)).div(F.vec2(1.8, 1.2)).add(0.5);
-      mat.map = ctex(900, 600, agenda).tex;
-      const design = F.texture(mat.map, xy).rgb;
-      mat.colorNode = design;
-      mat.emissiveNode = design.mul(0.53);
-      mat.roughness = 0.36;
-    }
-    if (model === 'bk-whiteboard' && /^Paint /.test(m.name)) {
-      const paper = [0x47ccef, 0x829cff, 0xffaf79, 0x6b9aff][Number(m.name.match(/[0-9]+/)?.[0] || 0)];
-      mat.color.setHex(paper);
-      mat.emissive.setHex(paper).multiplyScalar(0.59);
     }
     const y = F.positionWorld.y;
     if (model.startsWith('kit-rug')) {
@@ -230,11 +190,13 @@ function studioMaterials(root, model = '', kept = null) {
       const band = F.smoothstep(0.47, 0.48, y);
       const white = F.mix(F.color(0xe9f4ff), F.color(0xffffff), F.smoothstep(0.14, 0.36, F.positionGeometry.z.abs()));
       const blue = F.mix(F.color(0x1745cc), F.color(0x8cd8ff), F.smoothstep(0.477, 0.499, y));
-      mat.colorNode = F.mix(white, blue, edge.mul(band));
+      // the legs are blue towards the floor, like the meeting table's: white ones were lost on it
+      const leg = F.mix(F.color(0x87abf2), F.color(0xe6f1ff), F.smoothstep(0.02, 0.6, F.positionGeometry.y));
+      mat.colorNode = F.mix(leg, F.mix(white, blue, edge), band);
       mat.emissiveNode = F.vec3(0.46, 0.79, 1.1).mul(edge.mul(band).mul(0.28));
       mat.roughness = 0.37;
     }
-    Object.assign(mat, casework(model, m.name) || deskThing(model, m.name));
+    Object.assign(mat, casework(model, m.name) || boardPart(model, m.name) || deskThing(model, m.name));
     finishes.set(m, mat);
     if (key !== null) kept.set(key, mat);
     return mat;
@@ -341,6 +303,12 @@ function casework(model, name) {
       roughness: 0.3,
     };
   }
+  if (model === 'kit-reception' && /Black/.test(name)) {
+    // the desktop behind the counter: the work desks' top, white at its edges
+    const { side, blue, light } = laminate(F, p.y.sub(0.72).div(0.03));
+    const white = F.mix(F.color(0xe3f0ff), F.color(0xffffff), F.smoothstep(0.1, 0.34, p.z.add(0.024).abs()));
+    return { colorNode: F.mix(white, blue, side), emissiveNode: light, roughness: 0.37 };
+  }
   if (model === 'apple-imac-2024' ? /back silver/i.test(name) : model === 'mac-studio-computer-set' && name === 'body') {
     const flare = F.smoothstep(0.085, 0.155, p.y.sub(0.275).add(p.x.mul(0.27))).mul(0.145);
     return {
@@ -353,20 +321,83 @@ function casework(model, name) {
   return null;
 }
 
+// Shapes drawn at the pixel, in metres: how soft an edge has to be there, how much of the pixel is inside, and a rounded box.
+function blur(q) {
+  const pixel = T.TSL.fwidth(q);
+  return T.TSL.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
+}
+const within = (outside, soft) => T.TSL.smoothstep(soft.negate(), soft, outside).oneMinus();
+function box(q, x, y, w, h, r) {
+  const F = T.TSL,
+    o = q
+      .sub(F.vec2(x, y))
+      .abs()
+      .sub(F.vec2(w / 2 - r, h / 2 - r));
+  return o.max(0).length().add(F.max(o.x, o.y).min(0)).sub(r);
+}
+
+/* The whiteboard: its drawing, the four paper notes, the eraser. The drawing was a picture with 500 dots to a metre, soft as
+   soon as you zoomed in; now its lines are worked out from how far a pixel lies from them (boardField), sharp at every zoom
+   and a fifth of the memory. All in the board's own metres, so nothing slides when a level is swapped. */
+function boardPart(model, name) {
+  if (model !== 'bk-whiteboard') return null;
+  const F = T.TSL,
+    p = F.positionGeometry;
+  if (name === 'Plane.004_Baked') {
+    const { wide, tall, middle, reach } = board,
+      q = p.xy.sub(F.vec2(0, middle)),
+      soft = blur(q);
+    const drawing = new T.DataTexture(boardField(), board.width, board.height);
+    drawing.magFilter = drawing.minFilter = T.LinearFilter;
+    drawing.needsUpdate = true;
+    const near = F.texture(drawing, q.div(F.vec2(wide, tall)).add(0.5));
+    const line = (channel, half) => within(channel.oneMinus().mul(reach).sub(half), soft);
+    const grid = q.div(0.05).add(0.5).fract().sub(0.5).abs().mul(0.05);
+    const dots = within(F.max(grid.x, grid.y).sub(0.0025), soft);
+    // three bars, each taller than the one before
+    const i = q.x.sub(0.117).div(0.072).floor().clamp(0, 2),
+      half = i.mul(0.02).add(0.033);
+    const o = F.vec2(q.x.sub(i.mul(0.072).add(0.153)), q.y.add(0.388).sub(half))
+      .abs()
+      .sub(F.vec2(0.011, half.sub(0.012)));
+    const bar = within(o.max(0).length().add(F.max(o.x, o.y).min(0)).sub(0.012), soft);
+    const tone = F.mix(F.mix(F.color(0xafd5ff), F.color(0x6aceee), F.step(0.5, i)), F.color(0x4d73f3), F.step(1.5, i));
+    const shade = F.mix(F.color(0xffffff), F.color(0xb4caf4), near.b.mul(near.b).mul(0.75)); // under the notes
+    const drawn = F.mix(F.mix(shade, F.color(0xc3d7f6), dots), F.color(0x668ce3), line(near.r, 0.006));
+    const design = F.mix(
+      F.color(0xffffff),
+      F.mix(F.mix(drawn, F.color(0xa0b6e2), line(near.g, 0.008)), tone, bar),
+      F.step(0, p.z), // the back is a clean board
+    );
+    return { drawing, colorNode: design, emissiveNode: design.mul(0.53), roughness: 0.36 };
+  }
+  if (/^Paint /.test(name)) {
+    // a note: written lines, a shade towards the lower edge that stands off the board, and a cobalt pin
+    const n = Number(name.match(/[0-9]+/)?.[0] || 0),
+      [x, y, turn] = board.notes[n],
+      [paper, ink] = board.papers[n];
+    const o = p.xy.sub(F.vec2(x, y + board.middle)),
+      q = F.vec2(F.dot(o, F.vec2(Math.cos(turn), Math.sin(turn))), F.dot(o, F.vec2(-Math.sin(turn), Math.cos(turn))));
+    const soft = blur(q),
+      lengths = [0.118, 0.134, 0.07];
+    const text = lengths
+      .map((_, k) => lengths[(k + n) % 3])
+      .map((w, k) => within(box(q, w / 2 - 0.068, 0.014 - 0.026 * k, w, 0.008, 0.004), soft))
+      .reduce((a, b) => a.add(b));
+    const sheet = F.color(paper).mul(F.smoothstep(-0.066, 0.02, q.y).mul(0.14).add(0.86));
+    const note = F.mix(F.mix(sheet, F.color(ink), text.mul(0.8)), F.color(0x2450d4), F.step(0.0045, p.z));
+    return { colorNode: note, emissiveNode: note.mul(0.59) };
+  }
+  if (name === 'Plane.016_Baked') return { colorNode: F.mix(F.color(0x3f6fe6), F.color(0xf2f6ff), F.step(0.0085, p.z)) }; // felt, grip
+  return null;
+}
+
 /* The small things on the desks and the counter's lip. White paper on a white desk was a blank shape, and the tablet a blue
    plate. All of it is worked out at the pixel from where it lies in the model, in metres: no picture is loaded, and what
    is finer than a pixel fades into its average, so nothing flickers from afar. */
 function deskThing(model, name) {
   const F = T.TSL,
     p = F.positionGeometry;
-  const within = (d, soft) => F.float(1).sub(F.smoothstep(soft.negate(), soft, d)); // d: metres outside a shape
-  const box = (q, x, y, w, h, r) => {
-    const o = q
-      .sub(F.vec2(x, y))
-      .abs()
-      .sub(F.vec2(w / 2 - r, h / 2 - r));
-    return o.max(0).length().add(F.max(o.x, o.y).min(0)).sub(r);
-  };
   const pile = model === 'paper-piles-pile-5';
   if (pile || (model === 'bk-mesh-tray' && /^(stack_paper|paperA4)/.test(name))) {
     if (name !== 'paper_txt') {
@@ -382,8 +413,7 @@ function deskThing(model, name) {
     // the top sheet, printed: a heading, a picture and lines of text; `q` is metres from its middle, along its own sides
     const o = p.xz.sub(F.vec2(-0.0014, -0.0019)),
       q = F.vec2(F.dot(o, F.vec2(0.9949, 0.1004)), F.dot(o, F.vec2(0.1004, -0.9949)));
-    const pixel = F.fwidth(q),
-      soft = F.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
+    const soft = blur(q);
     const pitch = 0.0092,
       row = q.y.div(pitch).floor(),
       wide = row.mul(12.9898).sin().mul(43758.5453).fract().mul(0.05); // how much shorter this line is
@@ -404,13 +434,47 @@ function deskThing(model, name) {
       roughness: 0.6,
     };
   }
+  if (model === 'bk-notebook' && /notepad/.test(name)) {
+    // the pages between the covers, and an elastic band round them
+    const edge = F.step(F.normalGeometry.y.abs(), 0.5).mul(F.step(0.0009, p.y)).mul(F.step(p.y, 0.0095)).mul(F.step(-0.05, p.x));
+    const near = F.float(1).sub(F.smoothstep(0.0004, 0.0009, F.fwidth(p.y)));
+    const pages = F.mix(
+      F.color(0xe6f0ff),
+      F.color(0xb9d0f8),
+      p.y.div(0.0013).fract().sub(0.5).abs().mul(2).pow2().sub(0.33).mul(near).add(0.33),
+    );
+    const band = within(p.x.sub(0.0415).abs().sub(0.0028), blur(p.xz));
+    return { colorNode: F.mix(F.mix(F.color(0x92bdfa), pages, edge), F.color(0x2f5fe4), band), roughness: 0.6 };
+  }
+  if (model === 'bk-calculator' && /Buttons|Glass/.test(name)) {
+    // pale keys with a cobalt one in the corner; the glass over the display is lit
+    if (/Buttons/.test(name)) {
+      const enter = F.step(0.019, p.x).mul(F.step(0.052, p.z));
+      return { colorNode: F.mix(F.color(0xe9f3ff), F.color(0x3f6bee), enter), roughness: 0.45 };
+    }
+    const lit = F.mix(F.color(0x2a62ee), F.color(0x9fe4ff), F.smoothstep(-0.03, 0.03, p.x));
+    return { colorNode: lit.mul(0.3), emissiveNode: lit.mul(0.7), roughness: 0.3 };
+  }
+  if (model === 'bk-charger-stand' && /White$/.test(name)) {
+    // a pale dish to lay things in, and a ring of light on the tilted plate
+    const dish = within(p.xz.sub(F.vec2(0, 0.0217)).length().sub(0.0288), blur(p.xz))
+      .mul(F.step(0.01, p.y))
+      .mul(F.step(p.y, 0.02));
+    const q = F.vec2(p.x, p.y.sub(0.1258).mul(0.865).sub(p.z.add(0.0226).mul(0.501)));
+    const front = within(q.length().sub(0.0245), blur(q)).mul(F.step(0.3, F.dot(F.normalGeometry, F.vec3(0, 0.501, 0.865))));
+    const ring = within(q.length().sub(0.02).abs().sub(0.0011), blur(q)).mul(front);
+    return {
+      colorNode: F.mix(F.color(0xa0c9ff), F.color(0xe3efff), F.max(dish, front)),
+      emissiveNode: F.vec3(0.3, 0.72, 1.05).mul(ring.mul(0.8)),
+      roughness: 0.5,
+    };
+  }
   if (model === 'bk-ip-phone') {
     // pale keys and a small lit display on the slope beside the handset: `rise` is metres above it, `q` lies along it
     const slope = F.vec3(0, 0.794, 0.608),
       rise = F.dot(p, slope).sub(0.0656),
       q = F.vec2(p.x, p.y.mul(0.608).sub(p.z.mul(0.794)));
-    const pixel = F.fwidth(q),
-      soft = F.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
+    const soft = blur(q);
     const beside = F.step(0.002, p.x)
       .mul(F.step(-0.038, q.y))
       .mul(F.step(0.95, F.dot(F.normalGeometry, slope)));
@@ -426,8 +490,7 @@ function deskThing(model, name) {
   if (model === 'bk-ipad-stand' && /^Cube/.test(name)) {
     // a landscape on the glass, in the blues of the screen in the meeting room
     const q = F.vec2(p.x, p.y.add(p.z).mul(Math.SQRT1_2).sub(0.0912)),
-      pixel = F.fwidth(q),
-      soft = F.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
+      soft = blur(q);
     const front = F.step(0.6, F.normalGeometry.y.sub(F.normalGeometry.z).mul(Math.SQRT1_2));
     const shown = within(box(q, 0, 0, 0.262, 0.197, 0.007), soft).mul(front),
       glass = within(box(q, 0, 0, 0.274, 0.209, 0.012), soft).mul(front);

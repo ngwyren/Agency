@@ -96,6 +96,116 @@ function routeField() {
   return data;
 }
 
+/* What is drawn on the whiteboard, in metres from its middle: arrows between the four paper notes and three lines of text.
+   Each texel holds how near the arrows (R), the text (G) and the shadow of a note (B) are: 1 on them, 0 from `reach` away.
+   `notes` are the notes' middles and how far they are turned, `papers` their colour and the ink on them. */
+const board = {
+  width: 450,
+  height: 300,
+  wide: 1.8,
+  tall: 1.2,
+  middle: 1.33, // metres above the floor
+  reach: 0.04,
+  notes: [
+    [0.4464, 0.2879, -0.1855],
+    [-0.555, 0.2889, 0.067],
+    [-0.2579, -0.0521, -0.1855],
+    [0.4601, -0.1358, 0.0471],
+  ],
+  papers: [
+    [0x47ccef, 0x1279ad],
+    [0x829cff, 0x3346c9],
+    [0xffaf79, 0xcf5b22],
+    [0x6b9aff, 0x2450cf],
+  ],
+};
+function boardField() {
+  const { width: w, height: h, wide, tall, reach } = board,
+    data = new Uint8Array(w * h * 4);
+  // texels up to `reach` round a box, and how near they are to what `off` measures the distance to
+  const mark = (channel, x0, x1, y0, y1, off) => {
+    const at = (v, size, n) => Math.min(n, Math.max(0, Math.round((v / size + 0.5) * n)));
+    for (let j = at(y0 - reach, tall, h); j < at(y1 + reach, tall, h); j++)
+      for (let i = at(x0 - reach, wide, w); i < at(x1 + reach, wide, w); i++) {
+        const near = 1 - Math.max(0, off(((i + 0.5) / w - 0.5) * wide, ((j + 0.5) / h - 0.5) * tall)) / reach,
+          k = 4 * (j * w + i) + channel;
+        data[k] = Math.max(data[k], Math.round(255 * near));
+      }
+  };
+  const stroke = (channel, points) => {
+    for (let k = 1; k < points.length; k++) {
+      const [ax, ay] = points[k - 1],
+        [bx, by] = points[k],
+        dx = bx - ax,
+        dy = by - ay;
+      mark(channel, Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by), Math.max(ay, by), (x, y) => {
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+        return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+      });
+    }
+  };
+  const curve = (a, b, c, d) =>
+    Array.from({ length: 15 }, (_, i) => {
+      const t = i / 14,
+        s = 1 - t;
+      return [0, 1].map(k => s * s * s * a[k] + 3 * s * s * t * b[k] + 3 * s * t * t * c[k] + t * t * t * d[k]);
+    });
+  const arrows = [
+    [
+      [-0.41, 0.288],
+      [0.28, 0.288],
+    ],
+    [
+      [0.246, 0.316],
+      [0.28, 0.288],
+      [0.246, 0.26],
+    ],
+    curve([-0.56, 0.164], [-0.556, 0.0266], [-0.5014, -0.0446], [-0.396, -0.05]),
+    [
+      [-0.424, -0.018],
+      [-0.396, -0.05],
+      [-0.432, -0.07],
+    ],
+    curve([-0.128, -0.052], [0.04, -0.05], [0.138, -0.14], [0.314, -0.14]),
+    [
+      [0.282, -0.11],
+      [0.314, -0.14],
+      [0.28, -0.166],
+    ],
+    [
+      [0.45, 0.148],
+      [0.45, 0],
+    ],
+    [
+      [0.422, 0.032],
+      [0.45, 0],
+      [0.478, 0.032],
+    ],
+  ];
+  for (const points of arrows) stroke(0, points);
+  for (const [y, end] of [
+    [-0.264, -0.084],
+    [-0.322, -0.152],
+    [-0.38, -0.26],
+  ])
+    stroke(1, [
+      [-0.374, y],
+      [end, y],
+    ]);
+  for (const [x, y, turn] of board.notes) {
+    const cx = x + 0.004, // the light comes from the upper left
+      cy = y - 0.01,
+      c = Math.cos(turn),
+      s = Math.sin(turn);
+    mark(2, cx - 0.11, cx + 0.11, cy - 0.09, cy + 0.09, (px, py) => {
+      const u = Math.abs((px - cx) * c + (py - cy) * s) - 0.082,
+        v = Math.abs((py - cy) * c - (px - cx) * s) - 0.0595;
+      return Math.hypot(Math.max(u, 0), Math.max(v, 0));
+    });
+  }
+  return data;
+}
+
 // Bake once. RG stores 16-bit distance along the lane (two repeats across
 // the loop). B stores signed proximity to its centre, positive for orange.
 // No texture updates, extra geometry or per-frame path sampling are needed.
@@ -256,4 +366,4 @@ function glassLight(panes, sun) {
   return { data, width, height, x, z, wide: width / cast.scale, deep: height / cast.scale };
 }
 
-export { cast, ink, field, ribbons, flowMap, routeField, glassLight };
+export { board, boardField, cast, ink, field, ribbons, flowMap, routeField, glassLight };
