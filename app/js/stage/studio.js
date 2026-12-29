@@ -518,7 +518,7 @@ function movingStrips(m, uv, base) {
 }
 
 /* The floor's lines, worked out at each pixel from their distance in metres: seams, route wires, the ends of the wires and
-   the mint nodes (studio-art.js has their measures, and draws the same floor as a picture for Blender). They were one
+   the mint nodes (studio-art.js has their measures; blender/floor_pictures.js draws the same floor for Blender). They were one
    3072 x 2304 picture, 137 texels to a metre, and went soft as soon as you zoomed in on a desk. A line now covers just the
    share of a pixel that lies on it: sharp close up, and without shimmer from afar, where it is thinner than a pixel.
    Returns the floor's colour (white where there is no line) and the light of the nodes. */

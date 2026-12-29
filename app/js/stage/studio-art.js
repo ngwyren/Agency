@@ -1,8 +1,8 @@
 /* Original surface artwork shared by the streamed miniature and the packed Blender scene.
    All coordinates on the white base are in metres. Positive Z points to reception.
    The app draws the floor's lines in its shader, from routeField and the measures in `ink` (studioFloor), so they stay sharp
-   at every zoom; inlays and beaconMap are the same floor as pictures, for the Blender scene. */
-import { spans, nodes, tiles, tracks, spacing } from './studio-routes.js';
+   at every zoom. blender/floor_pictures.js draws the same floor as pictures, for the Blender scene. */
+import { spans, nodes, tracks, spacing, wireEnds } from './studio-routes.js';
 
 // The floor's lines, widest layer first: [width of a line or radius of a dot, colour]. A node's outer dot lies `shade` off
 // its centre and its bright spot `shine` off it; `fall` is where the mint gradient starts and ends.
@@ -41,91 +41,6 @@ const ink = {
     shine: [-0.017, 0.023],
   },
 };
-// Empty destinations end in a recessed contact, not a cut-off line.
-function wireEnds() {
-  const ends = new Map();
-  for (const line of spans)
-    for (const point of [line[0], line.at(-1)]) {
-      const key = point.x + ',' + point.z;
-      ends.set(key, ends.has(key) ? null : point);
-    }
-  return [...ends.values()].filter(Boolean);
-}
-
-function inlays(g, w, h) {
-  g.fillStyle = 'white';
-  g.fillRect(0, 0, w, h);
-  g.save();
-  g.translate(w / 2, h / 2);
-  g.scale(w / 22.4, h / 16.8);
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-
-  // Draw the grout first and replace it under the inlay. A single texture
-  // keeps the seam, its rounded corners and every branching stroke registered
-  // at all zoom levels, including in the packed Blender material.
-  const panels = new window.Path2D();
-  // Keep the last row whole on each side. Only the 24 × 17 complete
-  // panels are drawn; the white perimeter continues to the slab edge.
-  const { pitch, columns, rows, radius } = tiles;
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < columns; i++) panels.roundRect((i - columns / 2) * pitch, (j - rows / 2) * pitch, pitch, pitch, radius);
-  for (const [width, colour] of ink.seam) {
-    g.strokeStyle = colour;
-    g.lineWidth = width;
-    g.stroke(panels);
-  }
-  const wire = new window.Path2D();
-  for (const line of spans) {
-    wire.moveTo(line[0].x, line[0].z);
-    for (const pt of line.slice(1)) wire.lineTo(pt.x, pt.z);
-  }
-  // Stroke the entire network once per layer. Drawing each segment separately
-  // would leave white gaps where a branch touches a longer run.
-  for (const [width, colour] of ink.wire) {
-    g.lineWidth = width;
-    g.strokeStyle = colour;
-    g.stroke(wire);
-  }
-  const dot = (x, y, r, colour) => {
-    g.fillStyle = colour;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
-  };
-  for (const p of wireEnds()) for (const [r, colour] of ink.end) dot(p.x, p.z, r, colour);
-  const { outer, shade, ring, mint, fall, stops, spot, shine } = ink.node;
-  for (const [x, z] of nodes) {
-    // Small inset glass contacts centred on the actual walking paths.
-    dot(x + shade[0], z + shade[1], ...outer);
-    dot(x, z, ...ring);
-    const contact = g.createLinearGradient(x + fall[0][0], z + fall[0][1], x + fall[1][0], z + fall[1][1]);
-    for (const [at, colour] of stops) contact.addColorStop(at, colour);
-    dot(x, z, mint, contact);
-    dot(x + shine[0], z + shine[1], ...spot);
-  }
-  g.restore();
-}
-
-// The mint junctions have a separate, stationary glow.
-function beaconMap(g, w, h) {
-  g.fillStyle = 'black';
-  g.fillRect(0, 0, w, h);
-  g.save();
-  g.translate(w / 2, h / 2);
-  g.scale(w / 22.4, h / 16.8);
-  for (const [x, z] of nodes) {
-    const lamp = g.createRadialGradient(x, z, 0, x, z, 0.22);
-    for (let i = 0; i <= 32; i++) {
-      const r = (i / 32) * 0.22;
-      const v = 0.7 * Math.exp(-((r / 0.057) ** 2)) + 0.3 * Math.exp(-((r / 0.115) ** 2));
-      lamp.addColorStop(i / 32, 'rgb(' + [56, 255, 207].map(c => Math.round(c * v)).join(',') + ')');
-    }
-    g.fillStyle = lamp;
-    g.fillRect(x - 0.22, z - 0.22, 0.44, 0.44);
-  }
-  g.restore();
-}
 
 // Visit the texels of a w x h map of the floor within `reach` of the segment a-b, by their place from a. Works in floor
 // metres and touches only the segment's narrow bounding box.
@@ -341,4 +256,4 @@ function glassLight(panes, sun) {
   return { data, width, height, x, z, wide: width / cast.scale, deep: height / cast.scale };
 }
 
-export { cast, ink, field, inlays, ribbons, beaconMap, flowMap, routeField, glassLight };
+export { cast, ink, field, ribbons, flowMap, routeField, glassLight };

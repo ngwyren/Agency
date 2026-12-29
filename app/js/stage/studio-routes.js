@@ -185,4 +185,15 @@ function studioNav(nav) {
   }
   return { ...nav, path, visitStop };
 }
-export { spans, studioNav, tiles, nodes, tracks, spacing };
+// Empty destinations end in a recessed contact, not a cut-off line.
+function wireEnds() {
+  const ends = new Map();
+  for (const line of spans)
+    for (const point of [line[0], line.at(-1)]) {
+      const key = point.x + ',' + point.z;
+      ends.set(key, ends.has(key) ? null : point);
+    }
+  return [...ends.values()].filter(Boolean);
+}
+
+export { spans, studioNav, tiles, nodes, tracks, spacing, wireEnds };
