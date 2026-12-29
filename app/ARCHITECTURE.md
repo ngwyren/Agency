@@ -51,7 +51,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 |---|---|
 | `lib/util.js` | Hàm nhỏ thuần: số, easing, chờ, chuỗi, ngày. Không đụng DOM, không đụng trạng thái. |
 | `lib/dom.js` | Tìm và dựng phần tử bằng `h()` (không dùng innerHTML), icon, toast, vùng đọc màn hình. |
-| `team/team.js` | Danh sách team (Michael và 6 nhân viên, bạn) và chữ cho từng trạng thái. |
+| `team/team.js` | Danh sách team (Michael và 6 nhân viên, bạn), tính cách (`persona`) và cách nói (`voice`) của từng người, chữ cho từng trạng thái. |
 | `team/roles.js` | Vai trò từng người (`ROLE`) và luật chung (`RULES`) gửi cho Claude. |
 | `team/knowledge.js` | Nội dung mặc định của kho kiến thức và các việc gợi ý. |
 | `team/mechanics.js` | Quy luật văn phòng (`MECH_DEFS`): đi lại, lúc rảnh, chuyển động, hiệu ứng, kèm giới hạn và mặc định. |
@@ -218,6 +218,7 @@ Tia dò (tìm lưng ghế, mặt ghế, vật dưới một điểm) đi qua `st
 | Muốn | Sửa |
 |---|---|
 | Đổi lời dặn, vai trò một nhân viên | `team/roles.js` |
+| Đổi tính cách, cách nói một nhân viên | `persona`, `voice` trong `team/team.js` (app gửi cho Claude qua `mannerOf` trong `agents/prompts.js`); nhân viên trong đoạn chat: mục "Tính cách và cách nói" ở `.claude/agents/` |
 | Đổi cách Michael lập kế hoạch, rà soát | `agents/prompts.js` |
 | Đổi quy trình (thêm bước, đổi thứ tự) | `agents/runner.js` |
 | Thêm người vào team | `team/team.js`, `team/roles.js`; điểm neo `SEAT_`/`DESK_`/`MEET_` trong file 3D |
@@ -251,7 +252,7 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
   - Căng thẳng trên 0,8 hoặc năng lượng dưới 0,15 thì bỏ việc ở bàn, đi nghỉ ngay.
 - **Smart Object.** `stage/places.js` lấy chỗ nghỉ từ điểm neo `POI_` và các ghế, sofa không phải bàn hay ghế họp. Mỗi chỗ có loại (cà phê, nghỉ, pantry, đọc sách), theo tên và khu vực. Phải giữ chỗ trước khi đi, nên hai người không bao giờ đi tới cùng một ghế.
 - **StateTree.** Mỗi việc đi qua các bước: đi tới, ở đó, về bàn. Có việc thật thì mọi việc khác dừng ngay, người đó về bàn làm việc. Việc thật là bước của một task, cuộc họp, hoặc lúc mang báo cáo. Ai bị đưa đi chỗ khác thì bỏ việc đang làm.
-- **Nói chuyện.** Chữ trong bong bóng là nguyên văn lời agent, không có câu soạn sẵn: câu nói trong cuộc họp (`meeting.js`, hoặc bản ghi từ chat), và câu mở đầu của bài khi nộp việc hay đưa báo cáo (`sayOpening` trong `runner.js`). Câu dài thì để lâu hơn cho kịp đọc (`readMs`). Lúc rảnh không ai nói gì, và phòng họp chỉ có người khi có việc thật.
+- **Nói chuyện.** Mỗi người được cho biết tính cách và cách nói của mình (`mannerOf` trong `prompts.js`) rồi tự tìm lời, nên nghe ra ai đang nói. Chữ trong bong bóng là nguyên văn lời agent, không có câu soạn sẵn: câu nói trong cuộc họp (`meeting.js`, hoặc bản ghi từ chat), và câu mở đầu của bài khi nộp việc hay đưa báo cáo (`sayOpening` trong `runner.js`). Câu dài thì để lâu hơn cho kịp đọc (`readMs`). Lúc rảnh không ai nói gì, và phòng họp chỉ có người khi có việc thật.
   - Nói thì miệng mấp máy theo chữ, người nghe quay sang nhìn.
 - **Giới hạn.** Cùng lúc tối đa 3 người ra khỏi bàn, 2 người khi đang có task. Hai người không đứng dậy cùng một lúc. Tắt "Ra pantry, sofa khi rảnh" trong quy luật thì ai đang ngoài bàn về bàn hết.
 - **Cảm xúc.** `stage/feelings.js` thỉnh thoảng cho một người một hành động, mỗi loại có thời gian chờ riêng (vài phút), cả văn phòng thì chờ ít nhất 25 giây giữa hai lần:

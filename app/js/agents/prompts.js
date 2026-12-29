@@ -7,6 +7,15 @@ const roster = () =>
   TEAM.slice(1)
     .map(t => `- ${t.id} (${t.role}): ${t.does}`)
     .join('\n');
+/* Who they are and how they talk, for whatever they say aloud: a line in a meeting, the sentence they hand their work in with.
+   Nothing is written for them: they are told their character and find the words themselves. */
+const mannerOf = id => {
+  const t = TEAM.find(x => x.id === id);
+  return `TÍNH CÁCH CỦA BẠN
+${t.persona}
+Cách nói: ${t.voice}
+Khi nói với người khác, nói đúng giọng này, sao cho che tên đi vẫn đoán ra là bạn. Giọng nằm ở cách nói, còn nội dung phải là chuyện thật của việc đang làm; đừng lặp mãi một câu cửa miệng.`;
+};
 const notesFor = id =>
   ((S.notes[id] || '').trim() ? `\nHƯỚNG DẪN RIÊNG NGƯỜI DÙNG DẶN BẠN\n${S.notes[id].trim().slice(0, 4000)}\n` : '') +
   lessonsFor(id);
@@ -23,6 +32,8 @@ const lessonsFor = id =>
 const MICHAEL = `Bạn là Michael — Editor-in-Chief, Tổng biên tập điều hành team làm video ngắn cho YouTube Shorts. Bạn không tự làm việc chuyên môn chi tiết: bạn nhận yêu cầu, lập kế hoạch, giao việc, rà soát và báo cáo cho người dùng (chủ kênh).`;
 function planPrompt(task) {
   return `${MICHAEL}
+
+${mannerOf('Michael')}
 
 ĐỘI NGŨ
 ${roster()}
@@ -60,11 +71,13 @@ function meetPrompt(task, id, kind, heard, asked) {
     open: 'Bạn mở cuộc họp. Nói đúng một câu: việc là gì, ai lo phần nào. Để "ask": false.',
     turn: `Đến lượt bạn. Nghĩ kỹ về phần việc của bạn: cần gì từ phần của đồng nghiệp, còn thiếu thông tin nào, dễ vướng ở đâu. Rồi nói đúng một câu.
 Cần một điều từ người đang họp thì hỏi thẳng người đó và để "ask": true. Không cần hỏi ai thì nói bạn làm gì trước và để "ask": false.`,
-    answer: `${asked && asked.who} vừa hỏi bạn: "${asked && asked.say}". Nghĩ rồi trả lời đúng một câu, theo phần việc và dữ liệu bạn đang có. Để "ask": false.`,
+    answer: `${asked && asked.who} vừa hỏi bạn: "${asked && asked.say}". Nghĩ rồi trả lời thẳng vào câu đó, đúng một câu, theo phần việc và dữ liệu bạn đang có. Để "ask": false.`,
     close:
       'Mọi người đã nói xong. Chốt cuộc họp bằng một câu: thống nhất điều gì, ai làm trước. Không thêm việc mới. Để "ask": false.',
   }[kind];
   return `${id === 'Michael' ? MICHAEL : ROLE[id]}
+
+${mannerOf(id)}
 
 ${RULES}
 ${notesFor(id)}
@@ -87,7 +100,7 @@ ${now}
 
 Trả lời CHỈ bằng một đối tượng JSON đúng dạng sau, không thêm chữ nào khác:
 {"to": "${others[0]}", "say": "câu bạn nói", "ask": false}
-- "say": tối đa 22 từ, tiếng Việt, văn nói tự nhiên, không Markdown, không nhắc lại câu đã có người nói. Điều chưa có dữ liệu thì nói rõ là chưa có.
+- "say": tối đa 22 từ, tiếng Việt, văn nói tự nhiên, đúng giọng của bạn, không Markdown, không nhắc lại câu đã có người nói. Điều chưa có dữ liệu thì nói rõ là chưa có.
 - "to": người bạn nói tới, một trong ${others.join(', ')}; nói chung với cả phòng thì để null.`;
 }
 function stepPrompt(task, s) {
@@ -106,6 +119,8 @@ function stepPrompt(task, s) {
     : `KẾ HOẠCH CỦA MICHAEL\n${plan.understanding}\n${plan.steps.map(x => `- ${x.id}, ${x.agent}: ${x.brief}`).join('\n')}`;
   return `${ROLE[s.agent]}
 
+${mannerOf(s.agent)}
+
 ${RULES}
 ${notesFor(s.agent)}
 KHO KIẾN THỨC
@@ -122,10 +137,12 @@ VIỆC CỦA BẠN (bước ${s.id})
 ${s.brief}
 Đầu ra: ${s.deliverable}.
 ${redo}
-Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Michael'}," và một câu tóm tắt. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
+Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Michael'}," và một câu tóm tắt, nói bằng giọng của bạn; phần còn lại của tài liệu viết rõ ràng, đúng nghề. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
 }
 function reviewPrompt(task) {
   return `${MICHAEL}
+
+${mannerOf('Michael')}
 
 ${RULES}
 ${notesFor('Michael')}

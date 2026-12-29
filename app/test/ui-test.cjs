@@ -64,6 +64,13 @@ fs.mkdirSync(OUT, { recursive: true });
   }));
   check(r1.steps >= 3, `the plan has steps (${r1.steps})`);
   check(r1.meet >= 3, `the meeting has lines (${r1.meet})`);
+  // everyone in the meeting speaks for themselves, told their own character and nobody else's
+  const voices = await page.evaluate(async () => {
+    const { TEAM } = await import('/js/team/team.js'), staff = TEAM.filter(t => t.voice);
+    const turns = (window.__prompts || []).filter(x => x.includes('BẠN ĐANG NGỒI TRONG CUỘC HỌP'));
+    return { staff: staff.length, turns: turns.length, ok: turns.every(x => { const who = staff.filter(t => x.includes(t.voice)); return who.length === 1 && x.startsWith('Bạn là ' + who[0].id) && x.includes(who[0].persona); }) };
+  });
+  check(voices.staff === 7 && voices.turns >= 3 && voices.ok, `each turn in the meeting is asked of that person, in their own voice (${voices.turns} turns)`);
   check(!r1.unknown, 'a meeting line from someone not in the plan is left out');
   check(r1.badge === '1', `the Công việc tab shows 1 waiting (${r1.badge || 'none'})`);
   check(r1.tables >= 1, 'Markdown tables render');
