@@ -98,7 +98,7 @@ Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Mich
   | Đọc một trang web | `page` | `web` |
   | Chạy lệnh (render, ffmpeg…) | `terminal` | |
   | Bảng của team | `research`, `ideas`, `script`, `story` | |
-  Mẫu từng loại nằm ở đầu file `app/js/stage/programs.js` và `app/js/stage/screen-apps.js`. Tên file, địa chỉ, từ khoá, kết quả, bước đang làm đều lấy từ lần dùng thật. Hình thì tải lên bằng `upload_asset` rồi ghi địa chỉ vào `pic`; chưa có hình thì bỏ trống `pic`, không thay bằng hình khác. Ảnh chụp có mật khẩu, email hay thông tin riêng thì không tải lên. Không mở phần mềm nào thì không ghi tên phần mềm đó.
+  Mẫu từng loại nằm ở đầu file `app/js/stage/programs.js` và `app/js/stage/screen-apps.js`. Tên file, địa chỉ, từ khoá, kết quả, bước đang làm đều lấy từ lần dùng thật. Hình thì tải lên bằng `upload_asset` rồi ghi địa chỉ vào `pic`; chưa có hình thì bỏ trống `pic`, không thay bằng hình khác. Ảnh chụp có mật khẩu, email hay thông tin riêng thì không tải lên. Không mở phần mềm nào thì không ghi tên phần mềm đó. Pinterest khi chưa đăng nhập chỉ hiện khoảng 10 hình rồi đòi đăng nhập: chỉ dùng phần xem được, không nhập mật khẩu, không tìm cách vượt qua.
 - Đang viết thì ghi `text` (đoạn thật vừa viết, tối đa 900 ký tự, xuống dòng ngắn) và `file` (tên file) thay cho `view`; màn hình hiện 7 dòng cuối. Xong việc, thứ làm sau cùng vẫn mở trên máy; chưa làm gì thì màn hình chỉ có đồng hồ.
 - Video dựng bằng Remotion + three.js trong `video/` (cách chạy: `video/README.md`).
 
