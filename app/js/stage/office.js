@@ -719,7 +719,9 @@ async function loadOffice(buf, name, streamed, standing = false) {
     o.userData.keep = true;
     // Keep the studio's white tiles neutral, with a soft contact shadow.
     const catcher = new T.Mesh(o.geometry, cobalt ? shadowCatcher(0x7286ab, 0.355) : shadowCatcher(0x1b2a4a, 0.4));
-    catcher.position.y = 0.002;
+    // clear of the floor and of the two walls alike: lifted only upwards it lay in the walls' own plane, and shadows there
+    // came and went as the view moved
+    catcher.position.setScalar(0.002);
     catcher.receiveShadow = true;
     catcher.visible = renderer.shadowMap.enabled;
     catcher.userData = { keep: true, noNav: true };

@@ -239,9 +239,19 @@ function casework(model, name) {
     const core = F.mix(F.color(0x193acd), F.color(0x538df8), F.smoothstep(0.09, 0.42, p.y));
     const pane = F.mix(core, F.color(0xdcf3ff), F.smoothstep(0.31, 0.68, p.y));
     const strip = F.float(1).sub(F.smoothstep(0.004, 0.016, p.y.sub(0.22).abs()));
-    const box = F.mix(pane, F.color(0xe1efff), flat.mul(F.step(0.3, p.y)));
+    // the cupboard's top is a table top too, in the corner of the room: a sky-blue rim, and the walls' shade along two sides
+    const wall = F.min(p.x.add(1.013), p.z.add(1.375)),
+      inward = F.min(wall, F.min(F.float(0.931).sub(p.x), F.float(-0.809).sub(p.z)));
+    const lid = F.mix(F.color(0xe3f0ff), F.color(0xffffff), F.smoothstep(0.02, 0.24, p.z.add(1.092).abs())).mul(
+      F.exp(wall.max(0).div(-0.09)).mul(0.2).oneMinus(),
+    );
+    const rim = within(F.float(0.016).sub(inward).negate(), blur(p.xz));
+    // (the open bay's bottom board: in the blue of the cupboard's foot it was a hard patch on a white floor)
+    const board = F.mix(F.color(0x8db3f8), F.color(0xbfd6fd), F.smoothstep(-0.52, -1, p.x));
+    const box = F.mix(pane, F.mix(board, F.mix(lid, F.color(0x9cc3ff), rim), F.step(0.3, p.y)), flat);
+    const end = F.mix(F.color(0xbdd8fd), F.color(0xd9e9ff), F.smoothstep(0.04, 0.28, p.z.add(1.1).abs()));
     return {
-      colorNode: F.mix(F.mix(box, F.color(0xc6defd), onTop), blue, side),
+      colorNode: F.mix(F.mix(box, end, onTop), blue, side),
       emissiveNode: pane
         .mul(0.19)
         .add(F.vec3(0.72, 0.95, 1.18).mul(strip.mul(0.67)))
@@ -689,7 +699,9 @@ function studioWall(map, tint, glass) {
     m = new T.MeshBasicNodeMaterial({ map, color: tint });
   const y = F.positionWorld.y;
   const bounce = F.mix(F.vec3(0.72, 0.78, 0.91), F.vec3(0.94, 0.956, 1), F.smoothstep(0.04, 2.9, y));
-  const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
+  // the baked light, its darkest corners opened up a little: they went grey in a room that is white
+  const baked = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722)),
+    value = baked.add(baked.oneMinus().max(0).pow2().mul(0.6));
   m.colorNode = bounce.mul(value.min(1.19)).mul(skyShade(F, value)).add(daylight(F.positionWorld).mul(0.13));
   // a skirting board: satin blue like the foot of the glass walls, with a fine light along its top
   const soft = pixelOf(y).mul(0.6).max(0.0005);
