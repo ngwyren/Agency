@@ -95,6 +95,8 @@ Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
 - **Medium:** AO và SSR nửa độ phân giải, bóng 2K, không bloom.
 - **Low:** chỉ SMAA.
 
+Trên màn hình retina, Medium và High vẽ cảnh ở độ phân giải thấp hơn rồi ghép các khung hình liên tiếp thành hình đủ nét của màn hình (TAAU).
+
 Menu còn có **Tự động**, là lựa chọn mặc định: app bắt đầu ở Medium, leo lên High khi máy giữ được 60 khung hình/giây, và khi máy chậm thì hạ độ phân giải trước, rồi mới hạ mức. Chọn một mức cố định thì app giữ mức đó; chọn lại Tự động để app tự cân. Dòng dưới menu cho biết mức đang chạy, độ phân giải, số khung hình/giây, tần số màn hình, số mili giây bộ xử lý dùng cho mỗi khung hình, và đang vẽ bằng WebGPU hay WebGL 2. Nếu WebGPU mất thiết bị, app ghi nhớ và mở lại bằng WebGL 2 trong 24 giờ.
 
 Nhân viên là nhân vật `.glb` (crewmate trắng, mỗi người một màu kính) nạp từ `scene/scene.json`. App không còn linh vật dựng bằng code: lúc tải, người và thẻ tên chỉ hiện khi model đã vào chỗ.

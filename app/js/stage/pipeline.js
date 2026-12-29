@@ -1,6 +1,6 @@
 /* DMC Render, the frame graph on the GPU: one scene pass, GTAO, SSR, TRAA, glow, SMAA, colour grade. */
 import { clamp } from '../lib/util.js';
-import { G, T, camera, controls, renderer, scene } from './core.js';
+import { G, REACH, T, camera, renderer, scene } from './core.js';
 import { gfx, gfxStart } from './graphics.js';
 import { setShadowMapSize } from './lighting.js';
 
@@ -9,7 +9,8 @@ import { setShadowMapSize } from './lighting.js';
              (on Low, the lit image alone)
    GTAO:     ground-truth ambient occlusion at half resolution, laid over the lit image as contact shadow
    SSR:      screen-space reflections on glossy surfaces (floor, glass, metal)
-   TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise
+   TRAA:     temporal anti-aliasing, which also cleans up the AO/SSR noise. Where the scene is drawn smaller than the screen
+             (gfx.scale), TAAU does the same job and builds the picture at the screen's own resolution
    Neutral tone curve and sRGB at the very end. Light that never moves is baked in Blender (BAKED_*), so the GPU only pays for
    what moves; the baked light already carries the bounce light a screen-space GI pass would add.
    The cobalt studio goes without SSR: nothing there is a mirror but the slim frames of the glass, where the traced picture
@@ -94,7 +95,7 @@ function makeEngine() {
   const aoTex = aoPass.getTextureNode(),
     px = F.vec2(1.5).div(F.screenSize),
     pixel = F.uniform(0.02), // metres of the view plane under one pixel (render below)
-    metres = uv => preDepth.sample(uv).r.mul(camera.far - camera.near);
+    metres = uv => preDepth.sample(uv).r.mul(2 * REACH);
   const aoTerm = F.Fn(() => {
     const here = metres(F.screenUV).toVar(),
       near = pixel.mul(6).add(0.02).toVar(),
@@ -155,18 +156,50 @@ function makeEngine() {
   // Only real glints glow: lit white walls, floor and doors reach 1.1-1.5 here (baked light plus sun), so the old threshold of
   // 1.05 made the whole room glow and High looked hazy next to Medium (the darkest 2 % of a kitchen close-up rose from 67 to
   // 118 of 255). 16: a lone glint glows, it does not flood the screen.
-  const glow = () => FX.bloom(finite(color, 16), 0.14, 0.3, 1.5);
+  const glow = () => (bloom = FX.bloom(finite(color, 16), 0.14, 0.3, 1.5));
   let traa = null,
     resetIn = 0; // kept so its history can be dropped (see resetHistory)
   let look = null; // the look the graph was built for: the studio takes no reflections
   const beauty = () => finite(F.vec4(look ? shaded.rgb : shaded.rgb.add(ssr), color.a));
+  /* The scene may be drawn at fewer pixels than the screen shows (gfx.scale, see graphics.js). The frames then add up to the
+     screen's own resolution: each is drawn a fraction of a pixel aside, and TAAU puts every sample where it belongs on the
+     finer grid. A retina screen gets its full sharpness for the price of the smaller picture. At 1:1 TRAA does the same job. */
+  let scale = 1,
+    lit = null, // the picture the resolve reads
+    bloom = null;
+  const resolve = () => {
+    lit = F.rtt(beauty());
+    const node = (gfx.scale < 0.99 ? FX.taau : FX.traa)(lit, preDepth, preVel, camera);
+    // what came into view from behind something at least 0.2 m nearer starts afresh; an outline is a step of 0.4 m
+    node.depthThreshold = 0.2 / (2 * REACH);
+    node.edgeDepthDiff = 0.4 / (2 * REACH);
+    return keepFinite(node);
+  };
+  const setScale = () => {
+    scale = gfx.scale;
+    const ultra = level >= 2,
+      { x, y } = renderer.getDrawingBufferSize(new T.Vector2());
+    main.setResolutionScale(scale);
+    aoPass.resolutionScale = (ultra ? 1 : 0.5) * scale;
+    // reflections at half resolution on every level: on High at full resolution they were most of the frame (measured on the
+    // CPU renderer: a 3.6 s High frame took 1.3 s with them at half), and the picture did not change beyond frame-to-frame noise
+    // (overview and close-up: 35-37 dB against full High, the same as two full-High frames against each other)
+    ssrPass.resolutionScale = 0.5 * scale;
+    if (bloom) bloom.setResolutionScale(0.5 * scale);
+    if (!lit) return;
+    lit.setResolutionScale(scale);
+    lit.renderTarget.setSize(Math.floor(x * scale), Math.floor(y * scale)); // TAAU reads its size before it is first drawn
+  };
   // A shallow focus for the miniature, in metres from the plane through the orbit target. Only the far ends of the room
   // leave it: it used to begin under two metres out, and the whole overview looked hazy. The orthographic depth buffer is
   // linear. Read the resolved image so fine glass frames are stable even at the edge of focus.
-  const focus = F.uniform(new T.Vector2());
+  const focus = F.uniform(0); // the widest blur, in pixels
   const miniature = image => {
-    const depth = preDepth.mul(camera.far - camera.near).add(camera.near);
-    const radius = F.smoothstep(3.5, 12, depth.sub(focus.x).abs()).mul(focus.y);
+    const away = preDepth
+      .sub(0.5)
+      .mul(2 * REACH)
+      .abs(); // that plane lies halfway through the depth the camera covers
+    const radius = F.smoothstep(3.5, 12, away).mul(focus);
     const step = F.vec2(radius).div(F.screenSize);
     const source = traa.getTextureNode();
     return F.Fn(() => {
@@ -187,30 +220,51 @@ function makeEngine() {
   };
   const outputs = {
     // (RCAS sharpening after TRAA was tried here: the shading audit measured more grain and flicker on High, so no)
-    2: () => (traa = keepFinite(FX.traa(beauty(), preDepth, preVel, camera))).add(glow()),
-    1: () => (traa = keepFinite(FX.traa(beauty(), preDepth, preVel, camera))),
+    2: () => (traa = resolve()).add(glow()),
+    1: () => (traa = resolve()),
     0: () => ((traa = null), FX.smaa(plainColor)),
   };
   function build() {
     look = G.cobalt;
     const ultra = level >= 2;
-    aoPass.resolutionScale = ultra ? 1 : 0.5;
-    // reflections at half resolution on every level: on High at full resolution they were most of the frame (measured on the
-    // CPU renderer: a 3.6 s High frame took 1.3 s with them at half), and the picture did not change beyond frame-to-frame noise
-    // (overview and close-up: 35-37 dB against full High, the same as two full-High frames against each other)
-    ssrPass.resolutionScale = 0.5;
     ssrPass.quality.value = ultra ? 0.8 : 0.5;
     setShadowMapSize(ultra ? 4096 : 2048);
     // keep the canvas see-through around the room. With TRAA the coverage comes from TRAA too: the raw pass alpha is
     // jittered and never averaged, so the office's outline used to crawl (the shading audit's flicker map lit it up red)
+    lit = bloom = null;
     const o = outputs[level]();
+    setScale();
     const picture = traa ? miniature(o) : o;
     rp.outputNode = F.vec4(grade(picture.rgb), traa ? picture.a : plainColor.a);
     rp.needsUpdate = true;
     (level ? plain : main).renderTarget.dispose(); // the scene pass this level does not draw gives its GPU memory back
   }
   build();
+  /* The shaders of what is in view, built ahead of the first frame that needs them: the browser builds several at a time,
+     beside the page, where a frame builds one after the other with everything standing still (some seventy when the office
+     opens, and nearly as many again when Low, which has a scene pass of its own, takes over). */
+  const passOf = lv => (lv ? main : plain);
+  let readyFor = null, // the office last built ahead
+    waiting = false;
+  const ahead = lv =>
+    Promise.race([passOf(lv).compileAsync(renderer), new Promise(go => setTimeout(go, 20000))]).catch(e =>
+      console.warn('DMC shaders ahead:', e),
+    );
   return {
+    ahead,
+    // does this level draw the scene through the other pass?
+    turns: lv => passOf(lv) !== passOf(level),
+    // a new office: true until its shaders are there
+    opening(done) {
+      if (readyFor === G.office) return waiting;
+      readyFor = G.office;
+      waiting = true;
+      ahead(level).then(() => {
+        waiting = false;
+        done();
+      });
+      return true;
+    },
     get level() {
       return level;
     },
@@ -222,14 +276,13 @@ function makeEngine() {
       }
     },
     render() {
-      if (look !== G.cobalt) build(); // another office, another look
+      if (look !== G.cobalt || (level && gfx.scale < 0.99 !== scale < 0.99))
+        build(); // another office, another look; or TAAU for TRAA
+      else if (gfx.scale !== scale) setScale();
       if (resetIn && --resetIn === 0 && traa) traa.setSize(1, 1);
-      pixel.value = (camera.right - camera.left) / Math.max(0.01, camera.zoom) / Math.max(1, renderer.domElement.width);
+      pixel.value = (camera.right - camera.left) / Math.max(0.01, camera.zoom) / Math.max(1, renderer.domElement.width * scale);
       // Keep a close-up crisp, regardless of where it is on screen.
-      focus.value.set(
-        camera.position.distanceTo(controls.target),
-        G.cobalt ? (level > 1 ? 2 : 1.6) * clamp(3.2 - camera.zoom, 0, 1) : 0,
-      );
+      focus.value = G.cobalt ? (level > 1 ? 2 : 1.6) * clamp(3.2 - camera.zoom, 0, 1) : 0;
       rp.render();
     },
     // 0 while the view moves, 1 once it has rested: TRAA then keeps more history on pixels that do not move, so sub-pixel

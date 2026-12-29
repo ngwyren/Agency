@@ -6,10 +6,11 @@
  *   a GPU that misses every other refresh (a steady 30 on a 60 Hz screen, a steady 40 on a 120 Hz one) steps down
  *   until it holds 60;
  *   a browser capped at 30 from the start, and a 40 Hz screen, keep their picture;
- *   a cap that begins mid-visit costs three steps, then the picture comes back and stays;
+ *   a cap that begins mid-visit costs four steps, then the picture comes back and stays;
  *   a slow machine with uneven frames goes to the bottom and loses its shadows;
  *   frames stalled by furniture arriving cost no step (and no step up is tried meanwhile), except on a slow machine once
  *   it has gone on for 15 s.
+ * On a retina screen (2x), where the ladder has all of its eight steps.
  *   node test/auto-test.cjs
  */
 const { chromium } = require('playwright');
@@ -24,7 +25,7 @@ const APP = path.join(__dirname, '..');
   const browser = await chromium.launch({
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
-  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  const page = await browser.newPage({ viewport: { width: 450, height: 300 }, deviceScaleFactor: 2 });
   const errs = [];
   page.on('pageerror', e => errs.push('uncaught ' + e.message));
   page.on('console', m => {
@@ -46,9 +47,12 @@ const APP = path.join(__dirname, '..');
     /* A clock of the test's own, far ahead of the page's, so the app's own frames are never judged meanwhile. The pauses
        the app takes are kept: 1.8 s after each change of step (shaders compile), 2.5 s after the shadows change. */
     let now = performance.now() + 1e7;
+    // the step to Low and back waits for its shaders; here every step takes effect at once
+    const { turns } = engine;
+    engine.turns = () => false;
     const start = (step, screen) => {
       setShadows(true);
-      engine.level = [2, 2, 2, 1, 1, 0, 0][step]; // the level of that step (see LADDER)
+      engine.level = [2, 2, 2, 1, 1, 1, 0, 0][step]; // the level of that step (see LADDER)
       now += 1e6;
       Object.assign(gfx, {
         mode: 'auto',
@@ -120,7 +124,7 @@ const APP = path.join(__dirname, '..');
     r.needsThree = at();
 
     start(3, 16.7);
-    run(s => [50, 50, 50, 50, 33.3, 16.7, 16.7][s], 3000);
+    run(s => [50, 50, 50, 50, 33.3, 16.7, 16.7, 16.7][s], 3000);
     r.gains = at();
 
     start(3, 33.3);
@@ -141,8 +145,8 @@ const APP = path.join(__dirname, '..');
 
     start(3, 16.7);
     run(fast, 200);
-    run(thirty, 230);
-    r.capMidway = at(); // three steps down by now
+    run(thirty, 330);
+    r.capMidway = at(); // four steps down by now
     run(thirty, 200);
     r.capFound = at();
     run(thirty, 1500);
@@ -152,7 +156,7 @@ const APP = path.join(__dirname, '..');
     run(fast, 2500);
     r.capGoneClimbs = at();
 
-    start(5, 16.7);
+    start(6, 16.7);
     run(fast, 150);
     run(thirty, 200);
     r.capLowMidway = at(); // at the bottom, shadows cut
@@ -188,6 +192,7 @@ const APP = path.join(__dirname, '..');
     run(uneven, 900, true);
     r.loadingSlowLater = at();
 
+    engine.turns = turns;
     localStorage.removeItem('dmc-gfx-step'); // Auto opens on the step it held last; forget the cases' own, as on a first visit
     setGfx('auto');
     return r;
@@ -218,21 +223,21 @@ const APP = path.join(__dirname, '..');
   check('40 Hz screen: picture kept', out.screen40, { step: 3, shadows: true });
   check('screen not known, steady 30: picture kept', out.unknown30, { step: 3 });
   check('screen not known, steady 40: picture kept', out.unknown40, { step: 3 });
-  check('cap begins mid-visit: three steps are tried', out.capMidway, { step: 6, shadows: true });
+  check('cap begins mid-visit: four steps are tried', out.capMidway, { step: 7, shadows: true });
   check('they change nothing: the picture comes back', out.capFound, { step: 3, cap: 33.3, shadows: true, level: 1 });
   check('and stays', out.capStays, { step: 3, cap: 33.3, shadows: true });
   check('the cap goes away', out.capGone, { step: 3, cap: 0 });
   check('and Auto climbs again', out.capGoneClimbs, { step: 0 });
-  check('cap begins on a low step: shadows cut at the bottom', out.capLowMidway, { step: 6, shadows: false });
-  check('then picture and shadows come back', out.capLow, { step: 5, cap: 33.3, shadows: true });
-  check('slow machine, uneven frames: bottom, no shadows', out.slow, { step: 6, shadows: false, cap: 0, level: 0 });
+  check('cap begins on a low step: shadows cut at the bottom', out.capLowMidway, { step: 7, shadows: false });
+  check('then picture and shadows come back', out.capLow, { step: 6, cap: 33.3, shadows: true });
+  check('slow machine, uneven frames: bottom, no shadows', out.slow, { step: 7, shadows: false, cap: 0, level: 0 });
   check('a level picked in the menu is left alone', out.fixed, { step: 1, shadows: true });
   check('furniture arriving, frames stall for 9 s: the picture is kept', out.loading, { step: 3, shadows: true, blocked: [] });
   check('it has arrived, the machine holds 60: still kept', out.loaded, { step: 3, blocked: [] });
   check('and Auto climbs as before', out.loadedClimbs, { step: 0, blocked: [] });
   check('no step up is tried while furniture arrives', out.loadingFast, { step: 3, blocked: [] });
   check('slow machine, furniture arriving for a minute: kept for 15 s', out.loadingSlow, { step: 3, shadows: true });
-  check('then stepped down all the same', out.loadingSlowLater, { step: 6, shadows: false });
+  check('then stepped down all the same', out.loadingSlowLater, { step: 7, shadows: false });
   check('afterwards the app is back in Auto and drawing', alive, { mode: 'auto', tier: 1, drawing: true });
   if (errs.length) {
     bad++;

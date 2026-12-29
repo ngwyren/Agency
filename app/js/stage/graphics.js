@@ -6,22 +6,37 @@ import { resize, wake } from './loop.js';
 import { engine } from './pipeline.js';
 
 const DPR_CAP = Math.min(window.devicePixelRatio || 1, 2);
-let dpr = Math.min(DPR_CAP, 1.5);
+let dpr = Math.min(DPR_CAP, 1.5); // the scene's own pixels to a CSS pixel
 /* Graphics settings, like a game's: three levels, Low, Medium and High. Until one is picked in the menu, the app starts on
    Medium and holds the frame rate by walking a ladder of steps (render resolution goes first, then the level), climbing
    to High when the machine has room to spare. */
-// [level, resolution]: 1 = the screen's pixel density capped at 1.5x (the usual start), 1.34 climbs to the full 2x of a retina screen
-const LADDER = [
-  [2, 1.34],
-  [2, 1],
-  [2, 0.75],
-  [1, 0.75],
-  [1, 0.6],
-  [0, 0.6],
-  [0, 0.45],
+/* [level, resolution, full]. The resolution is the scene's: 1 = the screen's pixel density capped at 1.5x. With `full` the
+   picture is still the screen's own (2x on a retina screen): the frames add up to it (TAAU, see pipeline.js), so the scene can
+   be drawn at 1.125x and be seen at 2x. That costs an eighth more than showing the 1.125x picture as it is, where drawing it
+   all at 2x doubles the frame (measured on the CPU renderer); at 1x it costs what the plain 1.125x picture did, and is still
+   the sharper of the two. The top step draws all of the screen's pixels, for machines that can. Without `full` the screen
+   shows the scene's pixels as they are: for machines on which even the little that TAAU costs is too much. */
+const STEPS = [
+  [2, 1.34, 1],
+  [2, 1, 1],
+  [2, 0.75, 1],
+  [1, 0.75, 1],
+  [1, 0.6, 1],
+  [1, 0.6, 0],
+  [0, 0.6, 0],
+  [0, 0.45, 0],
 ];
+const pixelsFor = (tier, share) => {
+  const pr = Math.min(DPR_CAP, Math.min(DPR_CAP, 1.5) * share);
+  return tier >= 1 ? Math.max(Math.min(1, DPR_CAP), pr) : Math.max(0.6, pr);
+}; // Medium and High never drop below 1:1
+// what a step comes to on this screen: the level, the scene's pixels and the picture's to a CSS pixel
+const drawn = ([tier, share, full]) => [tier, pixelsFor(tier, share), full ? DPR_CAP : pixelsFor(tier, share)];
+// A plain 1x screen has nothing between the levels: steps that would change nothing there are left out, so Auto loses no
+// seconds on them
+const LADDER = STEPS.filter((s, i) => !i || drawn(s).join() !== drawn(STEPS[i - 1]).join());
 const SCREEN_MS = [20.8, 22.2, 25]; // frame times of 48, 45 and 40 Hz screens
-const PRESET = { high: [2, 1], medium: [1, 0.75], low: [0, 0.6] };
+const PRESET = { high: [2, 1, 1], medium: [1, 0.75, 1], low: [0, 0.6, 0] };
 const gfx = {
   mode: (() => {
     try {
@@ -31,6 +46,7 @@ const gfx = {
     }
   })(),
   step: -1,
+  scale: 1, // the scene's pixels against the picture's, along one side
   avg: 16.7,
   jit: 4,
   fps: 60,
@@ -83,17 +99,26 @@ function keptStep() {
     return -1;
   }
 }
-const pixelsFor = (tier, share) => {
-  const pr = Math.min(DPR_CAP, Math.min(DPR_CAP, 1.5) * share);
-  return tier >= 1 ? Math.max(Math.min(1, DPR_CAP), pr) : Math.max(0.6, pr);
-}; // Medium and High never drop below 1:1
 const initGraphics = () => renderer.setPixelRatio(dpr);
-function gfxApply(tier, share) {
+/* Low has a scene pass of its own, so going there or back needs nearly every shader again. They are built first, while the
+   old picture goes on; only then does the step take effect. */
+let asked = 0;
+function gfxApply(step) {
+  const turn = ++asked;
+  if (!engine || !engine.turns(step[0])) return gfxPut(step);
+  gfx.calm = Infinity;
+  engine.ahead(step[0]).then(() => {
+    if (turn === asked) gfxPut(step);
+  });
+}
+function gfxPut(step) {
+  const [tier, pr, full] = drawn(step),
+    out = engine === false ? pr : full; // without the effects (engine false) nothing builds the larger picture
+  dpr = pr;
+  gfx.scale = pr / out;
   if (engine) engine.level = tier;
-  const pr = pixelsFor(tier, share);
-  if (Math.abs(pr - dpr) > 0.01) {
-    dpr = pr;
-    renderer.setPixelRatio(dpr);
+  if (Math.abs(out - renderer.getPixelRatio()) > 0.01) {
+    renderer.setPixelRatio(out);
     resize();
   }
   gfx.calm = performance.now() + 1800;
@@ -103,7 +128,7 @@ function gfxStart() {
   // returns the tier to start on
   if (gfx.mode !== 'auto') {
     const p = PRESET[gfx.mode] || PRESET.high;
-    gfxApply(p[0], p[1]);
+    gfxApply(p);
     return p[0];
   } // an old saved 'cinematic' opens on High
   // Auto starts on the step this machine held last time. The first time it starts on Medium and climbs to High once the
@@ -114,7 +139,7 @@ function gfxStart() {
   gfx.step = gfx.kept >= 0 ? gfx.kept : LADDER.findIndex(x => x[0] <= 1);
   gfx.since = performance.now();
   const st = LADDER[gfx.step];
-  gfxApply(st[0], st[1]);
+  gfxApply(st);
   return st[0];
 }
 const gfxCalm = (ms = 2500) => {
@@ -192,7 +217,7 @@ function gfxStep(dir, now) {
     return;
   }
   if (dir > 0) {
-    /* Did the last step down change anything? Three in a row that left the frame time as it was (dead steady, and within
+    /* Did the last step down change anything? Four in a row that left the frame time as it was (dead steady, and within
        2.5 ms: a screen shows a frame for a whole number of refreshes, 8 ms apart at the least) cut the GPU's work to less
        than half (see LADDER), so a GPU missing every other refresh would have caught up. It did not: the frames are held
        back by something lower graphics cannot fix (a frame-rate cap that began mid-visit, or the processor). Take the
@@ -204,7 +229,7 @@ function gfxStep(dir, now) {
       gfx.cut = false;
     }
     gfx.held = gfx.avg;
-    if (gfx.noGain >= 3) {
+    if (gfx.noGain >= 4) {
       gfx.cap = gfx.avg;
       gfx.held = gfx.noGain = 0;
       if (gfx.cut) setShadows(true);
@@ -213,7 +238,7 @@ function gfxStep(dir, now) {
         gfx.step = gfx.from;
         gfx.since = now;
         keepStep(); // the steps down were not the machine's doing
-        gfxApply(LADDER[gfx.step][0], LADDER[gfx.step][1]);
+        gfxApply(LADDER[gfx.step]);
       }
       gfx.slowN = 0;
       return;
@@ -236,7 +261,7 @@ function gfxStep(dir, now) {
   gfx.step = to;
   gfx.since = now;
   if (dir > 0) keepStep();
-  gfxApply(LADDER[to][0], LADDER[to][1]);
+  gfxApply(LADDER[to]);
 }
 function setGfx(mode) {
   gfx.mode = mode;

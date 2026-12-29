@@ -64,12 +64,15 @@ function studioMaterials(root, model = '', kept = null) {
       return kept.get(key);
     }
     const color = glass ? 0x9ec7ff : finish(model, m.name);
+    // The iMac's front is a shell 0.4 mm thick, thinner still in the far levels: with both of its skins drawn from both
+    // sides, the inside of the back one came through in blotches
+    const shell = model === 'apple-imac-2024' && /^glass/i.test(m.name);
     const mat =
       !model && (glass || m.name === 'felt')
         ? studioPane(m.name)
         : new T.MeshStandardNodeMaterial({
             name: m.name,
-            side: m.side,
+            side: shell ? T.FrontSide : m.side,
             color,
             roughness: glass ? 0.2 : 0.85,
             metalness: 0,

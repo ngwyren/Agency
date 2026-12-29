@@ -61,7 +61,11 @@ function createRenderer() {
 }
 
 const scene = new T.Scene();
-const camera = new T.OrthographicCamera(-10, 10, 10, -10, -400, 400);
+/* The camera sees REACH metres to either side of the point it looks at (keepDepth, each frame), more than any office is deep.
+   It used to see 800 m: the depth buffer then told surfaces apart only from about a tenth of a millimetre, and thin things
+   showed the layer behind them (blotches along the iMacs' chins, whose glass is a 0.4 mm shell). */
+const REACH = 60;
+const camera = new T.OrthographicCamera(-10, 10, 10, -10, 0, 2 * REACH);
 // a warm sun and a faintly cool sky, the same pair the floor and wall light was baked with (bake_stream_light.py --sun/--sky),
 // so the furniture sits in the same light as the room around it
 const hemi = new T.HemisphereLight(0xf0f4ff, 0xd4dae6, 1.45);
@@ -137,6 +141,7 @@ const seeded = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
 export {
   G,
+  REACH,
   T,
   api,
   camera,

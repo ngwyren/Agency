@@ -1,8 +1,10 @@
 /* The frame loop: animate, office life and screens, fit the shadow, render, place the tags; resize and tab changes. */
+import { $ } from '../lib/dom.js';
 import { clamp } from '../lib/util.js';
 import { layoutView, stepFraming } from './camera.js';
 import { chars, hoverRing, ring } from './characters.js';
-import { G, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
+import { G, REACH, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
+import { crewDetail } from './crew-look.js';
 import { fx, tweens } from './effects.js';
 import { gfxBeat, gfxCalm, gfxLoading, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
@@ -17,6 +19,7 @@ import { engine, ensureEngine } from './pipeline.js';
 import { updateScreens } from './screens.js';
 import { updateTv } from './tv.js';
 
+const note = $('#stage-note');
 let raf = 0,
   last = 0,
   lastRender = 0,
@@ -95,11 +98,17 @@ function tick(now) {
   if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
   ensureEngine();
   if (G.stream) G.stream.update(now); // levels of detail for this view
+  crewDetail(G.unit / Math.max(0.01, camera.zoom) / renderer.getPixelRatio());
   fitShadow(lively());
   // how long the picture has held still (camera and shadow frame both), eased in over 0.15 to 0.6 s
   if (engine) {
     const rest = now - Math.max(shadowFit.movedAt, shadowFit.refitAt);
     engine.stillness = clamp((rest - 150) / 450, 0, 1);
+  }
+  keepDepth();
+  if (engine && !window.__plain && engine.opening(opened)) {
+    note.hidden = wasBusy = false; // the office is not drawn yet: the last word on the page stays until it is
+    return;
   }
   if (engine && !window.__plain) engine.render();
   else renderer.render(scene, camera);
@@ -131,6 +140,19 @@ function tick(now) {
   gfxLoading(!!G.stream && G.stream.busy(), now); // frames stalled by furniture arriving are not the machine's speed
   if (wasBusy) gfxWatch(ft, now, performance.now() - began);
   wasBusy = true;
+}
+// a new office's shaders are there: its first frame may be drawn
+function opened() {
+  note.hidden = true;
+  wake(3000);
+}
+// the depth the camera covers moves along with its distance (60 m but for the swing back to the whole plan, which cuts a corner)
+function keepDepth() {
+  const near = camera.position.distanceTo(controls.target) - REACH;
+  if (Math.abs(near - camera.near) < 0.5) return;
+  camera.near = near;
+  camera.far = near + 2 * REACH;
+  camera.updateProjectionMatrix();
 }
 function resize() {
   const w = canvas.clientWidth,

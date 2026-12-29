@@ -154,7 +154,7 @@ function panel(ray, way, w, h, soft, round = 0.08) {
     .mul(F.step(0.05, ahead));
 }
 
-function suit(m, hue, lens) {
+function suit(m, lens) {
   const F = T.TSL,
     n = F.normalWorld,
     facing = F.normalView.z.clamp(0, 1),
@@ -194,7 +194,7 @@ function suit(m, hue, lens) {
         .div(F.vec3(half.x, half.y, half.z * 2))
         .length(),
       near = F.float(1).sub(F.smoothstep(0.85, 1.75, away));
-    glow = glow.add(F.color(hue).mul(near.mul(near).mul(0.14)));
+    glow = glow.add(F.materialColor.rgb.mul(near.mul(near).mul(0.14)));
   }
   // the glaze: two windows of the room, soft, stronger towards the edge as on any glossy thing
   const gloss = F.pow(F.float(1).sub(facing), 4).mul(0.5).add(0.2);
@@ -209,7 +209,7 @@ function suit(m, hue, lens) {
   );
 }
 
-function bezel(m, hue) {
+function bezel(m) {
   const F = T.TSL,
     n = F.normalWorld,
     ray = mirrored(),
@@ -224,7 +224,7 @@ function bezel(m, hue) {
   m.aoNode = open;
   // the visor lights the inside of its frame
   const inside = F.float(1).sub(F.smoothstep(0.1, 0.8, F.normalGeometry.z));
-  m.emissiveNode = F.color(hue)
+  m.emissiveNode = F.materialColor.rgb
     .mul(inside.mul(0.16))
     .add(F.vec3(1, 1, 1).mul(panel(ray, TO_SUN, 0.42, 0.3, 0.1).mul(0.5)));
 }
@@ -232,7 +232,7 @@ function bezel(m, hue) {
 /* The visor is drawn solid under a clear coat (glass that showed the white face would wash its colour out), and made to
    look thick: deep at the top, lit from inside towards the bottom, a bright line where light gathers along the lower edge,
    and marks on its face that slide a little against the ones deeper in as the view turns. */
-function glass(m, hue, box) {
+function glass(m, box) {
   const F = T.TSL,
     { min, max } = box,
     n = F.normalView,
@@ -270,11 +270,79 @@ function glass(m, hue, box) {
     .add(F.mix(tint, split, 0.55).mul(rim.mul(0.34)));
 }
 
+/* Each person's own colour is the material's colour, and the finishes read it from there (materialColor). Written into them
+   as a number it made every person's shader a different one: sixteen of the heaviest to build while the office opened,
+   where two do. */
 const FINISH = {
-  BodyColor: { color: 0xffffff, roughness: 0.46, clearcoat: 0.42, clearcoatRoughness: 0.24, envMapIntensity: 0.9 },
-  VisorRim: { color: 0xffffff, roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.16, envMapIntensity: 0.9 },
+  BodyColor: { roughness: 0.46, clearcoat: 0.42, clearcoatRoughness: 0.24, envMapIntensity: 0.9 },
+  VisorRim: { roughness: 0.28, clearcoat: 0.5, clearcoatRoughness: 0.16, envMapIntensity: 0.9 },
   Visor: { roughness: 0.2, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.7 },
 };
+/* From afar the crew's suits are drawn with a quarter of their faces. The mesh is a cage of quads each cut into 4 x 4, and
+   the thinner one is the same cage cut into 2 x 2: every second corner of the full mesh, so it needs no corners, skin or
+   materials of its own, only a second list of faces behind the first, and changing over is one number (drawRange). It lies
+   half a millimetre from the full mesh on average, 97 % of it within two, where a pixel covers three and more. The visor
+   and its frame stay whole: they have few faces and a shine that shows every one. Eight people drawn twice a frame, for the
+   picture and for the sun's shadow, were four tenths of all the triangles in it. */
+const FAR = 0.0035; // metres to a pixel of the picture
+const thinned = new Set();
+let far = false;
+const facesFor = g => g.setDrawRange(far ? g.userData.full : 0, far ? g.index.count - g.userData.full : g.userData.full);
+function thin(g) {
+  const ix = g.index,
+    n = ix ? ix.count : 0;
+  if (g.userData.full || !n || n % 96) return;
+  const list = [];
+  for (let at = 0; at < n; at += 96) {
+    // one quad of the cage: 16 small ones, each two triangles (a b c, a c d)
+    const next = new Map(), // the rim of the patch, corner to corner in the order the faces turn
+      seen = new Map(), // in how many of the 16 each corner lies
+      quads = [];
+    for (let i = at; i < at + 96; i += 6) {
+      const [a, b, c, a2, c2, d] = [0, 1, 2, 3, 4, 5].map(k => ix.getX(i + k));
+      if (a !== a2 || c !== c2) return; // not cut that way: another model, which is always drawn whole
+      const q = [a, b, c, d];
+      quads.push(q);
+      q.forEach((v, k) => {
+        seen.set(v, (seen.get(v) || 0) + 1);
+        const w = q[(k + 1) % 4];
+        if (next.get(w) && next.get(w).has(v)) next.get(w).delete(v);
+        else (next.get(v) || next.set(v, new Set()).get(v)).add(w);
+      });
+    }
+    const start = [...seen.keys()].find(v => seen.get(v) === 1),
+      rim = [];
+    for (let v = start; v !== undefined && rim.length < 17; [v] = next.get(v) || []) {
+      if (rim.length && v === start) break;
+      rim.push(v);
+    }
+    const onRim = new Set(rim),
+      inner = quads.filter(q => !q.some(v => onRim.has(v))), // the four round the middle
+      middle = inner.length === 4 && inner[0].find(v => inner.every(q => q.includes(v)));
+    if (rim.length !== 16 || seen.size !== 25 || middle === false || middle === undefined) return;
+    for (let k = 0; k < 16; k += 4) {
+      const corner = rim[k],
+        ahead = rim[k + 2],
+        behind = rim[(k + 14) % 16];
+      list.push(corner, ahead, middle, corner, middle, behind);
+    }
+  }
+  const all = new ix.array.constructor(n + list.length);
+  all.set(ix.array.subarray(0, n));
+  all.set(list, n);
+  g.setIndex(new T.BufferAttribute(all, 1));
+  g.userData.full = n;
+  thinned.add(g);
+  g.addEventListener('dispose', () => thinned.delete(g));
+  facesFor(g);
+}
+// each frame: how many metres one pixel of the picture covers
+function crewDetail(perPixel) {
+  if (far ? perPixel > FAR * 0.87 : perPixel < FAR) return;
+  far = !far;
+  thinned.forEach(facesFor);
+}
+
 // the finish for one part of a crewmate (null: not one of its three materials, so it keeps its own)
 function studioCrew(o, id) {
   const src = o.material,
@@ -284,12 +352,13 @@ function studioCrew(o, id) {
     lens = src.name === 'Visor' ? o : parts.find(p => p.material.name === 'Visor'),
     hue = studioHues[id];
   creases(parts);
+  if (!/^Visor/.test(src.name)) thin(o.geometry);
   if (lens && !lens.geometry.boundingBox) lens.geometry.computeBoundingBox();
   const m = new T.MeshPhysicalNodeMaterial({ name: src.name, side: src.side, color: hue, ...finish });
-  if (src.name === 'Visor') glass(m, hue, o.geometry.boundingBox);
-  else if (src.name === 'VisorRim') bezel(m, hue);
-  else suit(m, hue, lens && lens.geometry.boundingBox);
+  if (src.name === 'Visor') glass(m, o.geometry.boundingBox);
+  else if (src.name === 'VisorRim') bezel(m);
+  else suit(m, lens && lens.geometry.boundingBox);
   return m;
 }
 
-export { studioCrew };
+export { crewDetail, studioCrew };
