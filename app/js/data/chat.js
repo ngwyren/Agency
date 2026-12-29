@@ -1,8 +1,9 @@
 /* Work given in the chat with Claude, shown in the office. Claude keeps one private record up to date while the team works there
    (document "chat" beside the person's other records); this module listens to it and passes it on to the people and the HUD.
      { id, title, at: ms, status: planning | meeting | working | reviewing | review | done,
-       people: { CJ: { st: idle | work | done | error, prog: 0..1, text, view } },
-         text: what they are writing, view: the program on their screen and what is in it (stage/screen-apps.js)
+       people: { CJ: { st: idle | work | done | error, prog: 0..1, view, or text and file } },
+         view: the program or web site they have open and what is in it (stage/programs.js, stage/screen-apps.js),
+         text: what they are writing, in which file
        meeting: [{ who, to, say }],  the lines so far, word for word: each is added when that person has thought and answered
        thinking: ['CJ'],             whose answer is being worked out at this moment
        since: ms }                   when the meeting began
@@ -32,7 +33,13 @@ function read(d) {
   for (const id of STAFF) {
     const p = d.people && d.people[id];
     if (p && ['idle', 'work', 'done', 'error'].includes(p.st))
-      people[id] = { st: p.st, prog: clamp(+p.prog || 0, 0, 1), text: str(p.text, 900), view: viewOf(p.view) };
+      people[id] = {
+        st: p.st,
+        prog: clamp(+p.prog || 0, 0, 1),
+        text: str(p.text, 900),
+        file: str(p.file, 80),
+        view: viewOf(p.view),
+      };
   }
   const lines = (Array.isArray(d.meeting) ? d.meeting : [])
     .filter(m => m && who.includes(m.who) && str(m.say, 9))
@@ -74,7 +81,7 @@ function apply() {
         put(id, p.st, p.st === 'work' ? p.prog : p.st === 'done' ? 1 : null, now.title);
         if (p.st === 'work' || p.st === 'done') {
           if (p.view) Stage.screenApp(id, p.view);
-          if (p.text) Stage.screenText(id, p.text);
+          else if (p.text) Stage.screenText(id, p.text, p.file);
         }
       } else put(id, 'idle', null, '');
     }

@@ -5,6 +5,8 @@
      script    the script's table: seconds, the words spoken, the words on screen
      story     the storyboard: one upright frame per shot, with its seconds and what happens
      edit      a video editor: clips, the picture playing, and the timeline with captions, voice and music
+   Named programs and web sites (Photoshop, Pinterest…) are in programs.js. Any of these can name the program it is open in
+   (`app`, `file`), which then stands in the window's bar.
    Words appear as if typed: `n` is how many letters have been so far. Pictures come from one sheet of the video's own
    frames (`reel`: { url, cols, rows, count, secs }), an asset of this artifact. Everything is drawn in a space of W by H. */
 import { FONT } from './materials.js';
@@ -62,21 +64,23 @@ function wrap(g, s, w, max) {
   return out;
 }
 
-// the sheet of the video's frames, fetched once
-const sheets = {};
-function sheetOf(reel) {
-  const url = reel && reel.url;
+// a picture of this artifact, fetched once; null until it is there. pictures.came counts those that have come, so that a
+// screen showing one is painted again
+const pictures = { of: {}, came: 0 };
+function picture(url) {
   if (typeof url !== 'string' || !/^\/_blob\/[0-9a-f]{16,64}$/.test(url)) return null;
-  if (!sheets[url]) {
-    const img = (sheets[url] = document.createElement('img'));
+  let img = pictures.of[url];
+  if (!img) {
+    img = pictures.of[url] = document.createElement('img');
     img.decoding = 'async';
+    img.onload = () => pictures.came++;
     img.src = url;
   }
-  return sheets[url].complete && sheets[url].naturalWidth ? sheets[url] : null;
+  return img.complete && img.naturalWidth ? img : null;
 }
 // the frame at this second, drawn upright at x, y; false while there is no picture
 function frame(g, reel, sec, x, y, w, h) {
-  const img = sheetOf(reel);
+  const img = picture(reel && reel.url);
   if (!img) return false;
   const cols = Math.max(1, reel.cols | 0),
     rows = Math.max(1, reel.rows | 0),
@@ -218,19 +222,22 @@ function story(g, v, n, hue) {
     });
 }
 
+const OURS = { pane: PANE, on: '#24324f', bin: 'Cảnh', text: 'Phụ đề', rows: ['V', 'T', 'A', 'M'] },
+  CUT = { pane: '#232323', on: '#3d4a78', bin: 'Project', text: 'Text', rows: ['V1', 'C1', 'A1', 'A2'] };
 function edit(g, v, n, hue, now) {
   const secs = Math.max(1, +v.secs || 30),
     at = (now / 1000) % secs,
     clips = arr(v.clips).slice(0, 10),
-    words = arr(v.words).slice(0, 60);
+    words = arr(v.words).slice(0, 60),
+    k = v.app ? CUT : OURS; // in a program with a name: its greys and its own words
   // the bin
-  block(g, 6, 26, 84, 88, PANE, 4);
+  block(g, 6, 26, 84, 88, k.pane, 4);
   font(g, 8, 700);
-  put(g, 'Cảnh', 12, 37, INK);
+  put(g, k.bin, 12, 37, INK);
   font(g, 7.5);
   clips.slice(0, 7).forEach(([name, from, to], i) => {
     const on = at >= from && at < to;
-    if (on) block(g, 9, 41.5 + i * 10, 78, 10, '#24324f', 2);
+    if (on) block(g, 9, 41.5 + i * 10, 78, 10, k.on, 2);
     put(g, fit(g, say(name), 70), 13, 49 + i * 10, on ? INK : DIM);
   });
   // the picture
@@ -238,13 +245,13 @@ function edit(g, v, n, hue, now) {
   if (!frame(g, v.reel, at, 136, 27, 48.4, 86)) {
     font(g, 8);
     g.textAlign = 'center';
-    put(g, say(v.note) || 'Đang dựng hình…', 160, 73, DIM);
+    put(g, say(v.note), 160, 73, DIM);
     g.textAlign = 'start';
   }
   // what is said now, and the time
-  block(g, 230, 26, 84, 88, PANE, 4);
+  block(g, 230, 26, 84, 88, k.pane, 4);
   font(g, 8, 700);
-  put(g, 'Phụ đề', 236, 37, INK);
+  put(g, k.text, 236, 37, INK);
   const word = words.find(([, a, b]) => at >= a && at < b);
   font(g, 9, 600);
   if (word) wrap(g, say(word[0]), 72, 4).forEach((l, k) => put(g, l, 236, 52 + k * 12, '#ffffff'));
@@ -252,33 +259,33 @@ function edit(g, v, n, hue, now) {
   put(g, `00:${String(Math.floor(at)).padStart(2, '0')} / 00:${String(Math.round(secs)).padStart(2, '0')}`, 236, 107, hue);
   // the timeline: picture, captions, voice, music
   const X = 26,
-    k = (W - X - 8) / secs;
-  block(g, 6, 117, W - 12, 59, PANE, 4);
+    px = (W - X - 8) / secs;
+  block(g, 6, 117, W - 12, 59, k.pane, 4);
   font(g, 6.5);
-  for (let s = 0; s < secs - 1; s += 5) put(g, s + 's', X + s * k, 124, DIM);
+  for (let s = 0; s < secs - 1; s += 5) put(g, s + 's', X + s * px, 124, DIM);
   [
-    ['V', 127],
-    ['T', 142],
-    ['A', 154],
-    ['M', 166],
-  ].forEach(([t, y]) => put(g, t, 12, y + 7, DIM));
+    [k.rows[0], 127],
+    [k.rows[1], 142],
+    [k.rows[2], 154],
+    [k.rows[3], 166],
+  ].forEach(([t, y]) => put(g, t, 11, y + 7, DIM));
   clips.forEach(([name, a, b], i) => {
-    block(g, X + a * k, 127, Math.max(2, (b - a) * k - 1), 13, i % 2 ? '#2f5bff' : '#4f77ff', 2);
-    put(g, fit(g, say(name), (b - a) * k - 5), X + a * k + 2, 135.5, '#ffffff');
+    block(g, X + a * px, 127, Math.max(2, (b - a) * px - 1), 13, i % 2 ? '#2f5bff' : '#4f77ff', 2);
+    put(g, fit(g, say(name), (b - a) * px - 5), X + a * px + 2, 135.5, '#ffffff');
   });
-  words.forEach(([, a, b]) => block(g, X + a * k, 142, Math.max(1.5, (b - a) * k - 0.7), 9, '#f2a600', 1.5));
+  words.forEach(([, a, b]) => block(g, X + a * px, 142, Math.max(1.5, (b - a) * px - 0.7), 9, '#f2a600', 1.5));
   g.fillStyle = '#27c281';
   arr(v.wave)
     .slice(0, 160)
     .forEach((h, i, all) => {
       const t = Math.min(1, Math.max(0.06, +h || 0)) * 9;
-      g.fillRect(X + (i / all.length) * secs * k, 158.5 - t / 2, 1.2, t);
+      g.fillRect(X + (i / all.length) * secs * px, 158.5 - t / 2, 1.2, t);
     });
-  if (v.music) block(g, X, 166, secs * k, 7, '#7a5cff', 1.5);
+  if (v.music) block(g, X, 166, secs * px, 7, '#7a5cff', 1.5);
   g.fillStyle = '#ff5f57';
-  g.fillRect(X + at * k - 0.5, 119, 1.2, 56);
+  g.fillRect(X + at * px - 0.5, 119, 1.2, 56);
 }
 
 const APPS = { research, ideas, script, story, edit };
 
-export { APPS, H, W, bar, block, fit, font, put, wrap };
+export { APPS, H, W, arr, block, fit, font, picture, pictures, put, say, typist, wrap };

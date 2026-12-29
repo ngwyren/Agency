@@ -100,8 +100,8 @@ Menu còn có **Tự động**, là lựa chọn mặc định: app bắt đầu
 Nhân viên là nhân vật `.glb` (crewmate trắng, mỗi người một màu kính) nạp từ `scene/scene.json`. App không còn linh vật dựng bằng code: lúc tải, người và thẻ tên chỉ hiện khi model đã vào chỗ.
 
 **Đời sống văn phòng:** lúc không có việc, mỗi người tự sống theo nhu cầu riêng, gồm năng lượng, căng thẳng và giao tiếp.
-- Họ đọc tài liệu ở bàn, đi pha cà phê, ra sofa nghỉ khi căng thẳng. Lúc rảnh không ai nói gì: chữ trong bong bóng luôn là nguyên văn câu agent đã nói trong cuộc họp hoặc đã viết trong bài nộp, không có câu soạn sẵn. Phòng họp chỉ dùng khi có việc thật: từng người tự nghĩ rồi mới nói, nên cuộc họp dài đúng bằng lúc họ nghĩ. Màn hình phòng họp hiện đúng cuộc họp đang diễn ra: việc đang bàn, câu vừa nói, ai đang nghĩ.
-- Màn hình mỗi bàn hiện đúng việc người đó đang làm: chữ đang viết, trang đang đọc, hoặc màn hình khoá khi vắng.
+- Họ xem lại việc vừa làm, đi pha cà phê, ra sofa nghỉ khi căng thẳng. Lúc rảnh không ai nói gì: chữ trong bong bóng luôn là nguyên văn câu agent đã nói trong cuộc họp hoặc đã viết trong bài nộp, không có câu soạn sẵn. Phòng họp chỉ dùng khi có việc thật: từng người tự nghĩ rồi mới nói, nên cuộc họp dài đúng bằng lúc họ nghĩ. Màn hình phòng họp hiện đúng cuộc họp đang diễn ra: việc đang bàn, câu vừa nói, ai đang nghĩ.
+- Màn hình mỗi bàn hiện đúng thứ người đó đang mở: Photoshop, Premiere, Canva, Pinterest, YouTube, trang web đang đọc hay chữ đang viết, với tên file, địa chỉ và hình thật. Vắng hoặc chưa làm gì thì chỉ có đồng hồ.
 - Có việc thì ai đang nghỉ cũng về bàn ngay.
 
 Cách làm lấy từ game (Smart Objects và StateTree của Unreal, utility AI kiểu The Sims), viết lại cho trình duyệt: xem `docs/hanh-vi-van-phong.md`.

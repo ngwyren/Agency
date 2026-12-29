@@ -2,7 +2,7 @@
    - Needs (energy, stress, social; team/life.js) drift with what someone is doing: work tires and stresses, a meeting is
      company, a break restores. A failed step adds stress, a hand-in takes a little off. The face shows them (face.js).
    - When free, a person weighs every option by how much it would help right now (utility, as in The Sims) and picks one
-     of the best two: research at the desk, a coffee, a rest on a sofa when stressed, a bite at the pantry or a browse at
+     of the best two: going over their last work at the desk, a coffee, a rest on a sofa when stressed, a bite at the pantry or a browse at
      the shelf. What was just done counts for less, so nobody loops on one thing.
    - Each option runs as a small state machine (go, at, back: a StateTree's states), claims its spot first (places.js:
      Smart Objects), and gives way at once when work arrives: a task's steps, meetings and hand-ins always win.
@@ -16,14 +16,14 @@ import { goHome, goTo } from './errands.js';
 import { selId } from './input.js';
 import { MECH } from './mechanics.js';
 import { claim, kinds, release } from './places.js';
+import { hasWork } from './screens.js';
 import { suits } from './seatfit.js';
 import { S, working } from '../state.js';
 import { skillOf } from '../team/growth.js';
-import { ACTIVITIES, DRIFT, JOLT, NEEDS, SCORE, SCREENS } from '../team/life.js';
+import { ACTIVITIES, DRIFT, JOLT, NEEDS, SCORE } from '../team/life.js';
 import { STAFF } from '../team/team.js';
 
 const PEOPLE = ['Michael', ...STAFF];
-const pick = a => a[Math.floor(Math.random() * a.length)];
 const between = ([a, b]) => a + Math.random() * (b - a);
 // the pause at the desk before thinking again (MECH.every: the rule "how often someone gets up")
 const gap = () => MECH.every * 1000 * (0.15 + Math.random() * 0.3);
@@ -69,7 +69,7 @@ function lifeState(id, prev, st) {
   if (j) for (const k in j) c.needs[k] = clamp(c.needs[k] + j[k] * (k === 'stress' && j[k] > 0 ? calmOf(id).stress : 1), 0, 1);
 }
 
-const deskAct = act => act && (act.name === 'research' || act.name === 'stay');
+const deskAct = act => act && (act.name === 'reread' || act.name === 'stay');
 // free: at their desk, nothing assigned, not walking, not picked out by you (Michael only with no task running)
 function isFree(id) {
   const c = chars[id];
@@ -145,8 +145,7 @@ function start(id, o, now) {
   c.life.act = act;
   c.life.last = o.name;
   if (!act.away) {
-    c.deskWork = o.name === 'research';
-    if (o.name === 'research') act.topic = pick((SCREENS[id] && SCREENS[id].topics) || ['']);
+    c.deskWork = o.name === 'reread';
     return;
   }
   act.phase = 'go';
@@ -181,6 +180,7 @@ function think(now) {
     const a = ACTIVITIES[name],
       o = { name };
     if (a.where !== 'desk' && !(canLeave && have.has(a.where))) continue;
+    if (name === 'reread' && !hasWork(who)) continue;
     o.s = SCORE[name](n) * (0.85 + Math.random() * 0.3) * (name === c.life.last ? 0.6 : 1);
     opts.push(o);
   }
@@ -253,7 +253,7 @@ function lifeInfo(id) {
   const act = c.life.act;
   return {
     needs: Object.fromEntries(NEEDS.map(([k, label]) => [k, { label, v: +c.needs[k].toFixed(3) }])),
-    doing: act ? (act.name === 'research' && act.topic ? `${act.label}: ${act.topic}` : act.label) : '',
+    doing: act ? act.label : '',
   };
 }
 

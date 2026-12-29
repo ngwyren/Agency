@@ -1,5 +1,5 @@
-/* Office life, as data: the needs every person has, what the places in the office do for them, and what each person's
-   screen shows. Read by stage/life.js (who does what next), stage/places.js (the smart objects) and stage/screens.js.
+/* Office life, as data: the needs every person has, what the places in the office do for them, and what each person
+   writes at their screen. Read by stage/life.js (who does what next), stage/places.js (the smart objects) and stage/screens.js.
 
    The model is the one games use for lifelike people (The Sims' needs; Unreal's Smart Objects and StateTree):
    - needs run from 0 to 1 and drift with what the person is doing (work tires and stresses, a coffee restores energy);
@@ -56,8 +56,8 @@ const ACTIVITIES = {
     secs: [10, 18],
     gives: { stress: -0.2, energy: 0.05 },
   },
-  research: {
-    label: 'Đọc tài liệu, nghiên cứu',
+  reread: {
+    label: 'Xem lại việc vừa làm',
     where: 'desk',
     secs: [14, 28],
     gives: { energy: -0.04, social: -0.02 },
@@ -77,7 +77,7 @@ const SCORE = {
   rest: n => 1.4 * n.stress ** 2 + 0.02,
   pantry: n => 0.6 * (1 - n.energy) ** 2 + 0.3 * (1 - n.social) ** 2 + 0.02,
   browse: n => 0.4 * n.stress ** 2 + 0.05,
-  research: n => 0.2 + 0.12 * n.energy,
+  reread: n => 0.2 + 0.12 * n.energy,
   stay: () => 0.18,
 };
 
@@ -126,36 +126,16 @@ const WALKS = {
   Trevor: { pace: 0.98, bounce: 0.013, double: 0.15, sway: 0.08, lean: 0, twist: 0.06 }, // easy-going, a little swagger
   You: { pace: 1, bounce: 0.012, double: 0, sway: 0.07, lean: 0.02, twist: 0.04 },
 };
-/* Each person's computer: the app their work lives in, the tabs or documents it shows when they research or browse, and
-   the column heads of their sheets. Only names of kinds of work, never data. */
+// What each person writes at their computer: the name in the window's bar when the piece itself has none (stage/screens.js)
 const SCREENS = {
-  Michael: { app: 'doc', title: 'Kế hoạch & rà soát', topics: ['Kế hoạch tuần của team', 'Báo cáo cho bạn', 'Lịch họp'] },
-  Tommy: {
-    app: 'browser',
-    title: 'Nghiên cứu xu hướng',
-    topics: ['Xu hướng tuần này', 'Kênh cùng mảng', 'Khán giả hỏi gì', 'Từ khoá'],
-  },
-  CJ: {
-    app: 'sheet',
-    title: 'Kho ý tưởng',
-    topics: ['Ý tưởng video', 'Hook 3 giây đầu', 'Chấm điểm ý tưởng'],
-    cols: ['Ý tưởng', 'Hook', 'Dạng', 'Điểm'],
-  },
-  Niko: { app: 'mail', title: 'Kịch bản', topics: ['Kịch bản đang viết', 'Lời thoại', 'Câu kết'] },
-  Franklin: {
-    app: 'sheet',
-    title: 'Storyboard',
-    topics: ['Storyboard', 'Danh sách cảnh quay', 'Ảnh bìa'],
-    cols: ['Cảnh', 'Giây', 'Góc máy', 'Ghi chú'],
-  },
-  Jason: { app: 'doc', title: 'Hậu kỳ', topics: ['Phiếu dựng', 'Phụ đề', 'Tiêu đề và mô tả'] },
-  Trevor: {
-    app: 'crm',
-    title: 'Lịch kênh',
-    topics: ['Lịch đăng', 'Bình luận', 'Báo cáo tuần'],
-    stages: ['Ý tưởng', 'Kịch bản', 'Quay', 'Dựng', 'Đăng'],
-  },
-  You: { app: 'inbox', title: 'Bàn duyệt', topics: ['Việc chờ duyệt'] },
+  Michael: 'Kế hoạch & rà soát',
+  Tommy: 'Nghiên cứu xu hướng',
+  CJ: 'Kho ý tưởng',
+  Niko: 'Kịch bản',
+  Franklin: 'Storyboard',
+  Jason: 'Hậu kỳ',
+  Trevor: 'Lịch kênh',
+  You: 'Bàn duyệt',
 };
 
 export { ACTIVITIES, DRIFT, JOLT, NEEDS, TYPING, NOT_FOR_BREAKS, PLACE_KINDS, SCORE, SCREENS, WALKS };

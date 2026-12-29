@@ -290,7 +290,7 @@ async function advance(task) {
           if (n - last > 300) {
             last = n;
             renderReport(task);
-            Stage.screenText('Michael', text);
+            Stage.screenText('Michael', text, task.title);
           }
         },
       });
@@ -470,6 +470,7 @@ async function doStep(task, s, sample) {
   }
   setAgent(s.agent, { st: 'work', prog: 0, note: s.deliverable, tail: '' });
   Stage.say(s.agent, s.feedback ? 'Đang sửa theo góp ý của bạn' : 'Đang đọc việc được giao', 'work');
+  Stage.screenText(s.agent, '', s.deliverable); // the page is open, and still empty
   let last = 0;
   try {
     const res = await sample(stepPrompt(task, s), {
@@ -483,7 +484,7 @@ async function doStep(task, s, sample) {
           renderStepBody(s);
           setAgent(s.agent, { st: 'work', prog: progressOf(text.length), note: s.deliverable, tail: tail(text) });
           Stage.say(s.agent, tail(text), 'work');
-          Stage.screenText(s.agent, text);
+          Stage.screenText(s.agent, text, s.deliverable);
         }
       },
     });

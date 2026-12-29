@@ -115,7 +115,7 @@ function makeChar(t, k) {
     face: null, // a glTF character's face rig (face.js)
     life: null, // needs and what they are doing between tasks (life.js); needs: energy, stress, social
     needs: null,
-    deskWork: false, // reading up at the desk with no task: typing and reading as at work
+    deskWork: false, // going over their last work with no new task: typing and reading as at work
     mode: 'rest',
     modeUntil: 0,
     look: 0,
