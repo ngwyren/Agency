@@ -38,11 +38,13 @@ const columnAt = i => Math.round(100 * i * tiles.pitch) / 100;
 const rowAt = j => Math.round(100 * (j * tiles.pitch + tiles.offset)) / 100;
 const at = (i, j) => [columnAt(i), rowAt(j)];
 const west = -4,
-  east = 5,
+  east = 4,
   door = 2,
   north = -2,
   south = 3,
   lobby = 5,
+  aisle = -9,
+  view = 1,
   back = -9,
   hall = -5;
 const nodes = [
@@ -53,7 +55,7 @@ const nodes = [
   [door, north],
   [west, north],
   [-7, north],
-  [-9, lobby],
+  [aisle, view],
 ].map(([i, j]) => at(i, j));
 // Give each light the actual vertices used by navigation, including every
 // fillet. Only straight runs may be split into separate walkable spans.
@@ -64,16 +66,16 @@ const left = lane(at(west, north), at(west, south));
 for (const row of [north, south])
   for (const col of [-2, 0, door]) lane(at(col, row), [columnAt(col), row === north ? -0.3375 : 2.1375]);
 
-// Both sides of reception and the lounge corner.
+// Both sides of reception.
 const entry = lane(at(0, south), at(0, lobby));
 lane(at(0, lobby), [0, 5.4]);
 const reception = lane(at(0, lobby), at(door, lobby), at(door, 8), at(0, 8), [0, 7.0875]);
-const side = lane(at(west, south), at(west, lobby), at(-9, lobby));
-const lounge = lane(at(-9, lobby), at(-9, 6), at(-11, 6));
-// Private office and the unobstructed gap around the board.
-chain(at(west, north), at(-7, north), at(-9, north), at(-9, lobby));
-lane(at(-7, north), at(-7, back), at(-11, back), at(-11, -8));
-lane(at(-11, -8), at(-11, -7), [-9.45, rowAt(-7)]);
+// Around the board on either side to the window, where people take a break.
+const side = lane(at(west, south), at(west, south + 1), at(aisle, south + 1), at(aisle, view));
+const rest = lane(at(aisle, view), [-10.35, rowAt(view)]);
+chain(at(west, north), at(-7, north), at(aisle, north), at(aisle, view));
+// Private office: in at the door and past the open end of the desk.
+lane(at(-7, north), at(-7, hall), at(-11, hall), at(-11, -7), [-9.45, rowAt(-7)]);
 // Meeting room.
 const foyer = lane(at(door, north), at(door, hall));
 const conference = lane(at(door, hall), at(door, back), at(0, back));
@@ -89,13 +91,13 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Two orange strips share a closed loop. The three blue branches are
 // staggered along that same clock so that they don't enter in unison.
-const join = (start, ...rest) => start.concat(...rest.map(line => line.slice(1)));
+const join = (start, ...more) => start.concat(...more.map(line => line.slice(1)));
 const loop = join(bottom, right, top, left);
 const spacing = loop.reduce((s, p, i) => (i ? s + distance(loop[i - 1], p) : 0), 0) / 2;
 const tracks = [
   { points: loop, orange: true, offset: 0 },
   { points: join(entry, reception), offset: 0.02 },
-  { points: join(side, lounge), offset: 0.37 },
+  { points: join(side, rest), offset: 0.37 },
   { points: join(foyer, conference, seats).reverse(), offset: 0.67 },
 ];
 

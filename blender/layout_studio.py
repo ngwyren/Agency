@@ -94,10 +94,10 @@ for k,names in enumerate([('Tommy','CJ','Niko'),('Franklin','Jason','Trevor')]):
 st['marks'].update(seats)
 st['marks'].update({
     'ZONE_Staff':[0,.9],'ZONE_Meeting':[-.9,-5.85],'ZONE_Director':[-8.55,-5.85],
-    'ZONE_Approval':[0,5.4],'ZONE_Lounge':[-9.9,5.85],
+    'ZONE_Approval':[0,5.4],'ZONE_Lounge':[-10.35,1.35],
     'SEAT_Daniel':[-9.45,-5.85,90],'MEET_Daniel':[-2.925,-5.85,90],
     'SEAT_You':[0,7.0875],'STAND_Report':[0,5.4],
-    'POI_lounge':[-9.9,5.85,90],
+    'POI_lounge':[-10.35,1.35,-90],
 })
 st['shellMove']['Divider']=[0,1.7,-.225]
 

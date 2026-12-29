@@ -249,7 +249,7 @@ Lúc không có việc, mỗi người tự sống như người trong game AAA.
   - Thẻ thông tin hiện ba thanh này. Mặt nhân vật cũng thể hiện: mệt thì mí nặng và ngáp, căng thẳng thì mí căng.
 - **Chọn việc.** Người đang rảnh chấm điểm từng việc theo mức nó giúp nhu cầu lúc này, rồi chọn một trong hai việc điểm cao nhất. Điểm tăng nhanh hơn nhu cầu, nên nhu cầu gấp nhất thắng rõ. Việc vừa làm bị trừ điểm.
   - Ở bàn: xem lại việc vừa làm (thứ làm sau cùng vẫn mở trên màn hình; chưa làm gì thì không có việc này) hoặc ngồi tại bàn.
-  - Đi ra ngoài: pha cà phê, nghỉ trên sofa khi căng thẳng, ăn nhẹ ở pantry, đọc sách ở kệ.
+  - Đi ra ngoài: pha cà phê, nghỉ trước cửa sổ bên trái (hoặc trên sofa, nếu văn phòng có) khi căng thẳng, ăn nhẹ ở pantry, đọc sách ở kệ.
   - Căng thẳng trên 0,8 hoặc năng lượng dưới 0,15 thì bỏ việc ở bàn, đi nghỉ ngay.
 - **Smart Object.** `stage/places.js` lấy chỗ nghỉ từ điểm neo `POI_` và các ghế, sofa không phải bàn hay ghế họp. Mỗi chỗ có loại (cà phê, nghỉ, pantry, đọc sách), theo tên và khu vực. Phải giữ chỗ trước khi đi, nên hai người không bao giờ đi tới cùng một ghế.
 - **StateTree.** Mỗi việc đi qua các bước: đi tới, ở đó, về bàn. Có việc thật thì mọi việc khác dừng ngay, người đó về bàn làm việc. Việc thật là bước của một task, cuộc họp, hoặc lúc mang báo cáo. Ai bị đưa đi chỗ khác thì bỏ việc đang làm.
