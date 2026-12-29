@@ -184,7 +184,7 @@ function makeStreamer(st, fetchFile, root) {
     im.matrixAutoUpdate = false; // it stands at the origin; its copies carry their own places
     im.frustumCulled = false;
     im.castShadow = false;
-    im.receiveShadow = !o.userData.unshadowed; // a shelf and its books shade themselves (studio.js)
+    im.receiveShadow = true;
     im.count = 0;
     im.visible = false;
     im.userData = { keep: true, noNav: true, stream: m.id, level: L };

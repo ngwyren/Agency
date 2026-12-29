@@ -234,8 +234,6 @@ def finish(model,name):
         return {'baked_floor':'ffffff','baked_walls':'ffffff','floor':'ffffff','felt':'305cf8',
                 'trim':'c8d6f5','window':'b3dcff','glass':'95cdff','fluted_glass':'88b8ff'}.get(name,'f4f8ff')
     if model.startswith('kit-rug'):return 'cadbff'
-    if model.startswith('kit-books'):return 'cbdcfa'
-    if model=='kit-billy' and 'medium' in name:return '62b3fc'
     if model=='kit-reception' and 'wood' in name:return '098bfa'
     if model=='executive-office-desk' and 'blue' in name:return '58bdff'
     if model=='bk-fluted-sideboard':

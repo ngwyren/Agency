@@ -12,7 +12,7 @@ const TEAM = [
     ab: 'Mi',
     does: 'Nhận yêu cầu, lập kế hoạch, giao việc, rà soát kết quả và báo cáo cho bạn.',
     persona: 'Điềm tĩnh, quyết đoán, chỉn chu; nghĩ trước ba bước rồi mới giao việc.',
-    desk: 'Phòng riêng có tủ sách sau lưng.',
+    desk: 'Phòng riêng, lưng tựa tường.',
   },
   {
     id: 'Tommy',

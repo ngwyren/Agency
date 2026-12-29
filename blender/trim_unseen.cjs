@@ -31,7 +31,6 @@ const { MeshoptDecoder, MeshoptEncoder } = req('meshoptimizer');
    the table itself stays (LAS_...). It has to be cut from files that still have every quad of its top: what stood on it hid
    some, and they are seen now. */
 const GONE = { 'modern-white-conference-room-set': /^(?!LAS_)/ };
-const KEEP = /^kit-books/; // coloured book by book, told apart by their corners when they load (dressBooks in studio.js)
 const VIEWS = 320,
   WIDEST = 1.32, // radians off the vertical (the camera stops at 1.22)
   FINEST = 0.0003, // metres a pixel, or
@@ -380,7 +379,6 @@ if (require.main === module)
     fs.mkdirSync(path.join(dest, 'stream'), { recursive: true });
     const only = process.env.ONLY ? process.env.ONLY.split(',') : Object.keys(st.models);
     for (const id of only) {
-      if (KEEP.test(id)) continue;
       const m = st.models[id],
         was = m.tris.slice(),
         weight = m.bytes.slice(),

@@ -16,7 +16,8 @@ items = st['instances']
 pitch = .9
 step = pitch / 16
 # Migrate earlier standing layouts without changing the other transforms.
-removed = {'bk-water-bottle', 'bk-water-dispenser', 'bk-printer', 'bk-display-cabinet'}
+removed = {'bk-water-bottle', 'bk-water-dispenser', 'bk-printer', 'bk-display-cabinet',
+           'kit-billy', 'kit-books-a', 'kit-books-b', 'kit-books-c'}
 items[:] = [item for item in items if item['m'] not in removed]
 # Only the sideboard under the meeting room's TV stays, the first of the two.
 boards = [item for item in items if item['m'] == 'bk-fluted-sideboard']
@@ -24,11 +25,11 @@ items[:] = [item for item in items if not any(item is board for board in boards[
 st['models']['bk-fluted-sideboard']['copies'] = 1
 for model in removed:
     st['models'].pop(model, None)
-for marker in ('POI_coffee', 'POI_coffee.001', 'ZONE_Pantry'):
+for marker in ('POI_coffee', 'POI_coffee.001', 'ZONE_Pantry', 'POI_shelf'):
     st['marks'].pop(marker, None)
     if marker not in st['shellHide']:
         st['shellHide'].append(marker)
-assert len(items) == 52 and st['look'] == 'cobalt'
+assert len(items) == 42 and st['look'] == 'cobalt'
 
 
 def snap(x):
@@ -57,38 +58,35 @@ def keyboard(idx, display):
 put(0,'kit-rug3',-8.55,-5.85)
 put(1,'executive-office-desk',-9.225,-5.85)
 put(2,'mac-studio-computer-set',-8.6625,-5.85)
-keyboard(32,2)
+keyboard(27,2)
 put(3,'paper-piles-pile-5',-8.6625,-6.75)
-for i,j,z in [(4,43,-6.3),(5,44,-5.4),(23,40,4.05),(24,41,4.95),(25,42,5.85)]:
-    put(i,'kit-billy',-10.8,z)
-    put(j,{40:'kit-books-a',41:'kit-books-b',42:'kit-books-c',43:'kit-books-c',44:'kit-books-a'}[j],-10.8,z)
-put(6,'kit-rug2',-.9,-5.85)
-put(7,'modern-white-conference-room-set',-.9,-5.85)
+put(4,'kit-rug2',-.9,-5.85)
+put(5,'modern-white-conference-room-set',-.9,-5.85)
 seats = {}
 for j,x in enumerate((-1.8,0,1.8)):
     for side in (0,1):
-        desk = 8+4*j+2*side
+        desk = 6+4*j+2*side
         dz = 1 if side==0 else -1
         put(desk,'electric-desk',x,.9+dz*.45)
         put(desk+1,'apple-imac-2024',x,.9+dz*.3375)
-        keyboard(26+2*j+side,desk+1)
+        keyboard(21+2*j+side,desk+1)
         seats['SEAT_'+items[desk]['n'].removeprefix('DESK_')]=[x,snap(.9+dz*1.2375)]
-put(21,'kit-reception',0,6.3)
-put(22,'apple-imac-2024',0,6.1875)
-keyboard(33,22)
-for i,x,z in [(20,1.2375,.61875),(34,.5625,.61875),(35,-1.2375,1.18125)]:
+put(19,'kit-reception',0,6.3)
+put(20,'apple-imac-2024',0,6.1875)
+keyboard(28,20)
+for i,x,z in [(18,1.2375,.61875),(29,.5625,.61875),(30,-1.2375,1.18125)]:
     put(i,'paper-piles-pile-5',x,z)
-put(36,'bk-fluted-sideboard',-4.275,-5.85)
-put(37,'bk-tv-55',-4.275,-5.85)
-put(38,'bk-video-bar',-4.275,-5.85)
-put(39,'bk-whiteboard',-4.5,2.25)
-put(45,'bk-ipad-stand',-1.2375,1.575)
-put(46,'bk-led-lamp',1.2375,1.125)
-put(47,'bk-notebook',1.2375,1.51875)
-put(48,'bk-calculator',-1.2375,.3375)
-put(49,'bk-mesh-tray',-.5625,.61875)
-put(50,'bk-ip-phone',1.2375,.225)
-put(51,'bk-charger-stand',2.3625,.3375)
+put(31,'bk-fluted-sideboard',-4.275,-5.85)
+put(32,'bk-tv-55',-4.275,-5.85)
+put(33,'bk-video-bar',-4.275,-5.85)
+put(34,'bk-whiteboard',-4.5,2.25)
+put(35,'bk-ipad-stand',-1.2375,1.575)
+put(36,'bk-led-lamp',1.2375,1.125)
+put(37,'bk-notebook',1.2375,1.51875)
+put(38,'bk-calculator',-1.2375,.3375)
+put(39,'bk-mesh-tray',-.5625,.61875)
+put(40,'bk-ip-phone',1.2375,.225)
+put(41,'bk-charger-stand',2.3625,.3375)
 assert len(placed)==len(items)
 for k,names in enumerate([('Tommy','CJ','Niko'),('Franklin','Jason','Trevor')]):
     for i,name in enumerate(names):
@@ -99,7 +97,7 @@ st['marks'].update({
     'ZONE_Approval':[0,5.4],'ZONE_Lounge':[-9.9,5.85],
     'SEAT_Daniel':[-9.45,-5.85,90],'MEET_Daniel':[-2.925,-5.85,90],
     'SEAT_You':[0,7.0875],'STAND_Report':[0,5.4],
-    'POI_shelf':[-9.9,4.95],'POI_lounge':[-9.9,5.85,-90],
+    'POI_lounge':[-9.9,5.85,90],
 })
 st['shellMove']['Divider']=[0,1.7,-.225]
 
