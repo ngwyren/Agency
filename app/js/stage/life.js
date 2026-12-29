@@ -309,7 +309,8 @@ function smallTalk(id, act, now) {
 
 /* The huddle: Michael and a few free people meet briefly, each says what they are on (a kind of work, never a figure),
    then all go back. A task starting ends it at once. */
-let nextHuddle = performance.now() + 70000;
+let nextHuddle = performance.now() + 70000,
+  onTv = null; // the huddle the meeting room's screen shows
 function maybeHuddle(now) {
   if (api.busy || now < nextHuddle || !G.ambient || !G.nav) return;
   nextHuddle = now + (150 + Math.random() * 150) * 1000;
@@ -361,6 +362,9 @@ function runHuddle(h, now) {
     // everyone there (or 20 s gone by): the talk starts
     if (h.arrived < here.length && now - h.began < 20000) return;
     h.t0 = now;
+    onTv = h;
+    h.board = { title: 'Họp nhanh', since: Date.now(), who: here, thinking: [], lines: [] };
+    api.tv(h.board);
     h.lines = [[300, 'Michael', pick(CHAT.huddleOpen), 2200]];
     let t = 2800;
     for (const id of here)
@@ -382,12 +386,15 @@ function runHuddle(h, now) {
   const t = now - h.t0;
   while (h.k < h.lines.length && t >= h.lines[h.k][0]) {
     const [, id, text, ms, to] = h.lines[h.k++];
-    if (here.includes(id)) api.say(id, text, 'say', ms, to);
+    if (!here.includes(id)) continue;
+    api.say(id, text, 'say', ms, to);
+    h.board.lines.push({ who: id, to: to || null, say: text });
   }
   if (t >= h.end) {
     // back to the desks, the way a meeting breaks up
     h.lines = [];
     h.end = Infinity;
+    if (api.lastTv === h.board) api.tv(null);
     for (const r of plan(
       here.map(id => [id, homeOf(id)]),
       MECH.stagger * 0.75,
@@ -462,6 +469,11 @@ function lifeTick(now) {
     if (now >= act.until) finish(id, now);
   }
   for (const h of huddles) runHuddle(h, now);
+  if (onTv && !huddles.has(onTv)) {
+    // cut short: its screen goes too, unless a real meeting has taken it over
+    if (api.lastTv === onTv.board) api.tv(null);
+    onTv = null;
+  }
   if (G.ambient) maybeHuddle(now);
   think(now);
 }

@@ -1,7 +1,7 @@
 /* The DMC miniature. Apply the same finishes at every detail level, including levels first seen on zoom.
    Stylized finishes use the same palette on every streamed mesh. */
 import { REDUCE } from '../lib/util.js';
-import { T, sunFall } from './core.js';
+import { G, T, sunFall } from './core.js';
 import { ctex } from './materials.js';
 import { board, boardField, cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
@@ -165,7 +165,8 @@ function studioMaterials(root, model = '', kept = null) {
       const offset = uv.sub(0.5).abs().sub(F.vec2(0.451, 0.427));
       const panel = offset.max(0).length();
       const bezel = F.smoothstep(0.025, 0.033, panel);
-      mat.map = ctex(768, 432, ribbons).tex;
+      G.tvTex = ctex(768, 432, ribbons); // painted over with the meeting while there is one (tv.js)
+      mat.map = G.tvTex.tex;
       const display = F.texture(mat.map, uv).rgb;
       mat.colorNode = F.mix(display.mul(0.12), F.color(0x1d3b88), bezel);
       mat.emissiveNode = display.mul(F.float(1).sub(bezel)).mul(0.9);

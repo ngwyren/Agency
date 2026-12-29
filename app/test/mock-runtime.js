@@ -61,6 +61,11 @@
         { who: 'Franklin', lesson: 'Báo giá luôn để 5 USD một thỏi khi khách hỏi lần đầu.' },
         { who: 'Zed', lesson: 'Người không có trong team thì bài học bị bỏ.' },
       ] };
+    // a turn in the meeting: everyone thinks and speaks for themselves
+    if (input.includes('BẠN ĐANG NGỒI TRONG CUỘC HỌP')) {
+      const who = (/^Bạn là (\w+)/.exec(input) || [])[1];
+      return { to: null, say: `${who} nói phần việc của mình trong cuộc họp.`, ask: false };
+    }
     return {
       title: 'Chào hàng BLACK ROUGE cho UAE',
       understanding: 'Bạn cần bộ tài liệu chào hàng BLACK ROUGE cho nhà phân phối ở UAE.',

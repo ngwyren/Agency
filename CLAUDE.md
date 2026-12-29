@@ -79,8 +79,13 @@ Các skill về sales và xuất khẩu vẫn nằm trong thư mục, chỉ dùn
 
 ## Bảng "Tiến độ" trong app 3D (việc giao qua chat)
 Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Michael ghi tiến độ vào database của artifact "Agency" (công cụ `db_write`), tài liệu `data/users/<id của người dùng, lấy từ db_whoami>/chat`:
-`{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4, "text": "..." } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "..." }], "at": <mili giây hiện tại> }`
+`{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4, "text": "..." } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "..." }], "thinking": ["CJ"], "since": <lúc cuộc họp bắt đầu>, "at": <mili giây hiện tại> }`
 - Ghi khi: lập kế hoạch, họp, mỗi người bắt đầu, xong một phần, xong hẳn, rà soát, chờ duyệt (`review`), người dùng đã duyệt (`done`).
+- **Họp theo thời gian thật.** Cuộc họp dài đúng bằng lúc các agent nghĩ và trả lời, không soạn sẵn cả cuộc họp rồi ghi một lần:
+  1. Trước khi gọi agent, ghi `status: "meeting"`, `since`, và `thinking` là những người đang được gọi.
+  2. Ai trả lời xong thì ghi ngay: thêm đúng câu của người đó vào cuối `meeting`, bỏ tên khỏi `thinking`. Người được hỏi thì thêm vào `thinking` rồi mới gọi.
+  3. Chỉ đổi `status` khi `thinking` đã trống và Michael đã chốt.
+  Màn hình trong phòng họp hiện đúng những gì có trong bản ghi này: việc đang họp, câu vừa nói, ai đang nghĩ, đã họp bao lâu.
 - `prog` là phần việc đã xong thật (số mục xong / tổng số mục), không đoán. Chỉ liệt kê người có tham gia.
 - `text` là đoạn thật người đó vừa viết (tối đa 900 ký tự, xuống dòng ngắn); màn hình máy tính của họ hiện 6–7 dòng cuối.
 - `view` làm màn hình hiện đúng phần mềm người đó đang dùng, bằng dữ liệu thật (mẫu ở đầu file `app/js/stage/screen-apps.js`): `research` (Tommy), `ideas` (CJ), `script` (Niko), `story` (Franklin), `edit` (Jason).

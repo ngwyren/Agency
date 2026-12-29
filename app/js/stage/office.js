@@ -130,8 +130,7 @@ function useOffice(built) {
   G.screenTex = {};
   if (built.custom) {
     G.trayPos = built.trayPos || null;
-    G.tvTex = null;
-    G.signTex = null;
+    G.signTex = null; // not tvTex: the studio's TV has come with the furniture by now, and set it (studio.js)
   }
   Object.assign(G, {
     office: built.root,

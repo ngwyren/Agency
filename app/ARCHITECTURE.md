@@ -64,11 +64,12 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 
 | File | Việc |
 |---|---|
-| `agents/prompts.js` | Lời nhắc gửi Claude: kế hoạch của Michael, từng bước, rà soát, rút kinh nghiệm sau việc đã duyệt (`lessonPrompt`). |
+| `agents/prompts.js` | Lời nhắc gửi Claude: kế hoạch của Michael, lượt nói của từng người trong cuộc họp (`meetPrompt`), từng bước, rà soát, rút kinh nghiệm sau việc đã duyệt (`lessonPrompt`). |
 | `agents/runner.js` | Chạy một việc: lập kế hoạch → họp → làm từng bước → rà soát → chờ duyệt, sửa lại, duyệt. |
+| `agents/meeting.js` | Cuộc họp theo thời gian thật: Michael mở đầu, rồi mỗi người có phần trong kế hoạch tự nghĩ bằng một lượt gọi Claude riêng (tối đa 2 lượt cùng lúc), ai nghĩ xong trước nói trước; người được hỏi nghĩ rồi trả lời; Michael chốt. Họp dài đúng bằng lúc mọi người nghĩ. Ai gọi lỗi thì bỏ lượt. |
 | `agents/growth.js` | Cộng kinh nghiệm (xong bước, được duyệt, phải sửa), lên cấp; sau mỗi việc được duyệt hỏi Claude rút ra bài học cho từng người, lưu lại, xoá được. |
 | `data/store.js` | Lưu riêng cho từng người dùng (`window.claude` db): việc, kiến thức, ghi chú, kinh nghiệm và bài học; đọc lại khi mở. |
-| `data/chat.js` | Nghe tiến độ việc giao trong đoạn chat: Claude ghi vào tài liệu riêng `chat` (cạnh `brain`, `notes`) dạng `{ id, status, title, people: { CJ: { st, prog } }, meeting: [{ who, to, say }], at }`, module này đưa sang nhân vật và bảng "Tiến độ". Khi `status` là `meeting`, Michael và những người trong `people` vào phòng họp, lần lượt nói từng câu, quay về phía người được hỏi (`to`). Quá 45 phút không có tin mới thì coi như đã dừng. |
+| `data/chat.js` | Nghe tiến độ việc giao trong đoạn chat: Claude ghi vào tài liệu riêng `chat` (cạnh `brain`, `notes`) dạng `{ id, status, title, people: { CJ: { st, prog } }, meeting: [{ who, to, say }], thinking: ['CJ'], since, at }`, module này đưa sang nhân vật và bảng "Tiến độ". Khi `status` là `meeting`, Michael và những người trong `people` vào phòng họp; câu nào tới thì nói câu đó, quay về phía người được hỏi (`to`), giữa hai câu cả phòng chờ người đang nghĩ. Mở app giữa cuộc họp thì các câu đã nói chỉ hiện trên màn hình họp, không nói lại. Quá 45 phút không có tin mới thì coi như đã dừng. |
 | `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team (kèm cấp, kinh nghiệm, bài học) và tab kiến thức. |
 | `ui/dock.js` | Thanh giao việc: chọn người, gợi ý, ô nhập, tiến độ việc đang chạy. |
 | `ui/overview.js` | Cột tổng quan: danh sách team, KPI, kết quả theo người. |
@@ -111,6 +112,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `life.js` | Đời sống văn phòng: nhu cầu (năng lượng, căng thẳng, giao tiếp), chọn việc lúc rảnh theo điểm, nghỉ khi căng thẳng, sang bàn bàn bạc, họp nhanh; có việc thì bỏ ngay để làm. Chỗ nghỉ được xin qua `placeFor`: một người chỉ nhận chiếc ghế mà thân mình ngồi lọt (`suits` của `seatfit.js`). |
 | `places.js` | Chỗ nghỉ dạng Smart Object: mỗi chỗ ghi nó dùng để làm gì (cà phê, nghỉ, ăn nhẹ, đọc sách), mỗi lúc một người giữ; `claim` nhận thêm một điều kiện của người xin (ghế có vừa người không). Danh sách ghế trống được tính một lần rồi nhớ; chỉ tính lại khi có thêm khối thế thân của đồ đạc (thứ tia dò chạm vào). |
 | `screen-apps.js` | Phần mềm trên màn hình khi team làm video cho đoạn chat: trang tra cứu, bảng ý tưởng, kịch bản, storyboard, dựng video có timeline. Nội dung lấy từ bản ghi của việc. |
+| `tv.js` | Màn hình phòng họp: đang họp thì hiện đúng cuộc họp đó (việc đang bàn, đã họp bao lâu, câu vừa nói và hai câu trước, ai đang nghĩ, đang nói, đã nói), không họp thì về ảnh nền. Vẽ lại tối đa hai lần một giây, không cùng khung hình với màn hình máy tính. |
 | `screens.js` | Màn hình từng người vẽ bằng canvas: chữ đang viết, trang đang đọc, màn hình khoá khi vắng, dải báo đã nộp, lỗi hoặc chờ duyệt. |
 | `effects.js` | Đường chuyển giao, tài liệu bay, danh sách tween. |
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
@@ -143,7 +145,7 @@ Bạn gõ việc ở `ui/dock.js` → `agents/runner.js`:
 | Bước | Trạng thái (`run.status`) | Văn phòng 3D (`Stage`) |
 |---|---|---|
 | Michael lập kế hoạch | `planning` | `fly()`: tờ việc bay từ bàn bạn tới Michael; `say()`: Michael báo đang chia việc |
-| Họp | `meeting` | `gather()` đưa người trong kế hoạch vào phòng họp, `say()` từng câu, `tv()` màn hình phòng họp |
+| Họp | `meeting` | `gather()` đưa người trong kế hoạch vào phòng họp, từng người tự nghĩ rồi `say()`, `tv()` cho màn hình phòng họp biết ai đang nghĩ và câu vừa nói; họp xong mới bắt đầu làm |
 | Làm từng bước | `working` | `disperse()` về bàn, `screenText()` trên màn hình bàn, `handoff()` khi chuyển kết quả cho người sau |
 | Rà soát | `reviewing` | Michael rà soát, báo cáo hiện dần trên màn hình của Michael |
 | Chờ duyệt | `review` | `deliver()`: Michael mang báo cáo tới bàn bạn |

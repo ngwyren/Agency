@@ -3,10 +3,13 @@
      { id, title, at: ms, status: planning | meeting | working | reviewing | review | done,
        people: { CJ: { st: idle | work | done | error, prog: 0..1, text, view } },
          text: what they are writing, view: the program on their screen and what is in it (stage/screen-apps.js)
-       meeting: [{ who, to, say }] }
-   "meeting" brings Michael and those people to the meeting room, where the lines are said in turn, each to the one it is for;
-   they go back to their desks once the lines are over and the status has moved on. "review" waits for approval, "done" clears
-   the HUD. A task inside the app (S.run) goes first. */
+       meeting: [{ who, to, say }],  the lines so far: each is added when that person has thought and answered
+       thinking: ['CJ'],             whose answer is being worked out at this moment
+       since: ms }                   when the meeting began
+   "meeting" brings Michael and those people to the meeting room. It runs in real time: a line is said when it comes in, in
+   between the room waits with whoever is thinking, and the screen there shows just that (stage/tv.js). It lasts as long as
+   the team in the chat takes: they go back to their desks once the status has moved on and the last line is said.
+   "review" waits for approval, "done" clears the HUD. A task inside the app (S.run) goes first. */
 import { setAgent } from '../agents/runner.js';
 import { clamp, sleep, str } from '../lib/util.js';
 import { A, S, Stage } from '../state.js';
@@ -18,7 +21,8 @@ const LIVE = new Set(['planning', 'meeting', 'working', 'reviewing']),
 let timer = 0,
   inRoom = false,
   task = null, // the task whose meeting is followed, and how many of its lines were said
-  said = 0;
+  said = 0,
+  room = null; // the meeting going on in the office: who is in it, and since when
 
 function read(d) {
   if (!d || !(LIVE.has(d.status) || d.status === 'review')) return null;
@@ -32,9 +36,10 @@ function read(d) {
   }
   const lines = (Array.isArray(d.meeting) ? d.meeting : [])
     .filter(m => m && who.includes(m.who) && str(m.say, 9))
-    .slice(0, 40)
+    .slice(0, 80)
     .map(m => ({ who: m.who, to: who.includes(m.to) ? m.to : null, say: str(m.say, 240) }));
-  return { id: str(d.id, 60), status: d.status, title: str(d.title, 120), people, lines };
+  const thinking = d.status === 'meeting' && Array.isArray(d.thinking) ? who.filter(id => d.thinking.includes(id)) : [];
+  return { id: str(d.id, 60), status: d.status, title: str(d.title, 120), people, lines, thinking, since: +d.since || 0 };
 }
 const viewOf = v => (v && typeof v === 'object' && JSON.stringify(v).length < 12000 ? v : null);
 function put(id, st, prog, note) {
@@ -48,11 +53,14 @@ function show(d) {
   if (!was && !now) return;
   if (now && now.id !== task) {
     task = now.id;
-    said = now.status === 'meeting' ? 0 : now.lines.length; // the app opened after the meeting: it is not held again
+    // the app opened after the meeting: it is not held again; opened during it: what was said is on the screen, and it goes
+    // on from the last line
+    said = now.status !== 'meeting' ? now.lines.length : was === undefined ? Math.max(0, now.lines.length - 1) : 0;
   }
   Stage.busy = !!now && now.status !== 'review';
   if (now && !inRoom && now.status === 'meeting') meet(now);
   else apply();
+  showRoom();
   if (Stage.busy) timer = window.setTimeout(() => show(d), Math.max(1000, d.at + STALE - Date.now() + 1000));
 }
 // everyone's state as the record has it; while they are in the meeting room, meet() has the say
@@ -73,28 +81,44 @@ function apply() {
   }
   renderHud();
 }
+// the screen in the meeting room: the meeting as it is at this moment
+function showRoom() {
+  const d = S.chat;
+  if (room && d && d.id === room.id && !S.run)
+    Stage.tv({ title: room.title, since: room.since, who: room.who, thinking: d.thinking, lines: d.lines.slice(0, said) });
+}
 async function meet(first) {
   inRoom = true;
   const here = () => S.chat && S.chat.id === first.id && !S.run,
-    who = ['Michael', ...STAFF.filter(id => first.people[id] || first.lines.some(l => l.who === id))];
+    who = [
+      'Michael',
+      ...STAFF.filter(id => first.people[id] || first.thinking.includes(id) || first.lines.some(l => l.who === id)),
+    ];
   try {
     renderHud();
     for (let i = 0; i < 120 && Stage.ok && !Stage.screenPos('Michael'); i++) await sleep(500); // the office is still opening
     who.forEach(id => put(id, 'walk', null, 'Đi họp'));
-    Stage.tv(first.title);
+    room = { id: first.id, title: first.title, who, since: null };
+    showRoom();
     await Stage.gather(who);
     who.forEach(id => put(id, 'meet', null, first.title));
+    room.since = first.since || Date.now();
+    showRoom();
     while (here() && (said < S.chat.lines.length || S.chat.status === 'meeting')) {
       const l = S.chat.lines[said];
       if (!l) {
-        await sleep(500);
+        await sleep(250); // someone is thinking
         continue;
       }
       said++;
-      const ms = clamp(1300 + l.say.length * 45, 2000, 5600);
+      // long enough to read; shorter while others have already answered, so the room keeps up with the team
+      const behind = S.chat.lines.length - said,
+        ms = clamp(1300 + l.say.length * 45, 2000, 5600) / (1 + 0.5 * Math.min(3, behind));
       Stage.say(l.who, l.say, 'say', ms, l.to);
+      showRoom();
       await sleep(ms + 250);
     }
+    room = null;
     Stage.tv(null);
     who.forEach(id => Stage.say(id, null));
     if (!S.run) {
@@ -103,6 +127,7 @@ async function meet(first) {
     }
   } finally {
     inRoom = false;
+    room = null;
     if (!S.run) {
       if (S.chat && S.chat.status === 'meeting')
         meet(S.chat); // another task's meeting began meanwhile

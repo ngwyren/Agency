@@ -42,9 +42,8 @@ fs.mkdirSync(OUT, { recursive: true });
     new MutationObserver(() => { if (seen[seen.length - 1] !== el.textContent) seen.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
   });
 
-  /* a task for the whole team. The steps run during the meeting, and the mock answers each in about a second, so the
-     work would be done before the meeting ends and the app (rightly) go straight to review. The steps are held until the
-     work phase shows, then let go: the order below holds whatever the machine's speed. */
+  /* a task for the whole team. The steps start after the meeting, and the mock answers each in about a second. They are held
+     until the work phase shows, then let go: the order below holds whatever the machine's speed. */
   await page.evaluate(() => { window.__hold = new Promise(r => { window.__release = r; }); });
   await page.fill('#task', 'Soạn chuỗi 4 email chào hàng BLACK ROUGE cho nhà phân phối ở UAE');
   await page.click('#send');

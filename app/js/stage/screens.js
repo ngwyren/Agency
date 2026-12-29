@@ -371,8 +371,9 @@ const nextAt = {},
 function updateScreens(now) {
   let due = null; // the one that has waited longest
   for (const id in G.screens) if (due === null || (nextAt[id] || 0) < (nextAt[due] || 0)) due = id;
-  if (due === null || now < (nextAt[due] || 0)) return;
+  if (due === null || now < (nextAt[due] || 0)) return false;
   nextAt[due] = now + (apps[due] && apps[due].v.kind === 'edit' ? 250 : 500); // a video being cut plays at four frames a second
   paintScreen(due, now);
+  return true;
 }
 export { screenApp, screenMode, screenText, updateScreens };

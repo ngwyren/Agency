@@ -1,5 +1,6 @@
 /* Running a task: plan, meeting, steps, review, approval, revisions; each person's state. */
 import { grewFrom, grow } from './growth.js';
+import { holdMeeting } from './meeting.js';
 import { planPrompt, reviewPrompt, stepPrompt } from './prompts.js';
 import { mine, renamed, save } from '../data/store.js';
 import { say, toast } from '../lib/dom.js';
@@ -79,7 +80,7 @@ function newTask(text, direct) {
     err: null,
     running: false,
     ctl: null,
-    skip: false,
+    meetCtl: null, // stops the meeting alone ('Bỏ qua phần họp')
     ui: null,
     saveQ: Promise.resolve(),
     approvedAt: null,
@@ -140,12 +141,14 @@ function normPlan(p) {
     });
   }
   if (!steps.length) throw { code: 'invalid_json' };
-  const there = new Set(['Michael', ...steps.map(s => s.agent)]);
+  // Michael's opening; everyone else thinks and speaks for themselves once the meeting is on (meeting.js)
+  const there = new Set(steps.map(s => s.agent));
   const meeting = (Array.isArray(p.meeting) ? p.meeting : [])
-    .filter(m => m && there.has(m.who) && str(m.say, 9))
-    .slice(0, 12)
+    .filter(m => m && m.who === 'Michael' && str(m.say, 9))
+    .slice(0, 3)
     .map(m => ({ who: m.who, to: there.has(renamed(m.to)) ? renamed(m.to) : null, say: str(m.say, 240) }));
-  if (!meeting.length) meeting.push({ who: 'Michael', say: 'Cả team nhận việc theo kế hoạch và bắt đầu ngay nhé.' });
+  if (!meeting.length)
+    meeting.push({ who: 'Michael', say: 'Mỗi người xem phần việc của mình, cần gì của nhau thì hỏi luôn nhé.' });
   return {
     understanding: str(p.understanding, 600),
     steps,
@@ -177,7 +180,6 @@ async function advance(task) {
   // Claim the team before the first await, so a second submit, retry or double click cannot start a parallel run.
   task.running = true;
   task.err = null;
-  task.skip = false;
   task.ctl = new AbortController();
   S.run = task;
   task.claimedAt = performance.now();
@@ -235,19 +237,14 @@ async function advance(task) {
       renderAll(task);
       save(task);
     }
-    const work = runSteps(task, sample);
-    work.catch(() => {});
-    if (!task.met) await meeting(task);
-    if (sig.aborted) {
-      await work.catch(() => {});
-      throw { code: 'cancelled' };
-    } // release the team only once the stopped calls settle
+    if (!task.met) await meeting(task, sample);
+    if (sig.aborted) throw { code: 'cancelled' };
     if (task.plan.steps.some(s => s.status !== 'done')) {
       task.status = 'working';
       renderAll(task);
       renderOverview();
     }
-    await work;
+    await runSteps(task, sample);
     if (!task.direct && !task.reportDone) {
       // a report cut short by Stop or an error is written again, never handed in
       task.status = 'reviewing';
@@ -338,33 +335,57 @@ async function deliverReport(task) {
   if (task.status === 'review') setAgent('You', { st: 'wait', note: task.title });
   Stage.inbox(waitingCount());
 }
-async function meeting(task) {
+async function meeting(task, sample) {
   const sig = task.ctl.signal,
-    who = ['Michael', ...new Set(task.plan.steps.map(s => s.agent))];
+    who = ['Michael', ...new Set(task.plan.steps.map(s => s.agent))],
+    lines = task.plan.meeting;
+  task.meetCtl = new AbortController();
+  const now = task.meetCtl.signal,
+    stop = () => task.meetCtl.abort();
+  sig.addEventListener('abort', stop, { once: true });
+  // a meeting stopped halfway is held again from Michael's opening
+  const other = lines.findIndex(l => l.who !== 'Michael');
+  if (other >= 0) lines.length = other;
+  task.said = 0;
   task.status = 'meeting';
   renderAll(task);
+  // the room's screen: this meeting, as it is at this moment
+  let since = null,
+    thinking = [];
+  const screen = () =>
+    Stage.tv({ title: task.title || task.text, since, who, thinking, lines: task.plan.meeting.slice(0, task.said) });
   Stage.say('Michael', 'Mời cả team vào phòng họp', 'say', 1800);
-  Stage.tv(task.title || task.text);
+  screen();
   who.forEach(id => setAgent(id, { st: 'walk', note: 'Đi họp' }));
-  await untilAbort(Stage.gather(who), sig);
-  if (!sig.aborted)
+  await untilAbort(Stage.gather(who), now);
+  if (!now.aborted) {
     who.forEach(id => {
       if (A[id].st === 'walk') setAgent(id, { st: 'meet', note: 'Họp khởi động' });
     });
-  for (let i = task.said; i < task.plan.meeting.length; i++) {
-    if (sig.aborted || task.skip) break;
-    const line = task.plan.meeting[i],
-      ms = clamp(1300 + line.say.length * 45, 2000, 5600);
-    Stage.say(line.who, line.say, 'say', ms, line.to);
-    task.said = i + 1;
-    renderMeet(task);
-    await sleep(ms, sig);
-    await sleep(220, sig);
+    since = Date.now();
+    await holdMeeting({
+      task,
+      sample,
+      signal: now,
+      say: async line => {
+        const ms = clamp(1300 + line.say.length * 45, 2000, 5600);
+        Stage.say(line.who, line.say, 'say', ms, line.to);
+        task.said = lines.length;
+        renderMeet(task);
+        screen();
+        await sleep(ms + 220, now);
+      },
+      thinks: ids => {
+        thinking = ids;
+        screen();
+      },
+    });
   }
+  sig.removeEventListener('abort', stop);
   who.forEach(id => Stage.say(id, null));
   Stage.tv(null);
   if (sig.aborted) return; // stopped: advance() sends everyone back, the meeting is not marked as held
-  task.said = task.plan.meeting.length;
+  lines.length = task.said; // skipped: only what was said counts
   task.met = true;
   renderMeet(task);
   save(task);
@@ -375,19 +396,6 @@ async function meeting(task) {
   who.forEach(id => {
     if (A[id].st === 'walk') setAgent(id, { st: 'idle', note: '' });
   });
-  if (sig.aborted) return;
-  for (const s of task.plan.steps)
-    if (s.status === 'done') {
-      setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable });
-      Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600);
-      Stage.handoff(s.agent, 'Michael', WHO[s.agent].hue);
-    }
-  for (const s of task.plan.steps)
-    if (s.status === 'working') {
-      setAgent(s.agent, { st: 'work', prog: progressOf(s.text.length), note: s.deliverable, tail: tail(s.text) });
-      Stage.say(s.agent, s.text ? tail(s.text) : 'Đang làm việc được giao', 'work');
-      if (s.text) Stage.screenText(s.agent, s.text);
-    }
 }
 async function runSteps(task, sample) {
   const steps = task.plan.steps,
@@ -429,21 +437,17 @@ async function runSteps(task, sample) {
   if (!steps.every(s => s.status === 'done')) throw { code: 'blocked' };
 }
 async function doStep(task, s, sample) {
-  const sig = task.ctl.signal,
-    inMeeting = () => !task.met || A[s.agent].st === 'meet' || A[s.agent].st === 'walk';
+  const sig = task.ctl.signal;
   s.status = 'working';
   s.err = null;
   if (!s.feedback) s.text = '';
   renderStep(task, s, true);
-  if (!inMeeting())
-    for (const id of s.needs) {
-      const d = stepOf(task, id);
-      if (d && d.agent !== s.agent) Stage.handoff(d.agent, s.agent, WHO[d.agent].hue);
-    }
-  if (!inMeeting()) {
-    setAgent(s.agent, { st: 'work', prog: 0, note: s.deliverable, tail: '' });
-    Stage.say(s.agent, s.feedback ? 'Đang sửa theo góp ý của bạn' : 'Đang đọc việc được giao', 'work');
+  for (const id of s.needs) {
+    const d = stepOf(task, id);
+    if (d && d.agent !== s.agent) Stage.handoff(d.agent, s.agent, WHO[d.agent].hue);
   }
+  setAgent(s.agent, { st: 'work', prog: 0, note: s.deliverable, tail: '' });
+  Stage.say(s.agent, s.feedback ? 'Đang sửa theo góp ý của bạn' : 'Đang đọc việc được giao', 'work');
   let last = 0;
   try {
     const res = await sample(stepPrompt(task, s), {
@@ -455,11 +459,9 @@ async function doStep(task, s, sample) {
         if (n - last > 260) {
           last = n;
           renderStepBody(s);
-          if (!inMeeting()) {
-            setAgent(s.agent, { st: 'work', prog: progressOf(text.length), note: s.deliverable, tail: tail(text) });
-            Stage.say(s.agent, tail(text), 'work');
-            Stage.screenText(s.agent, text);
-          } else A[s.agent].prog = progressOf(text.length);
+          setAgent(s.agent, { st: 'work', prog: progressOf(text.length), note: s.deliverable, tail: tail(text) });
+          Stage.say(s.agent, tail(text), 'work');
+          Stage.screenText(s.agent, text);
         }
       },
     });
@@ -469,14 +471,12 @@ async function doStep(task, s, sample) {
     s.feedback = null;
     s.prev = null;
     grow(s.agent, 'step'); // experience (agents/growth.js)
-    if (!inMeeting()) {
-      setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable, tail: '' });
-      Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600);
-    }
+    setAgent(s.agent, { st: 'done', prog: 1, note: s.deliverable, tail: '' });
+    Stage.say(s.agent, 'Xong: ' + s.deliverable, 'say', 2600);
     renderStep(task, s);
     save(task);
     renderOverview();
-    if (!task.direct && !inMeeting()) Stage.handoff(s.agent, 'Michael', WHO[s.agent].hue);
+    if (!task.direct) Stage.handoff(s.agent, 'Michael', WHO[s.agent].hue);
   } catch (e) {
     const cancelled = e && e.code === 'cancelled';
     if (s.feedback)

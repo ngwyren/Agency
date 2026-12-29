@@ -321,7 +321,7 @@ function renderFoot(task) {
           type: 'button',
           text: 'Bỏ qua phần họp',
           onclick: () => {
-            task.skip = true;
+            if (task.meetCtl) task.meetCtl.abort();
           },
         }),
       );

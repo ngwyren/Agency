@@ -18,6 +18,7 @@ import { inbox } from './particles.js';
 import { zoneTags } from './pins.js';
 import { engine } from './pipeline.js';
 import { screenApp, screenMode, screenText } from './screens.js';
+import { showOnTv } from './tv.js';
 import { ST, STAFF } from '../team/team.js';
 
 // what the office holds and how it draws (the Cảnh 3D sheet and the tests read this)
@@ -171,12 +172,12 @@ const release = () => {
   const d = chars.Michael;
   if (d.spot === 'report' || (d.dest && d.dest.spot === 'report')) goHome('Michael');
 };
-// the meeting room screen and the zone tag
-const tv = text => {
-  api.lastTv = text;
-  if (G.tvTex && !G.custom) G.tvTex.paint(text);
+// the meeting room screen (tv.js: the meeting that is on, or null) and the zone tag
+const tv = m => {
+  api.lastTv = m;
+  showOnTv(m);
   const z = zoneTags.find(p => p.key === 'meet');
-  if (z) z.live.textContent = text ? 'Đang họp' : '';
+  if (z) z.live.textContent = m ? 'Đang họp' : '';
   wake();
 };
 const boards = vals => {

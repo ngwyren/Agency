@@ -281,4 +281,4 @@ function edit(g, v, n, hue, now) {
 
 const APPS = { research, ideas, script, story, edit };
 
-export { APPS, H, W, bar, fit };
+export { APPS, H, W, bar, block, fit, font, put, wrap };

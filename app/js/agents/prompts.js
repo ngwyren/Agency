@@ -41,14 +41,53 @@ Hãy lập kế hoạch và mở một cuộc họp khởi động ngắn. Trả
 {"title": "tên việc, tối đa 8 từ",
  "understanding": "1-2 câu: bạn hiểu yêu cầu thế nào và kết quả cuối cùng là gì",
  "steps": [{"id": "s1", "agent": "Tommy", "brief": "việc cụ thể giao cho người này và đầu ra mong đợi, 1-3 câu", "deliverable": "tên tài liệu đầu ra", "needs": []}],
- "meeting": [{"who": "Tommy", "to": "CJ", "say": "một câu nói ngắn trong cuộc họp"}],
+ "meeting": [{"who": "Michael", "to": "CJ", "say": "một câu bạn nói để mở cuộc họp"}],
  "questions": ["thông tin người dùng nên bổ sung, nếu có"]}
 
 Quy định:
 - 1 đến 5 bước. Chỉ gọi những người thật sự cần. "agent" là một trong: ${STAFF.join(', ')}. Mỗi người tối đa 2 bước.
 - "needs" là danh sách id của các bước phải xong trước, để người sau dùng kết quả của người trước. Bước độc lập thì để [].
-- "meeting": 4 đến 10 câu, mỗi câu tối đa 22 từ, tiếng Việt, đúng vai; "to" là người được nói tới. Michael mở đầu và giao việc; rồi các nhân viên tự hỏi nhau về chỗ phần việc của người này cần phần của người kia, và người được hỏi trả lời ngay câu sau; điều chưa có dữ liệu thì nói rõ là chưa có; Michael chốt. Chỉ một nhân viên thì người đó hỏi Michael. Chỉ những người có trong "steps" và Michael được nói.
+- "meeting": 1 đến 3 câu của riêng bạn để mở cuộc họp: việc là gì, ai lo phần nào. Mỗi câu tối đa 22 từ, tiếng Việt; "to" là người được nói tới, nói chung thì để null. Không viết lời thay người khác: vào họp, từng người sẽ tự nghĩ rồi tự nói.
 - "questions": tối đa 3 câu, chỉ khi thiếu thông tin quan trọng; không có thì [].`;
+}
+const linesOf = ls => ls.map(l => `${l.who}${l.to ? ` → ${l.to}` : ''}: ${l.say}`).join('\n');
+/* One person's turn in the meeting (agents/meeting.js), thought out while it is going on. `heard`: what has been said so far.
+   kind: 'turn' (their own word on their part), 'answer' (to `asked`, a line said to them), 'close' (Michael sums up). */
+function meetPrompt(task, id, kind, heard, asked) {
+  const plan = task.plan,
+    others = [...new Set(['Michael', ...plan.steps.map(s => s.agent)])].filter(x => x !== id);
+  const now = {
+    turn: `Đến lượt bạn. Nghĩ kỹ về phần việc của bạn: cần gì từ phần của đồng nghiệp, còn thiếu thông tin nào, dễ vướng ở đâu. Rồi nói đúng một câu.
+Cần một điều từ người đang họp thì hỏi thẳng người đó và để "ask": true. Không cần hỏi ai thì nói bạn làm gì trước và để "ask": false.`,
+    answer: `${asked && asked.who} vừa hỏi bạn: "${asked && asked.say}". Nghĩ rồi trả lời đúng một câu, theo phần việc và dữ liệu bạn đang có. Để "ask": false.`,
+    close:
+      'Mọi người đã nói xong. Chốt cuộc họp bằng một câu: thống nhất điều gì, ai làm trước. Không thêm việc mới. Để "ask": false.',
+  }[kind];
+  return `${id === 'Michael' ? MICHAEL : ROLE[id]}
+
+${RULES}
+${notesFor(id)}
+KHO KIẾN THỨC
+${brainText().slice(0, 9000)}
+
+YÊU CẦU CỦA NGƯỜI DÙNG
+"""
+${task.text}
+"""
+
+KẾ HOẠCH CỦA MICHAEL
+${plan.understanding}
+${plan.steps.map(x => `- ${x.id}, ${x.agent}: ${x.brief} (đầu ra: ${x.deliverable})`).join('\n')}
+
+BẠN ĐANG NGỒI TRONG CUỘC HỌP MỞ VIỆC. Đã nói tới giờ:
+${linesOf(heard) || '(chưa ai nói)'}
+
+${now}
+
+Trả lời CHỈ bằng một đối tượng JSON đúng dạng sau, không thêm chữ nào khác:
+{"to": "${others[0]}", "say": "câu bạn nói", "ask": false}
+- "say": tối đa 22 từ, tiếng Việt, văn nói tự nhiên, không Markdown, không nhắc lại câu đã có người nói. Điều chưa có dữ liệu thì nói rõ là chưa có.
+- "to": người bạn nói tới, một trong ${others.join(', ')}; nói chung với cả phòng thì để null.`;
 }
 function stepPrompt(task, s) {
   const plan = task.plan,
@@ -77,7 +116,7 @@ ${task.text}
 """
 
 ${head}
-${deps ? `\nKẾT QUẢ CỦA ĐỒNG NGHIỆP MÀ BẠN CẦN DÙNG\n${deps}\n` : ''}
+${plan.meeting.length && !task.direct ? `\nĐÃ TRAO ĐỔI TRONG CUỘC HỌP\n${linesOf(plan.meeting)}\n` : ''}${deps ? `\nKẾT QUẢ CỦA ĐỒNG NGHIỆP MÀ BẠN CẦN DÙNG\n${deps}\n` : ''}
 VIỆC CỦA BẠN (bước ${s.id})
 ${s.brief}
 Đầu ra: ${s.deliverable}.
@@ -150,4 +189,4 @@ Quy định:
 - Không có gì mới đáng học thì bỏ người đó. Không lặp lại hay diễn đạt lại kinh nghiệm đã có. Không ai có gì mới thì trả {"lessons": []}.`;
 }
 
-export { lessonPrompt, planPrompt, reviewPrompt, stepPrompt };
+export { lessonPrompt, meetPrompt, planPrompt, reviewPrompt, stepPrompt };
