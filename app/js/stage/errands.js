@@ -134,8 +134,15 @@ function plan(moves, gap) {
   });
   return list;
 }
-function together(moves, gap) {
-  return Promise.all(plan(moves, gap).map(r => new Promise(ok => setTimeout(ok, r.t0 * 1000)).then(() => goTo(r.id, r.dest))));
+// there: called with each one as they arrive
+function together(moves, gap, there) {
+  return Promise.all(
+    plan(moves, gap).map(async r => {
+      await new Promise(ok => setTimeout(ok, r.t0 * 1000));
+      await goTo(r.id, r.dest);
+      if (there) there(r.id);
+    }),
+  );
 }
 function placeHome(id) {
   const c = chars[id],

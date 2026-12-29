@@ -21,6 +21,7 @@ const LIVE = new Set(['planning', 'meeting', 'working', 'reviewing']),
   STALE = 45 * 60e3; // no word from the chat for this long: the work there has stopped
 let timer = 0,
   inRoom = false,
+  away = new Set(), // who is at that meeting, or still on the way back from it: their desk waits for them
   task = null, // the task whose meeting is followed, and how many of its lines were said
   said = 0,
   room = null; // the meeting going on in the office: who is in it, and since when
@@ -70,21 +71,21 @@ function show(d) {
   showRoom();
   if (Stage.busy) timer = window.setTimeout(() => show(d), Math.max(1000, d.at + STALE - Date.now() + 1000));
 }
-// everyone's state as the record has it; while they are in the meeting room, meet() has the say
+// everyone's state as the record has it; while someone is away at the meeting, meet() has the say
 function apply() {
   const now = S.chat;
-  if (!inRoom) {
+  if (!away.has('Michael'))
     put('Michael', (now && { planning: 'plan', reviewing: 'review' }[now.status]) || 'idle', null, now ? now.title : '');
-    for (const id of STAFF) {
-      const p = now && now.people[id];
-      if (p) {
-        put(id, p.st, p.st === 'work' ? p.prog : p.st === 'done' ? 1 : null, now.title);
-        if (p.st === 'work' || p.st === 'done') {
-          if (p.view) Stage.screenApp(id, p.view);
-          else if (p.text) Stage.screenText(id, p.text, p.file);
-        }
-      } else put(id, 'idle', null, '');
-    }
+  for (const id of STAFF) {
+    if (away.has(id)) continue;
+    const p = now && now.people[id];
+    if (p) {
+      put(id, p.st, p.st === 'work' ? p.prog : p.st === 'done' ? 1 : null, now.title);
+      if (p.st === 'work' || p.st === 'done') {
+        if (p.view) Stage.screenApp(id, p.view);
+        else if (p.text) Stage.screenText(id, p.text, p.file);
+      }
+    } else put(id, 'idle', null, '');
   }
   renderHud();
 }
@@ -104,7 +105,10 @@ async function meet(first) {
   try {
     renderHud();
     for (let i = 0; i < 120 && Stage.ok && !Stage.screenPos('Michael'); i++) await sleep(500); // the office is still opening
-    who.forEach(id => put(id, 'walk', null, 'Đi họp'));
+    who.forEach(id => {
+      away.add(id);
+      put(id, 'walk', null, 'Đi họp');
+    });
     room = { id: first.id, title: first.title, who, since: null };
     showRoom();
     await Stage.gather(who);
@@ -130,10 +134,15 @@ async function meet(first) {
     who.forEach(id => Stage.say(id, null));
     if (!S.run) {
       who.forEach(id => put(id, 'walk', null, 'Về bàn'));
-      await Stage.disperse(who);
+      // each one's work comes on as they reach their desk, without waiting for the last one home
+      await Stage.disperse(who, id => {
+        away.delete(id);
+        if (!S.run) apply();
+      });
     }
   } finally {
     inRoom = false;
+    away.clear();
     room = null;
     if (!S.run) {
       if (S.chat && S.chat.status === 'meeting')

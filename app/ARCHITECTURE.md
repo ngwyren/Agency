@@ -147,7 +147,7 @@ Bạn gõ việc ở `ui/dock.js` → `agents/runner.js`:
 |---|---|---|
 | Michael lập kế hoạch | `planning` | `fly()`: tờ việc bay từ bàn bạn tới Michael; `say()`: Michael báo đang chia việc |
 | Họp | `meeting` | `gather()` đưa người trong kế hoạch vào phòng họp, từng người tự nghĩ rồi `say()`, `tv()` cho màn hình phòng họp biết ai đang nghĩ và câu vừa nói; họp xong mới bắt đầu làm |
-| Làm từng bước | `working` | `disperse()` về bàn, `screenText()` trên màn hình bàn, `handoff()` khi chuyển kết quả cho người sau |
+| Làm từng bước | `working` | `disperse()` về bàn, ai tới bàn trước thì màn hình người đó bật trước (việc từ chat), `screenText()` trên màn hình bàn, `handoff()` khi chuyển kết quả cho người sau |
 | Rà soát | `reviewing` | Michael rà soát, báo cáo hiện dần trên màn hình của Michael |
 | Chờ duyệt | `review` | `deliver()`: Michael mang báo cáo tới bàn bạn |
 

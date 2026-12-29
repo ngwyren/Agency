@@ -154,11 +154,13 @@ async function gather(ids) {
     MECH.stagger,
   );
 }
-const disperse = async ids => {
+// everyone back to their desks (home: called with each one as they get there)
+const disperse = async (ids, home) => {
   if (G.office)
     await together(
       ids.map(id => [id, homeOf(id)]),
       MECH.stagger * 0.75,
+      home,
     );
 };
 // Michael walks the report to your desk
