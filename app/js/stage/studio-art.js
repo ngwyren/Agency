@@ -252,22 +252,33 @@ function ribbons(g, w, h) {
 /* The colour the sun takes on through the glass walls, where it lands on the floor. A pane throws a slanted sheet of light:
    deep cobalt beside its foot, where the glass is sandblasted, and pale, wide and soft further out, as the sun is not a
    point. `panes` are the glass sheets as boxes in metres, `sun` is how far the light moves [x, z] while it falls one metre.
+   A pane marked `sky` is a window: the sun itself comes in, brighter than the shade beside the wall, with the window's own
+   aqua low down.
    Returns a picture of the part of the floor that is reached, `x`, `z`, `wide`, `deep` in metres; a colour of 128 leaves the
    floor as it is, and 255 doubles it. The frames throw their own live shadow. */
 const cast = {
   scale: 64, // texels to a metre
   foot: [0.61, 0.88, 1.32],
   head: [0.91, 0.98, 1.035],
+  sill: [0.9, 1.06, 1.3], // the light of a window, from its sill
+  lintel: [1.1, 1.15, 1.2], // to its lintel
   lip: 0.335, // the bright line where the sandblasted strip ends (studioPane)
   ribs: 83, // the ridges of the fluted glass, as in studioPane
   tall: 3, // metres of height that the picture's fourth channel spans
 };
 function glassLight(panes, sun) {
-  const walls = panes.map(({ min, max }) => {
-    const alongX = max.x - min.x > max.z - min.z;
+  const walls = panes.map(({ min, max, sky }) => {
+    const alongX = max.x - min.x > max.z - min.z,
+      pane = {
+        alongX,
+        top: max.y,
+        low: sky ? min.y : -1,
+        foot: sky ? cast.sill : cast.foot,
+        head: sky ? cast.lintel : cast.head,
+      };
     return alongX
-      ? { alongX, at: (min.z + max.z) / 2, from: min.x, to: max.x, top: max.y, away: sun[1], slip: sun[0] }
-      : { alongX, at: (min.x + max.x) / 2, from: min.z, to: max.z, top: max.y, away: sun[0], slip: sun[1] };
+      ? { ...pane, at: (min.z + max.z) / 2, from: min.x, to: max.x, away: sun[1], slip: sun[0] }
+      : { ...pane, at: (min.x + max.x) / 2, from: min.z, to: max.z, away: sun[0], slip: sun[1] };
   });
   const gap = 0.25; // clear floor around it all, so that its far, smaller copies keep a clear rim too
   const ends = (k, i) => panes.flatMap(p => [p.min[k], p.max[k], p.min[k] + p.max.y * sun[i], p.max[k] + p.max.y * sun[i]]);
@@ -301,20 +312,29 @@ function glassLight(panes, sun) {
         met[j * width + i] = Math.max(met[j * width + i], h);
         const u = (w.alongX ? px : pz) - h * w.slip,
           blur = 0.02 + 0.09 * h;
-        const share = ease((u - w.from) / blur + 0.5) * ease((w.to - u) / blur + 0.5) * ease((w.top - h) / blur + 0.5);
+        const share =
+          ease((u - w.from) / blur + 0.5) *
+          ease((w.to - u) / blur + 0.5) *
+          ease((w.top - h) / blur + 0.5) *
+          ease((h - w.low) / blur + 0.5);
         if (!share) continue;
-        const pale = Math.sqrt(h / w.top) * 0.85 + 0.15 * ease((h - cast.lip + 0.03) / 0.06);
-        const ridge = Math.exp(-((cast.ribs * blur) ** 2) / 40) * Math.sin(cast.ribs * (u + w.at)) * 0.07;
-        const line = Math.exp(-(((h - cast.lip) / 0.03) ** 2)) * 0.07;
+        const clear = w.low > 0; // a window: neither ridges nor a sandblasted strip
+        const pale = clear
+          ? ease((h - w.low) / (w.top - w.low))
+          : Math.sqrt(h / w.top) * 0.85 + 0.15 * ease((h - cast.lip + 0.03) / 0.06);
+        const ridge = clear ? 0 : Math.exp(-((cast.ribs * blur) ** 2) / 40) * Math.sin(cast.ribs * (u + w.at)) * 0.07;
+        const line = clear ? 0 : Math.exp(-(((h - cast.lip) / 0.03) ** 2)) * 0.07;
         const k = 3 * (j * width + i);
         for (let c = 0; c < 3; c++) {
-          const through = (cast.foot[c] + (cast.head[c] - cast.foot[c]) * pale) * (1 + ridge + line);
+          const through = (w.foot[c] + (w.head[c] - w.foot[c]) * pale) * (1 + ridge + line);
           light[k + c] *= 1 + (through - 1) * share;
         }
       }
   }
-  const data = new Uint8Array(width * height * 4).fill(255);
+  const data = new Uint8Array(width * height * 4);
+  new Uint32Array(data.buffer).fill(0x808080); // 128 three times over, and no height: the floor as it is, most of the picture
   for (let n = 0; n < width * height; n++) {
+    if (!met[n]) continue;
     for (let c = 0; c < 3; c++) data[4 * n + c] = Math.min(255, Math.round(light[3 * n + c] * 128));
     data[4 * n + 3] = Math.min(255, Math.round((met[n] / cast.tall) * 255));
   }

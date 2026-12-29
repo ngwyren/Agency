@@ -443,14 +443,19 @@ function daylight(p) {
     .clamp(0, 1);
 }
 
-/* What the glass walls do to the sunlight behind them (glassLight in studio-art.js), for the floor and the walls: a function
-   that adds the picture to a material and returns the colour to multiply its light by, or null in an office without glass. A
-   point on a wall takes the colour of the floor its light would have reached, if that light has been through the glass by
+/* What the glass walls and the windows do to the sunlight behind them (glassLight in studio-art.js), for the floor and the
+   walls: a function that adds the picture to a material and returns the colour to multiply its light by, or null in an office
+   without glass. A point on a wall takes the colour of the floor its light would have reached, if that light has been through the glass by
    then (it came through higher up than the point is) and the wall faces the sun. */
 function throughGlass(root) {
   const panes = [];
   root.traverse(o => {
-    if (o.isMesh && o.material.name === 'glass') panes.push(new T.Box3().setFromObject(o));
+    const sky = o.isMesh && o.material.name === 'window';
+    if (!sky && !(o.isMesh && o.material.name === 'glass')) return;
+    const { min, max } = new T.Box3().setFromObject(o);
+    // a window lets the sun in only on the side it comes from (the office stands round the origin)
+    const k = max.x - min.x > max.z - min.z ? 'z' : 'x';
+    if (!sky || (min[k] + max[k]) * sunFall[k] < 0) panes.push({ min, max, sky });
   });
   if (!panes.length) return null;
   const fall = [sunFall.x / -sunFall.y, sunFall.z / -sunFall.y],
