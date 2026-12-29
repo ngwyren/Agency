@@ -1,0 +1,74 @@
+[
+ {
+  "id": "L1",
+  "start": 0,
+  "dur": 1.82,
+  "say": "Count the R's in this number.",
+  "caption": "Count the R's in this number.",
+  "speed": 0.9
+ },
+ {
+  "id": "L2",
+  "start": 2.5,
+  "dur": 1.08,
+  "say": "Can't find any?",
+  "caption": "Can't find any?",
+  "speed": 1.0
+ },
+ {
+  "id": "L3",
+  "start": 3.7,
+  "dur": 3.56,
+  "say": "In one common AI system, this number means strawberry.",
+  "caption": "In one common AI system, this number means strawberry.",
+  "speed": 1.0
+ },
+ {
+  "id": "L4",
+  "start": 7.5,
+  "dur": 5.23,
+  "say": "When you type a question, your text gets cut into pieces, and each piece becomes a number.",
+  "caption": "When you type a question, your text gets cut into pieces, and each piece becomes a number.",
+  "speed": 1.0
+ },
+ {
+  "id": "L5",
+  "start": 12.9,
+  "dur": 2.68,
+  "say": "So this AI gets numbers, not letters.",
+  "caption": "So this AI gets numbers, not letters.",
+  "speed": 1.0
+ },
+ {
+  "id": "L6",
+  "start": 16.15,
+  "dur": 3.63,
+  "say": "That's one reason AI has often miscounted the R's.",
+  "caption": "That's one reason AI has often miscounted the R's.",
+  "speed": 1.0
+ },
+ {
+  "id": "L7",
+  "start": 19.92,
+  "dur": 2.33,
+  "say": "It has to work out the letters from numbers.",
+  "caption": "It has to work out the letters from numbers.",
+  "speed": 1.0
+ },
+ {
+  "id": "L8",
+  "start": 22.75,
+  "dur": 2.89,
+  "say": "And even a right answer starts with those numbers.",
+  "caption": "And even a right answer starts with those numbers.",
+  "speed": 1.0
+ },
+ {
+  "id": "L9",
+  "start": 25.9,
+  "dur": 0.96,
+  "say": "Your turn.",
+  "caption": "Your turn:",
+  "speed": 0.95
+ }
+]

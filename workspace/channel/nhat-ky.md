@@ -1,0 +1,21 @@
+# Nhật ký team
+
+## 2026-12-28
+- **S001:** chủ kênh dừng ở bản duyệt, không dựng tiếp, không đăng. File vẫn giữ.
+- **Văn phòng 3D:** toàn cảnh nét hơn, nhân vật trắng hơn, vạch sàn nét ở mọi mức zoom, bỏ phản chiếu SSR trong văn phòng cobalt. Chưa xem trên màn hình thật.
+- **Học từ agency-agents (MIT):** thêm cách bàn giao bốn ý, duyệt ĐẠT / CHƯA ĐẠT, tối đa 3 vòng, có bằng chứng mới gọi là đạt; thêm mục "Cách làm" cho 6 nhân viên. Chưa dùng trong việc thật.
+- **Văn phòng 3D (tiếp):** nắng qua vách kính nhuộm xanh cobalt nhạt lên sàn và tường phía sau. Chưa xem trên màn hình thật.
+- **Lưới đồ nội thất:** bỏ mặt khuất không góc nào thấy, 5 chai nước trên bàn họp và nan gỗ bị ẩn ở quầy lễ tân. Mức gần nhất giảm 1.124.000 → 991.000 tam giác, file 17,4 → 12,4 MB, vẫn toàn lưới 4. So hình bằng số: khớp. Chưa xem trên màn hình thật.
+- **Bàn họp:** theo yêu cầu của chủ kênh, bỏ hết đồ trên bàn, chỉ còn cái bàn. Bộ bàn 67.000 → 3.576 tam giác ở mức gần nhất; cả đồ nội thất còn 927.000 tam giác, 11,3 MB. Chưa xem trên màn hình thật.
+- **Đồ hoạ văn phòng:** tủ trưng bày thành tủ kính có đèn dưới từng tầng; bàn họp có dải kính mờ ở giữa và viền cobalt; bàn và màn hình của Michael cùng lớp hoàn thiện với dãy bàn làm việc. Không thêm lưới. Chưa xem trên màn hình thật.
+- **Đồ hoạ văn phòng (tiếp):** hết vệt xanh nhuộm nhầm trên tường trái và đỉnh tường; bóng trên sàn và tường ngả xanh sạch thay vì xám đục; hai tấm thảm có viền may, đường kẻ và sợi dệt. Không thêm lưới, ảnh hay lượt vẽ. Chưa xem trên màn hình thật.
+- **Bỏ đồ:** theo yêu cầu của chủ kênh, bỏ hai tủ kính trưng bày cạnh phòng Michael và tủ thấp ngoài phòng họp. Nướng lại bóng sàn và tường. Đồ nội thất còn 52 món, 888.000 tam giác, 10,7 MB. Chưa xem trên màn hình thật.
+- **Bỏ tủ sách:** theo yêu cầu của chủ kênh, bỏ cả năm tủ sách và góc đọc sách. Đồ nội thất còn 42 món, 875.000 tam giác, 10,4 MB. Trong khoảng một phút, app hiện mảng đen ở chỗ tủ cũ vì ánh sáng cũ còn đó; đã vá ngay. Bài học: bỏ đồ sát tường thì phải đưa ánh sáng mới lên cùng lúc.
+- **Nắng qua cửa sổ:** cửa sổ bên trái có vệt nắng xanh nhạt trên sàn, nằm gọn trong bóng khung; bóng khung cửa không còn hiện sai ở mặt trong tường. Không thêm lưới, ảnh hay lượt vẽ. Chưa xem trên màn hình thật.
+- **Đồ trên bàn và ánh sáng khi nhìn xa:** giấy có chữ, máy tính bảng có hình nền, điện thoại có phím và ô hiển thị; quầy lễ tân và bàn họp có viền xanh. Nhìn xa, mặt bàn hết loang xanh và màn hình hết tam giác tối. Dữ liệu tải tăng từ 10,4 lên 11,3 MB. Chưa xem trên màn hình thật.
+- **Bảng trắng, chân bàn, quầy lễ tân:** hình trên bảng vẽ ngay tại điểm ảnh nên nét khi phóng to; bốn tờ ghi chú có dòng chữ. Chân bàn làm việc xanh dần về phía sàn, mặt bàn trong quầy lễ tân giống bàn làm việc. Máy tính tay, sổ và đế sạc có chi tiết. Không thêm lưới hay file tải. Chưa xem trên màn hình thật.
+- **Nâng cấp đồ hoạ:** vách kính sọc có sọc đều, sàn phản chiếu nhẹ các vách kính, bàn phím có phím nhạt trên nền xanh, thêm len chân tường và mặt tủ tivi. Đã cập nhật app. Chưa xem trên màn hình thật.
+- **Họp theo thời gian thật:** theo yêu cầu của chủ kênh, mỗi người tự nghĩ rồi mới nói, họp dài đúng bằng lúc nghĩ, họp xong mới bắt đầu làm. Màn hình phòng họp hiện việc đang họp, thời gian đã họp, câu vừa nói và ai đang nghĩ. Khi họp qua chat, Michael ghi từng câu ngay lúc người đó trả lời xong. Đã cập nhật app. Chưa dùng trong việc thật, chưa xem trên màn hình thật.
+- **Bỏ họp nhanh:** theo yêu cầu của chủ kênh, bỏ cuộc họp soạn sẵn lúc rảnh. Phòng họp chỉ có người khi có việc thật. Đã cập nhật app. Chưa xem trên màn hình thật.
+- **Lời thoại nguyên văn:** theo yêu cầu của chủ kênh, bong bóng chỉ hiện đúng câu agent đã nói trong cuộc họp hoặc câu mở đầu bài họ nộp. Bỏ hết câu soạn sẵn và cảnh sang bàn hỏi nhau lúc rảnh. Đã cập nhật app. Chưa dùng trong việc thật, chưa xem trên màn hình thật.
+- **Màn hình máy tính:** hiện đúng phần mềm hay trang đang mở (Photoshop, Premiere, Canva, Pinterest, YouTube…), lấy tên file, địa chỉ và hình từ việc thật. Bỏ các trang giả có dòng xám. Đã cập nhật app. Chưa dùng trong việc thật, chưa xem trên màn hình thật. Chủ kênh đã cho phép mở Pinterest và ảnh Adobe Stock: đã lấy được ảnh Adobe Stock; Pinterest chưa đăng nhập thì chỉ hiện khoảng 10 hình.

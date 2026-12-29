@@ -1,0 +1,2 @@
+id,idea,format,hook,audience,why_watch,effort,score,status,source
+S001,AI doesn't see letters: người xem thử đếm chữ R trong con số mà AI nhận được,"Short 3D khoảng 26 giây, giọng đọc AI, phụ đề lớn",Count the R's in this number.,"Người dùng chatbot quốc tế, không rành kỹ thuật (giả định)","Câu đố không giải được ở giây 0, lời giải trước giây 16, câu cuối nối về câu đầu","Thấp: khối chữ và khối số, không nhân vật",7.5,chosen,workspace/trends/shorts-ai-2026-12-28.md
