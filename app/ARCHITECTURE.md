@@ -171,6 +171,10 @@ Shader được dựng trước khung hình cần tới nó (`ahead` trong `pipe
 
 **Cảnh có thể được vẽ ít điểm ảnh hơn hình trên màn hình.** Trên màn hình retina (2x), Medium vẽ cảnh ở 1,125x nhưng hình hiện ra vẫn đủ 2x: mỗi khung hình vẽ lệch đi một phần điểm ảnh, và TAAU ghép các khung hình liên tiếp vào lưới điểm ảnh mịn của màn hình. So với hiện thẳng ảnh 1,125x thì tốn thêm khoảng 12 %; vẽ cả cảnh ở 2x thì tốn khoảng gấp đôi (đo trên bộ vẽ bằng CPU, chưa đo trên GPU thật). `gfx.scale` từ 0,99 trở lên thì dùng TRAA. Màn hình 1x không đổi gì.
 
+Độ nét của texture và của nét vẽ trong shader đi theo điểm ảnh của hình, không theo điểm ảnh của cảnh: `finer` (`core.js`) là tỉ lệ giữa hai bên. Mỗi texture có mipmap trong lượt vẽ cảnh lấy mức chi tiết lệch đi `log2(finer)` (`getTextureBias` trong `pipeline.js`), còn shader đo bề rộng một điểm ảnh bằng `pixelOf()` (`studio.js`) chứ không gọi thẳng `fwidth`. Thiếu một trong hai thì chữ và hoa văn vẫn mờ như ảnh nhỏ dù viền đã nét.
+
+Hai bề mặt nằm sát nhau dưới khoảng nửa milimét thì tranh nhau từng điểm ảnh, nhìn xa càng rõ. Bốn tờ giấy nhớ trên bảng trắng chỉ cách mặt bảng 0,05 mm nên bị loang và nhấp nháy khi kéo góc nhìn. Vật liệu nào có `userData.lift` thì `stream.js` nhấc lưới của nó lên bấy nhiêu mét theo trục z của mô hình, ở mọi mức chi tiết.
+
 Camera trực giao chỉ phủ độ sâu 60 m (`REACH`) mỗi phía của điểm nhìn. Khoảng cũ 800 m làm bộ đệm độ sâu thô đi khoảng bảy lần, nên hai bề mặt cách nhau dưới một milimét lẫn vào nhau (vệt loang ở viền dưới iMac). Mọi chỗ đọc độ sâu theo mét nhân với `2 * REACH`.
 
 Đồ đạc đứng yên không bị làm mới ở mỗi khung hình (`atRest` trong `materials.js`, chỉ gắn cho đồ tải theo luồng). Khi có vector chuyển động, hoặc khi vật liệu có node riêng, three.js làm mới toàn bộ dữ liệu của mọi vật thể ở mọi khung hình. `atRest` trả các vật liệu này về cách rẻ hơn có sẵn trong three.js: so sánh những gì có thể đổi (vị trí từng bản sao, vật liệu, texture, lưới, ánh sáng, cỡ bóng), chỉ gửi lại phần đã đổi, còn giá trị dùng chung như camera thì gửi một lần. Sau mỗi thay đổi, vật được làm mới thêm hai khung hình, vì vị trí của khung hình trước (dùng cho vector chuyển động) được gửi trễ một khung. Vật liệu đồ đạc vì vậy chỉ được đọc hằng số, texture, vị trí và các uniform thuộc `renderGroup`; thêm uniform riêng cho từng vật thì nó sẽ không được cập nhật.
@@ -344,6 +348,7 @@ blender -b --factory-startup --disable-autoexec amongus.blend --python-exit-code
 - `vendor/three-r188dev-webgpu.min.js` được build từ three.js nhánh dev, commit 92d35b8, gồm đúng những gì app dùng (`vendor/build/entry.js`).
 - Bản vá `vendor/patches/traa-stillness.patch` thêm cho TRAA hai uniform, `stillness` và `stillGamma`. Khi camera đứng yên, điểm ảnh không chuyển động giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ ít nhấp nháy.
 - Bản vá `vendor/patches/taau-still-sharp.patch` làm điều tương tự cho TAAU, và khi đứng yên thì chỉ lấy mẫu nằm sát điểm ảnh, nên hình nét dần tới mức của màn hình; điểm ảnh vừa lộ ra thì không giữ lịch sử, nên người đi không để lại vệt.
+- Bản vá `vendor/patches/texture-bias.patch` cho phép một lượt vẽ dịch mức chi tiết của mọi texture trong lượt đó, qua `getTextureBias` trong context của lượt vẽ. Texture tự đặt mức chi tiết, cube map và texture bóng thì không đổi.
 - Build lại (cần Node, tải esbuild qua npx). Script tự áp các bản vá rồi ghi đè file vendor:
 
 ```bash

@@ -1,0 +1,30 @@
+diff --git a/src/nodes/accessors/TextureNode.js b/src/nodes/accessors/TextureNode.js
+index bf7d9a4..cd03216 100644
+--- a/src/nodes/accessors/TextureNode.js
++++ b/src/nodes/accessors/TextureNode.js
+@@ -515,6 +515,16 @@ class TextureNode extends UniformNode {
+ 
+ 		}
+ 
++		// the context can shift the level of detail of every texture, e.g. for a picture that is upscaled over time (DMC patch)
++
++		let biasNode = this.biasNode;
++
++		if ( biasNode === null && levelNode === null && gradNode === null && this.compareNode === null && this.gatherNode === null && this.sampler === true && texture.isCubeTexture !== true && builder.shaderStage === 'fragment' && builder.context.getTextureBias ) {
++
++			biasNode = builder.context.getTextureBias( this, builder );
++
++		}
++
+ 		if ( this.gatherNode !== null ) {
+ 
+ 			builder.addSamplerNode( this );
+@@ -523,7 +533,7 @@ class TextureNode extends UniformNode {
+ 
+ 		properties.uvNode = uvNode;
+ 		properties.levelNode = levelNode;
+-		properties.biasNode = this.biasNode;
++		properties.biasNode = biasNode;
+ 		properties.compareNode = compareNode;
+ 		properties.compareStepNode = compareStepNode;
+ 		// the gradients are properties of their own, so they are analyzed as the other inputs

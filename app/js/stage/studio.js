@@ -1,10 +1,13 @@
 /* The DMC miniature. Apply the same finishes at every detail level, including levels first seen on zoom.
    Stylized finishes use the same palette on every streamed mesh. */
 import { REDUCE } from '../lib/util.js';
-import { G, T, sunFall } from './core.js';
+import { G, T, finer, sunFall } from './core.js';
 import { ctex } from './materials.js';
 import { board, boardField, cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
+
+// how far a value changes over one pixel of the picture
+const pixelOf = v => T.TSL.fwidth(v).mul(finer);
 
 const studioHues = {
   Michael: '#273961',
@@ -159,7 +162,7 @@ function woven(F, half) {
   const p = F.positionGeometry.xz,
     inward = F.vec2(...half).sub(p.abs()),
     edge = F.min(inward.x, inward.y); // metres from the rim
-  const pixel = F.fwidth(p).max(0.00001);
+  const pixel = pixelOf(p).max(0.00001);
   const panel = p.div(F.vec2(half[0] / 2, half[1] / 3)).floor();
   const turned = panel.x.add(panel.y).mul(0.5).fract().mul(2); // 0 or 1
   const pitch = 0.016;
@@ -274,7 +277,7 @@ function casework(model, name) {
 
 // Shapes drawn at the pixel, in metres: how soft an edge has to be there, how much of the pixel is inside, and a rounded box.
 function blur(q) {
-  const pixel = T.TSL.fwidth(q);
+  const pixel = pixelOf(q);
   return T.TSL.max(pixel.x, pixel.y).mul(0.6).max(0.00002);
 }
 const within = (outside, soft) => T.TSL.smoothstep(soft.negate(), soft, outside).oneMinus();
@@ -323,7 +326,10 @@ function boardPart(model, name) {
     return { drawing, colorNode: design, emissiveNode: design.mul(0.53), roughness: 0.36 };
   }
   if (/^Paint /.test(name)) {
-    // a note: written lines, a shade towards the lower edge that stands off the board, and a cobalt pin
+    // a note: written lines, a shade towards the lower edge that stands off the board, and a cobalt pin. The model lays it a
+    // twentieth of a millimetre off the board, less than the depth of a pixel can tell: now the one, now the other came out
+    // on top. So stream.js lifts it by LIFT
+    const LIFT = 0.0015;
     const n = Number(name.match(/[0-9]+/)?.[0] || 0),
       [x, y, turn] = board.notes[n],
       [paper, ink] = board.papers[n];
@@ -336,8 +342,8 @@ function boardPart(model, name) {
       .map((w, k) => within(box(q, w / 2 - 0.068, 0.014 - 0.026 * k, w, 0.008, 0.004), soft))
       .reduce((a, b) => a.add(b));
     const sheet = F.color(paper).mul(F.smoothstep(-0.066, 0.02, q.y).mul(0.14).add(0.86));
-    const note = F.mix(F.mix(sheet, F.color(ink), text.mul(0.8)), F.color(0x2450d4), F.step(0.0045, p.z));
-    return { colorNode: note, emissiveNode: note.mul(0.59) };
+    const note = F.mix(F.mix(sheet, F.color(ink), text.mul(0.8)), F.color(0x2450d4), F.step(0.0045 + LIFT, p.z));
+    return { colorNode: note, emissiveNode: note.mul(0.59), userData: { lift: LIFT } };
   }
   if (name === 'Plane.016_Baked') return { colorNode: F.mix(F.color(0x3f6fe6), F.color(0xf2f6ff), F.step(0.0085, p.z)) }; // felt, grip
   return null;
@@ -354,7 +360,7 @@ function deskThing(model, name) {
     if (name !== 'paper_txt') {
       // sheets on sheets: a line every few of them, and deeper in tone towards the desk
       const pitch = 0.0026,
-        near = F.float(1).sub(F.smoothstep(pitch * 0.3, pitch * 0.7, F.fwidth(p.y).max(0.00001)));
+        near = F.float(1).sub(F.smoothstep(pitch * 0.3, pitch * 0.7, pixelOf(p.y).max(0.00001)));
       const between = p.y.div(pitch).fract().sub(0.5).abs().mul(2).pow2();
       const depth = pile ? F.smoothstep(0, 0.033, p.y) : F.float(0.8);
       return {
@@ -388,7 +394,7 @@ function deskThing(model, name) {
   if (model === 'bk-notebook' && /notepad/.test(name)) {
     // the pages between the covers, and an elastic band round them
     const edge = F.step(F.normalGeometry.y.abs(), 0.5).mul(F.step(0.0009, p.y)).mul(F.step(p.y, 0.0095)).mul(F.step(-0.05, p.x));
-    const near = F.float(1).sub(F.smoothstep(0.0004, 0.0009, F.fwidth(p.y)));
+    const near = F.float(1).sub(F.smoothstep(0.0004, 0.0009, pixelOf(p.y)));
     const pages = F.mix(
       F.color(0xe6f0ff),
       F.color(0xb9d0f8),
@@ -565,7 +571,7 @@ function studioPane(name) {
       /* Each rib bends what it mirrors, so a reflection starts over at every one of them, and between two ribs runs a blue
          groove. By the place across the mesh's own rib (blender/even_flutes.cjs), so shape and shade agree. From afar,
          where a rib is finer than a pixel or two, all of it fades into its average, which keeps the glass quiet. */
-      const kept = F.smoothstep(0.16, 0.42, F.fwidth(across).div(cast.rib)).oneMinus();
+      const kept = F.smoothstep(0.16, 0.42, pixelOf(across).div(cast.rib)).oneMinus();
       const place = F.uv().x.sub(0.5).mul(2).mul(kept);
       const bulge = place
         .mul(place)
@@ -686,7 +692,7 @@ function studioWall(map, tint, glass) {
   const value = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722));
   m.colorNode = bounce.mul(value.min(1.19)).mul(skyShade(F, value)).add(daylight(F.positionWorld).mul(0.13));
   // a skirting board: satin blue like the foot of the glass walls, with a fine light along its top
-  const soft = F.fwidth(y).mul(0.6).max(0.0005);
+  const soft = pixelOf(y).mul(0.6).max(0.0005);
   const board = F.smoothstep(soft.negate(), soft, y.sub(0.085)).oneMinus(),
     lit = F.smoothstep(soft.negate(), soft, y.sub(0.077).abs().sub(0.004)).oneMinus();
   const tone = F.mix(F.color(0x7ea4ee), F.color(0xc4dcff), F.smoothstep(0, 0.08, y)).mul(value.min(1.1).mul(0.35).add(0.68));
@@ -801,7 +807,7 @@ function floorLines(m, p, footprint) {
 function studioFloor(m, glass) {
   const F = T.TSL,
     p = F.positionWorld.xz,
-    pixel = F.fwidth(p).max(0.0001);
+    pixel = pixelOf(p).max(0.0001);
   const footprint = F.max(pixel.x, pixel.y);
   const stroke = (v, width) =>
     F.float(1)

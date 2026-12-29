@@ -258,6 +258,7 @@ function makeStreamer(st, fetchFile, root) {
         if (moved.has(o.geometry)) continue;
         moved.add(o.geometry);
         if (!o.matrixWorld.equals(new T.Matrix4())) o.geometry.applyMatrix4(o.matrixWorld); // the meshopt dequantize transform, folded in
+        if (o.material.userData.lift) o.geometry.translate(0, 0, o.material.userData.lift); // off what it lies against (studio.js)
         if (!finiteGeometry(o.geometry)) console.warn('stream: skipped a part with broken vertices in', m.info.files[L]);
         await breath(o.geometry);
         if (left()) return;

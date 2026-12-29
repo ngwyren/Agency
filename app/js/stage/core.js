@@ -65,6 +65,10 @@ const scene = new T.Scene();
    It used to see 800 m: the depth buffer then told surfaces apart only from about a tenth of a millimetre, and thin things
    showed the layer behind them (blotches along the iMacs' chins, whose glass is a 0.4 mm shell). */
 const REACH = 60;
+/* The picture's pixels against the scene's, along one side: 1, or less where the frames add up to a finer picture than each
+   one draws (TAAU, see pipeline.js). What fades or softens by the size of a pixel (textures, lines worked out in a shader)
+   goes by the picture's, else it would stay as soft as the frames are small. */
+const finer = T.TSL.uniform(1).setGroup(T.TSL.renderGroup);
 const camera = new T.OrthographicCamera(-10, 10, 10, -10, 0, 2 * REACH);
 // a warm sun and a faintly cool sky, the same pair the floor and wall light was baked with (bake_stream_light.py --sun/--sky),
 // so the furniture sits in the same light as the room around it
@@ -149,6 +153,7 @@ export {
   controls,
   createRenderer,
   fill,
+  finer,
   fxg,
   gpuReady,
   hemi,

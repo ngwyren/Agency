@@ -1,6 +1,6 @@
 /* DMC Render, the frame graph on the GPU: one scene pass, GTAO, SSR, TRAA, glow, SMAA, colour grade. */
 import { clamp } from '../lib/util.js';
-import { G, REACH, T, camera, renderer, scene } from './core.js';
+import { G, REACH, T, camera, finer, renderer, scene } from './core.js';
 import { gfx, gfxStart } from './graphics.js';
 import { setShadowMapSize } from './lighting.js';
 
@@ -40,6 +40,11 @@ function makeEngine() {
   main.setMRT(targets);
   main.getTexture('normal').type = T.UnsignedByteType;
   main.getTexture('metalrough').type = T.UnsignedByteType;
+  // every texture in the scene takes the detail the picture can show, not what one small frame could (patched TextureNode)
+  const detail = F.log2(finer);
+  main.contextNode = F.context({
+    getTextureBias: ({ value }) => (value.generateMipmaps || value.mipmaps.length > 1 ? detail : null),
+  });
   const preDepth = main.getTextureNode('depth'),
     preVel = main.getTextureNode('velocity');
   const preNormal = F.sample(uv => F.unpackRGBToNormal(main.getTextureNode('normal').sample(uv)));
@@ -177,6 +182,7 @@ function makeEngine() {
   };
   const setScale = () => {
     scale = gfx.scale;
+    finer.value = level ? scale : 1;
     const ultra = level >= 2,
       { x, y } = renderer.getDrawingBufferSize(new T.Vector2());
     main.setResolutionScale(scale);
