@@ -97,8 +97,10 @@ const SHIM = `(() => {
   const page = await browser.newPage({ viewport: { width: 1100, height: 720 } });
   const said = [];
   page.on('pageerror', e => said.push('uncaught ' + e.message));
+  // expected: files that only the live app has, and Chrome on Windows not using powerPreference yet (crbug.com/369219127)
+  const expected = /status of 404|powerPreference option is currently ignored/;
   page.on('console', m => {
-    if ((m.type() === 'error' || m.type() === 'warning') && !/status of 404/.test(m.text()))
+    if ((m.type() === 'error' || m.type() === 'warning') && !expected.test(m.text()))
       said.push(m.type() + ' ' + m.text().slice(0, 300));
   });
   await page.addInitScript(

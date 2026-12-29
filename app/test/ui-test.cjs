@@ -11,7 +11,7 @@
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path'), os = require('os');
 const et = require('./engine-test.cjs');
 const OUT = process.env.OUT || path.join(os.tmpdir(), 'dmc-ui');
-const EXPECTED = /\/_blob\/|Failed to load resource|uv" not found|WebGPU is not available|No available adapters|GPU stall|GL Driver/;
+const EXPECTED = /\/_blob\/|Failed to load resource|uv" not found|WebGPU is not available|No available adapters|GPU stall|GL Driver|powerPreference option is currently ignored/;   // the last: Chrome on Windows, crbug.com/369219127
 fs.mkdirSync(OUT, { recursive: true });
 
 (async () => {
