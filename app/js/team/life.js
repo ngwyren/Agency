@@ -107,8 +107,7 @@ const PLACE_KINDS = [
 const NOT_FOR_BREAKS = ['meet', 'staff', 'dir', 'you'];
 
 /* A few words two colleagues trade when one walks over to the other's desk ({t}: a kind of work the host does, from
-   SCREENS: never a figure or a viewer's name), small talk at the coffee machine or the pantry, and what each says in a
-   quick team huddle. */
+   SCREENS: never a figure or a viewer's name), and small talk at the coffee machine or the pantry. */
 const CHAT = {
   open: ['Rảnh chút không, cho mình hỏi cái này', 'Đang làm gì đấy?', 'Xem giúp mình cái này với'],
   topic: ['Mình hỏi chút về {t} nhé', 'Bên bạn có gì mới về {t} không?', 'Cùng xem lại phần {t} chút nhé'],
@@ -116,11 +115,6 @@ const CHAT = {
   close: ['Cảm ơn nha!', 'Vậy nhé, làm tiếp thôi', 'Ok, mình về bàn đây'],
   small: ['Hôm nay nhiều việc ghê', 'Uống gì không, mình pha luôn', 'Làm xong phần này là nhẹ người', 'Nghỉ chút cho tỉnh'],
   smallReply: ['Chuẩn luôn', 'Ừ, nghỉ chút rồi làm tiếp', 'Cho mình một ly với', 'Haha, cố lên'],
-  huddleOpen: ['Cả team họp nhanh 2 phút nhé', 'Cập nhật nhanh tiến độ nào'],
-  huddleSay: ['Mình đang làm phần {t}', 'Bên mình vẫn đang xem {t}', 'Phần {t} đang đi đúng hướng'],
-  huddleAsk: ['Bên bạn phần {t} vướng gì không?', 'Cho mình hỏi về {t} một chút', 'Phần {t} khi nào mình dùng được?'],
-  huddleReply: ['Ổn rồi, để mình gửi qua cho', 'Còn một chỗ, họp xong mình xem với bạn', 'Được, mình làm phần đó trước cho bạn'],
-  huddleClose: ['Ok, cảm ơn cả team', 'Vậy nhé, về làm tiếp thôi'],
 };
 /* How each person types (stage/reach.js), so no two look alike at the keys. spread: each hand's distance from the keys'
    middle, as a share of their width; rate: keys a second for each hand; lift: how high a finger rises (m); hunch: how much

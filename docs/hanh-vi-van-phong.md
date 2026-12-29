@@ -19,7 +19,7 @@ Ghi chú thiết kế cho phần đời sống văn phòng (`app/js/stage/life.j
 
 ## Một ngày trong văn phòng
 
-1. **Không có task.** Mỗi người đọc tài liệu ở bàn, đi pha cà phê, sang hỏi đồng nghiệp hoặc ra sofa nghỉ, tuỳ nhu cầu của từng người. Màn hình đổi theo: trang đang đọc, màn hình khoá khi vắng. Thỉnh thoảng Michael gọi họp nhanh.
+1. **Không có task.** Mỗi người đọc tài liệu ở bàn, đi pha cà phê, sang hỏi đồng nghiệp hoặc ra sofa nghỉ, tuỳ nhu cầu của từng người. Màn hình đổi theo: trang đang đọc, màn hình khoá khi vắng.
 2. **Bạn giao việc.** Ai đang nghỉ thì về bàn. Cả team họp, rồi mỗi người làm phần của mình. Màn hình hiện đúng chữ người đó đang viết. Làm lâu thì mệt và căng thẳng tăng dần, gặp lỗi thì căng thẳng tăng vọt.
 3. **Ai xong phần mình** (trong lúc người khác còn làm) có thể đi nghỉ: ra sofa nếu căng thẳng, pha cà phê nếu mệt. Tối đa 2 người ra khỏi bàn cùng lúc.
 4. **Có việc mới cho họ** thì họ bỏ dở chỗ nghỉ, về bàn làm ngay.

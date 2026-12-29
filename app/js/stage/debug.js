@@ -4,7 +4,7 @@ import { chars } from './characters.js';
 import { clock, runClockTo } from './clock.js';
 import { G, T, api, camera, controls, renderer, sun } from './core.js';
 import { goHome, goTo, homeOf, meetSpot, plan, seatOf } from './errands.js';
-import { huddleNow, lifeInfo, placeFor } from './life.js';
+import { lifeInfo, placeFor } from './life.js';
 import { setShadowMapSize, shadowFit } from './lighting.js';
 import { MECH } from './mechanics.js';
 import { animateChar, separate } from './movement.js';
@@ -79,7 +79,6 @@ function installDebugHooks() {
     spareSeats: () => spareSeats(),
     places: () => places().map(p => ({ ...p })),
     life: id => lifeInfo(id),
-    huddle: huddleNow,
     fitSpot: d => fitSpot(d),
     meetSpot: (id, used) => meetSpot(id, used),
     rayDown,

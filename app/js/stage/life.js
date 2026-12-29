@@ -6,12 +6,12 @@
      shelf, or a word with a colleague at their desk. What was just done counts for less, so nobody loops on one thing.
    - Each option runs as a small state machine (go, at, back: a StateTree's states), claims its spot first (places.js:
      Smart Objects), and gives way at once when work arrives: a task's steps, meetings and hand-ins always win.
-   - Now and then, with no task running, Michael calls a quick huddle in the meeting room.
+   - Nobody meets in the meeting room on their own: a meeting there is always a real one (agents/meeting.js, data/chat.js).
    A few people at most are away at a time, and two never leave in the same instant. */
 import { REDUCE, clamp } from '../lib/util.js';
 import { chars } from './characters.js';
 import { G, api } from './core.js';
-import { goHome, goTo, homeOf, meetSpot, plan, seatOf } from './errands.js';
+import { goHome, goTo, seatOf } from './errands.js';
 import { selId } from './input.js';
 import { MECH } from './mechanics.js';
 import { claim, kinds, release, sharing } from './places.js';
@@ -76,7 +76,7 @@ function lifeState(id, prev, st) {
 }
 
 // free: at their desk, nothing assigned, not walking, not picked out by you (Michael only with no task running);
-// orDesk: reading up or sitting at the desk counts as free too (a colleague or a huddle may take them from it)
+// orDesk: reading up or sitting at the desk counts as free too (a colleague may take them from it)
 const deskAct = act => act && (act.name === 'research' || act.name === 'stay');
 function isFree(id, orDesk) {
   const c = chars[id];
@@ -307,115 +307,6 @@ function smallTalk(id, act, now) {
   act.reply = { at: now + 2600, who: other };
 }
 
-/* The huddle: Michael and a few free people meet briefly, each says what they are on (a kind of work, never a figure),
-   then all go back. A task starting ends it at once. */
-let nextHuddle = performance.now() + 70000,
-  onTv = null; // the huddle the meeting room's screen shows
-function maybeHuddle(now) {
-  if (api.busy || now < nextHuddle || !G.ambient || !G.nav) return;
-  nextHuddle = now + (150 + Math.random() * 150) * 1000;
-  if (!isFree('Michael', true)) return;
-  const free = STAFF.filter(id => isFree(id, true)).sort(() => Math.random() - 0.5);
-  if (free.length < 2) return;
-  const who = ['Michael', ...free.slice(0, 2 + Math.floor(Math.random() * Math.min(3, free.length - 1)))];
-  const h = { who, arrived: 0, t0: 0, k: 0, lines: null, end: 0, began: now };
-  const used = [],
-    moves = who.map(id => {
-      const s = meetSpot(id, used);
-      used.push(s);
-      return [id, { x: s.x, z: s.z, yaw: s.yaw, sit: s.sit !== false, spot: 'meet' }];
-    });
-  for (const id of who) {
-    stop(id, false); // put down what they were reading
-    chars[id].life.act = {
-      name: 'huddle',
-      label: 'Họp nhanh với team',
-      phase: 'go',
-      away: true,
-      h,
-      gives: { social: 0.3, stress: -0.04 },
-      dur: 20,
-    };
-    release(id);
-  }
-  api.say('Michael', pick(CHAT.huddleOpen), 'say', 2200);
-  lastLeave = now;
-  for (const r of plan(moves, MECH.stagger))
-    setTimeout(() => {
-      const c = chars[r.id],
-        act = c.life.act;
-      if (!act || act.h !== h) return;
-      goTo(r.id, r.dest).then(ok => {
-        if (c.life.act !== act) return;
-        if (!ok) return stop(r.id, false);
-        act.phase = 'at';
-        act.t0 = performance.now();
-        h.arrived++;
-      });
-      act.dest = c.dest;
-    }, r.t0 * 1000);
-}
-function runHuddle(h, now) {
-  const here = h.who.filter(id => chars[id].life.act && chars[id].life.act.h === h);
-  if (!here.length) return;
-  if (!h.lines) {
-    // everyone there (or 20 s gone by): the talk starts
-    if (h.arrived < here.length && now - h.began < 20000) return;
-    h.t0 = now;
-    onTv = h;
-    h.board = { title: 'Họp nhanh', since: Date.now(), who: here, thinking: [], lines: [] };
-    api.tv(h.board);
-    h.lines = [[300, 'Michael', pick(CHAT.huddleOpen), 2200]];
-    let t = 2800;
-    for (const id of here)
-      if (id !== 'Michael') {
-        h.lines.push([t, id, line(CHAT.huddleSay, id), 2300]);
-        t += 2600;
-      }
-    // then they ask each other: each a question to the next one round the table, who answers
-    const staff = here.filter(id => id !== 'Michael');
-    if (staff.length > 1)
-      staff.forEach((id, i) => {
-        const to = staff[(i + 1) % staff.length];
-        h.lines.push([t, id, line(CHAT.huddleAsk, to), 2400, to], [t + 2700, to, pick(CHAT.huddleReply), 2200, id]);
-        t += 5300;
-      });
-    h.lines.push([t, 'Michael', pick(CHAT.huddleClose), 2000]);
-    h.end = t + 2300;
-  }
-  const t = now - h.t0;
-  while (h.k < h.lines.length && t >= h.lines[h.k][0]) {
-    const [, id, text, ms, to] = h.lines[h.k++];
-    if (!here.includes(id)) continue;
-    api.say(id, text, 'say', ms, to);
-    h.board.lines.push({ who: id, to: to || null, say: text });
-  }
-  if (t >= h.end) {
-    // back to the desks, the way a meeting breaks up
-    h.lines = [];
-    h.end = Infinity;
-    if (api.lastTv === h.board) api.tv(null);
-    for (const r of plan(
-      here.map(id => [id, homeOf(id)]),
-      MECH.stagger * 0.75,
-    ))
-      setTimeout(() => {
-        const c = chars[r.id],
-          act = c.life.act;
-        if (!act || act.h !== h) return;
-        act.phase = 'back';
-        act.label = 'Về bàn làm việc';
-        goTo(r.id, r.dest).then(() => {
-          if (c.life.act === act) {
-            c.life.act = null;
-            c.life.nextThink = performance.now() + gap();
-          }
-        });
-        act.dest = c.dest;
-      }, r.t0 * 1000);
-  }
-}
-
 // every frame, from the loop
 let lastNow = 0;
 function lifeTick(now) {
@@ -429,23 +320,18 @@ function lifeTick(now) {
     drift(c, id, dt);
   }
   if (REDUCE) return;
-  const huddles = new Set();
   for (const id of PEOPLE) {
     const c = chars[id],
       act = c && c.life.act;
     if (!act) continue;
     // work wins: anything else gives way; someone sent elsewhere (a meeting, home) is no longer on it
-    if (calledAway(id) || (act.h && api.busy)) {
-      // back to the desk for their own work, or out of a huddle a task has cut short; a meeting or a hand-in moves them itself
-      stop(id, working(c.st) || !!act.h);
+    if (calledAway(id)) {
+      // back to the desk for their own work; a meeting or a hand-in moves them itself
+      stop(id, working(c.st));
       continue;
     }
     if (act.dest && c.dest !== act.dest) {
       stop(id, false);
-      continue;
-    }
-    if (act.h) {
-      huddles.add(act.h);
       continue;
     }
     if (act.phase !== 'at') continue;
@@ -468,13 +354,6 @@ function lifeTick(now) {
     if (deskAct(act) && (c.needs.stress > 0.8 || c.needs.energy < 0.15)) act.until = act.urgent = now;
     if (now >= act.until) finish(id, now);
   }
-  for (const h of huddles) runHuddle(h, now);
-  if (onTv && !huddles.has(onTv)) {
-    // cut short: its screen goes too, unless a real meeting has taken it over
-    if (api.lastTv === onTv.board) api.tv(null);
-    onTv = null;
-  }
-  if (G.ambient) maybeHuddle(now);
   think(now);
 }
 
@@ -504,9 +383,4 @@ function lifeInfo(id) {
   };
 }
 
-// tests: the next frame calls a huddle, if there are people free for one
-const huddleNow = () => {
-  nextHuddle = 0;
-};
-
-export { callBack, huddleNow, lifeInfo, lifeState, lifeTick, placeFor, thinkSoon };
+export { callBack, lifeInfo, lifeState, lifeTick, placeFor, thinkSoon };

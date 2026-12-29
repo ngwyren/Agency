@@ -100,7 +100,7 @@ Menu còn có **Tự động**, là lựa chọn mặc định: app bắt đầu
 Nhân viên là nhân vật `.glb` (crewmate trắng, mỗi người một màu kính) nạp từ `scene/scene.json`. App không còn linh vật dựng bằng code: lúc tải, người và thẻ tên chỉ hiện khi model đã vào chỗ.
 
 **Đời sống văn phòng:** lúc không có việc, mỗi người tự sống theo nhu cầu riêng, gồm năng lượng, căng thẳng và giao tiếp.
-- Họ đọc tài liệu ở bàn, đi pha cà phê, sang bàn đồng nghiệp bàn bạc, ra sofa nghỉ khi căng thẳng. Thỉnh thoảng Michael gọi họp nhanh. Khi có việc thật, từng người tự nghĩ rồi mới nói, nên cuộc họp dài đúng bằng lúc họ nghĩ. Màn hình phòng họp hiện đúng cuộc họp đang diễn ra: việc đang bàn, câu vừa nói, ai đang nghĩ.
+- Họ đọc tài liệu ở bàn, đi pha cà phê, sang bàn đồng nghiệp bàn bạc, ra sofa nghỉ khi căng thẳng. Phòng họp chỉ dùng khi có việc thật: từng người tự nghĩ rồi mới nói, nên cuộc họp dài đúng bằng lúc họ nghĩ. Màn hình phòng họp hiện đúng cuộc họp đang diễn ra: việc đang bàn, câu vừa nói, ai đang nghĩ.
 - Màn hình mỗi bàn hiện đúng việc người đó đang làm: chữ đang viết, trang đang đọc, hoặc màn hình khoá khi vắng.
 - Có việc thì ai đang nghỉ cũng về bàn ngay.
 
