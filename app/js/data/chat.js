@@ -1,10 +1,12 @@
 /* Work given in the chat with Claude, shown in the office. Claude keeps one private record up to date while the team works there
    (document "chat" beside the person's other records); this module listens to it and passes it on to the people and the HUD.
      { id, title, at: ms, status: planning | meeting | working | reviewing | review | done,
-       people: { CJ: { st: idle | work | done | error, prog: 0..1, view, or text and file } },
+       people: { CJ: { st: idle | work | done | error, prog: 0..1, view, or text and file, verdict } },
          view: the program or web site they have open and what is in it (stage/programs.js, stage/screen-apps.js),
          text: what they are writing, in which file
-       meeting: [{ who, to, say }],  the lines so far, word for word: each is added when that person has thought and answered
+         verdict: the conclusion they came to themselves, word for word: they say it when it comes in
+       meeting: [{ who, to, say, end }],  the lines so far, word for word: each is added when that person has thought and
+                                     answered; end: true when it is their own conclusion
        thinking: ['CJ'],             whose answer is being worked out at this moment
        since: ms }                   when the meeting began
    "meeting" brings Michael and those people to the meeting room. It runs in real time: a line is said when it comes in, in
@@ -24,6 +26,7 @@ let timer = 0,
   away = new Set(), // who is at that meeting, or still on the way back from it: their desk waits for them
   task = null, // the task whose meeting is followed, and how many of its lines were said
   said = 0,
+  told = {}, // the last conclusion heard from each one
   room = null; // the meeting going on in the office: who is in it, and since when
 
 function read(d) {
@@ -40,12 +43,13 @@ function read(d) {
         text: str(p.text, 900),
         file: str(p.file, 80),
         view: viewOf(p.view),
+        verdict: str(p.verdict, SAY_MAX),
       };
   }
   const lines = (Array.isArray(d.meeting) ? d.meeting : [])
     .filter(m => m && who.includes(m.who) && str(m.say, 9))
     .slice(0, 80)
-    .map(m => ({ who: m.who, to: who.includes(m.to) ? m.to : null, say: str(m.say, SAY_MAX) }));
+    .map(m => ({ who: m.who, to: who.includes(m.to) ? m.to : null, say: str(m.say, SAY_MAX), end: m.end === true }));
   const thinking = d.status === 'meeting' && Array.isArray(d.thinking) ? who.filter(id => d.thinking.includes(id)) : [];
   return { id: str(d.id, 60), status: d.status, title: str(d.title, 120), people, lines, thinking, since: +d.since || 0 };
 }
@@ -64,6 +68,8 @@ function show(d) {
     // the app opened after the meeting: it is not held again; opened during it: what was said is on the screen, and it goes
     // on from the last line
     said = now.status !== 'meeting' ? now.lines.length : was === undefined ? Math.max(0, now.lines.length - 1) : 0;
+    told = {};
+    if (was === undefined) for (const id of STAFF) told[id] = now.people[id] && now.people[id].verdict; // said before
   }
   Stage.busy = !!now && now.status !== 'review';
   if (now && !inRoom && now.status === 'meeting') meet(now);
@@ -84,6 +90,10 @@ function apply() {
       if (p.st === 'work' || p.st === 'done') {
         if (p.view) Stage.screenApp(id, p.view);
         else if (p.text) Stage.screenText(id, p.text, p.file);
+      }
+      if (p.verdict && p.verdict !== told[id]) {
+        told[id] = p.verdict;
+        Stage.say(id, p.verdict, 'say', readMs(p.verdict));
       }
     } else put(id, 'idle', null, '');
   }
@@ -122,6 +132,7 @@ async function meet(first) {
         continue;
       }
       said++;
+      if (l.end) told[l.who] = l.say;
       // long enough to read; shorter while others have already answered, so the room keeps up with the team
       const behind = S.chat.lines.length - said,
         ms = readMs(l.say) / (1 + 0.5 * Math.min(3, behind));

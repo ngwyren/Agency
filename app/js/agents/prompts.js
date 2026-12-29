@@ -61,9 +61,10 @@ Quy định:
 - "meeting": 1 đến 3 câu của riêng bạn để mở cuộc họp: việc là gì, ai lo phần nào. Mỗi câu tối đa 22 từ, tiếng Việt; "to" là người được nói tới, nói chung thì để null. Không viết lời thay người khác: vào họp, từng người sẽ tự nghĩ rồi tự nói.
 - "questions": tối đa 3 câu, chỉ khi thiếu thông tin quan trọng; không có thì [].`;
 }
-const linesOf = ls => ls.map(l => `${l.who}${l.to ? ` → ${l.to}` : ''}: ${l.say}`).join('\n');
+const linesOf = ls => ls.map(l => `${l.who}${l.end ? ' (kết luận)' : l.to ? ` → ${l.to}` : ''}: ${l.say}`).join('\n');
 /* One person's turn in the meeting (agents/meeting.js), thought out while it is going on. `heard`: what has been said so far.
-   kind: 'open' (Michael opens it), 'turn' (their own word on their part), 'answer' (to `asked`, a line said to them), 'close' (Michael sums up). */
+   kind: 'open' (Michael opens it), 'turn' (their own word on their part), 'answer' (to `asked`, a line said to them),
+   'conclude' (their own conclusion, after all of it), 'close' (Michael: where they agree, what the user is to decide). */
 function meetPrompt(task, id, kind, heard, asked) {
   const plan = task.plan,
     others = [...new Set(['Michael', ...plan.steps.map(s => s.agent)])].filter(x => x !== id);
@@ -72,8 +73,9 @@ function meetPrompt(task, id, kind, heard, asked) {
     turn: `Đến lượt bạn. Nghĩ kỹ về phần việc của bạn: cần gì từ phần của đồng nghiệp, còn thiếu thông tin nào, dễ vướng ở đâu. Rồi nói đúng một câu.
 Cần một điều từ người đang họp thì hỏi thẳng người đó và để "ask": true. Không cần hỏi ai thì nói bạn làm gì trước và để "ask": false.`,
     answer: `${asked && asked.who} vừa hỏi bạn: "${asked && asked.say}". Nghĩ rồi trả lời thẳng vào câu đó, đúng một câu, theo phần việc và dữ liệu bạn đang có. Để "ask": false.`,
-    close:
-      'Mọi người đã nói xong. Chốt cuộc họp bằng một câu: thống nhất điều gì, ai làm trước. Không thêm việc mới. Để "ask": false.',
+    conclude: `Trao đổi đã xong. Tự nghĩ lại toàn bộ rồi đưa ra KẾT LUẬN CỦA RIÊNG BẠN cho phần việc của bạn, đúng một câu: bạn chọn gì và vì sao.
+Không ai kết luận hộ bạn, bạn cũng không cần đồng ý với ai, kể cả Michael; thấy khác thì nói khác. Chưa đủ căn cứ thì kết luận là chưa chốt được và nói còn thiếu gì. Để "to": null và "ask": false.`,
+    close: `Từng người đã tự kết luận. Bạn không sửa và không thay kết luận của ai. Chốt cuộc họp bằng một câu: mọi người thống nhất ở đâu, còn khác nhau chỗ nào để người dùng chọn, ai làm trước. Không thêm việc mới. Để "ask": false.`,
   }[kind];
   return `${id === 'Michael' ? MICHAEL : ROLE[id]}
 
@@ -137,7 +139,7 @@ VIỆC CỦA BẠN (bước ${s.id})
 ${s.brief}
 Đầu ra: ${s.deliverable}.
 ${redo}
-Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Michael'}," và một câu tóm tắt, nói bằng giọng của bạn; phần còn lại của tài liệu viết rõ ràng, đúng nghề. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
+Hãy làm ngay việc này và trả về tài liệu hoàn chỉnh. Mở đầu bằng "Hi ${task.direct ? 'there' : 'Michael'}," và một câu là kết luận của chính bạn về việc này (bạn chọn gì, vì sao), nói bằng giọng của bạn; phần còn lại của tài liệu viết rõ ràng, đúng nghề. Kết thúc bằng mục "Cần xác minh / cần bổ sung" nếu có, rồi ký tên bạn.`;
 }
 function reviewPrompt(task) {
   return `${MICHAEL}
@@ -157,7 +159,7 @@ ${task.plan.steps.map(s => `### ${s.agent} — ${s.deliverable}\n${(s.text || ''
 
 Hãy rà soát và viết báo cáo cho người dùng bằng tiếng Việt, Markdown, tối đa 350 từ. Dòng đầu tiên là đúng một câu bạn nói với người dùng khi đưa báo cáo (tối đa 22 từ, không tiêu đề), rồi tới đúng bốn mục:
 ## Kết quả
-3-6 gạch đầu dòng, mỗi dòng nêu ai đã làm gì và điểm chính.
+3-6 gạch đầu dòng, mỗi dòng nêu ai đã làm gì và kết luận của chính người đó, giữ đúng ý họ. Hai người kết luận khác nhau thì nêu cả hai để người dùng chọn.
 ## Cần bạn duyệt
 Những thứ sẽ đăng hoặc gửi ra ngoài (kịch bản, tiêu đề, mô tả, trả lời bình luận) hiện là bản nháp.
 ## Cần xác minh

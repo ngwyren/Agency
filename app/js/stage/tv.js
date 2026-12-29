@@ -3,7 +3,9 @@
    moment (thinking, speaking, listening). Nothing on it is made up: the lines are the ones said in the room, and a person is
    "thinking" only while their answer is really being worked out (agents/meeting.js, or the record kept by the chat,
    data/chat.js). With no meeting it goes back to its own picture. Painted twice a second at most, and only when it changes.
-     api.tv({ title, since, who, thinking, lines: [{ who, to, say }] })   since: when it began, null while they are walking in
+     api.tv({ title, since, who, thinking, lines: [{ who, to, say, end }] })
+                                                                          since: when it began, null while they are walking in
+                                                                          end: this line is the speaker's own conclusion
      api.tv(null)                                                         no meeting */
 import { chars } from './characters.js';
 import { clock } from './clock.js';
@@ -66,7 +68,7 @@ function meetingPicture(g, m, speaking, secs, beat) {
     put(g, last.who[0], L + 19, top + 22, onHue(hue));
     g.textAlign = 'start';
     font(g, 9, 700);
-    put(g, last.to ? `${last.who} → ${last.to}` : last.who, L + 37, top + 16, '#2f63e6');
+    put(g, last.end ? `${last.who} · kết luận` : last.to ? `${last.who} → ${last.to}` : last.who, L + 37, top + 16, '#2f63e6');
     // the whole of it, as said: a long one in smaller letters
     let px = 12.5,
       said = [];
@@ -99,14 +101,9 @@ function meetingPicture(g, m, speaking, secs, beat) {
     if (thinks)
       for (let k = 0; k < 3; k++) block(g, mid - 7 + k * 5.4, 153, 3.2, 3.2, beat % 3 === k ? '#ffffff' : '#ffffff70', 1.6);
     else {
-      const said = m.lines.some(l => l.who === id);
-      put(
-        g,
-        talks ? 'đang nói' : said ? 'đã nói' : secs === null ? 'đang vào' : 'đang nghe',
-        mid,
-        157.4,
-        talks ? '#2f63e6' : '#c4dbff',
-      );
+      const mine = m.lines.filter(l => l.who === id),
+        said = mine.some(l => l.end) ? 'đã kết luận' : mine.length && 'đã nói';
+      put(g, talks ? 'đang nói' : said || (secs === null ? 'đang vào' : 'đang nghe'), mid, 157.4, talks ? '#2f63e6' : '#c4dbff');
     }
     g.textAlign = 'start';
   });

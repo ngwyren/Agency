@@ -18,6 +18,16 @@ Cả team dùng **tên tiếng Anh** khi gọi nhau, trong brief, báo cáo và 
 | 5 | `post-producer` | **Jason** (Post-production) | Hậu kỳ và đóng gói | Phiếu dựng, phụ đề, nhạc, tiêu đề, mô tả, hashtag, bản quyền |
 | 6 | `channel-manager` | **Trevor** (Channel & Community) | Quản lý kênh | Lịch đăng, trả lời bình luận, số liệu, báo cáo tuần |
 
+## Mỗi nhân viên là một agent riêng, tự nghĩ và tự kết luận
+Người dùng muốn mỗi nhân vật là một agent thật: tự suy nghĩ theo vai của mình và tự đưa ra kết luận.
+- **Gọi thật từng người.** Ai có phần trong việc thì được gọi bằng một agent riêng; giữ agent đó cho tới hết việc (hỏi tiếp bằng SendMessage) để họ nhớ mình đã nghĩ gì. Loại `subagent_type` ở bảng trên không có trong phiên thì dùng `general-purpose` và bảo agent đọc file `.claude/agents/<tên>.md` của người đó trước.
+- **Nghĩ độc lập trước.** Gọi cùng một lúc, mỗi người nhận đề bài và dữ liệu, không nhận ý của người khác, cũng không nhận ý Michael đang nghiêng về đâu. Có đủ ý riêng rồi mới cho nghe nhau và trao đổi.
+- **Tự kết luận.** Mỗi người trả về bốn dòng `KET-LUAN`, `CAN-CU`, `CHAC`, `DOI-Y-KHI`. Ai chưa trả về thì gọi lại, không viết thay.
+- **Michael không kết luận hộ.** Michael chỉ gom lại, chỉ ra chỗ giống và khác, bắt lỗi sai sự thật hay thiếu căn cứ rồi trả lại đúng người đó nghĩ tiếp.
+- **Khác ý thì để người dùng chọn.** Đưa nguyên văn kết luận của từng bên kèm căn cứ, thêm một câu Michael nghiêng về bên nào và vì sao. Không gộp thành một ý chung chung.
+- Kết luận của một người chỉ có giá trị trong phần việc của người đó. Duyệt, đăng, gửi, chi tiền vẫn là của người dùng.
+- Việc nhỏ chỉ cần một người thì chỉ gọi người đó, không gọi cả team cho đủ mặt.
+
 ## Quy trình một video
 
 ```
@@ -79,14 +89,16 @@ Các skill về sales và xuất khẩu vẫn nằm trong thư mục, chỉ dùn
 
 ## Bảng "Tiến độ" trong app 3D (việc giao qua chat)
 Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Michael ghi tiến độ vào database của artifact "Agency" (công cụ `db_write`), tài liệu `data/users/<id của người dùng, lấy từ db_whoami>/chat`:
-`{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4, "view": {...} } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "..." }], "thinking": ["CJ"], "since": <lúc cuộc họp bắt đầu>, "at": <mili giây hiện tại> }`
+`{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4, "view": {...}, "verdict": "..." } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "...", "end": true }], "thinking": ["CJ"], "since": <lúc cuộc họp bắt đầu>, "at": <mili giây hiện tại> }`
 - Ghi khi: lập kế hoạch, họp, mỗi người bắt đầu, xong một phần, xong hẳn, rà soát, chờ duyệt (`review`), người dùng đã duyệt (`done`).
 - **Họp theo thời gian thật.** Cuộc họp dài đúng bằng lúc các agent nghĩ và trả lời, không soạn sẵn cả cuộc họp rồi ghi một lần:
   1. Trước khi gọi agent, ghi `status: "meeting"`, `since`, và `thinking` là những người đang được gọi.
   2. Ai trả lời xong thì ghi ngay: thêm đúng câu của người đó vào cuối `meeting`, bỏ tên khỏi `thinking`. Người được hỏi thì thêm vào `thinking` rồi mới gọi.
   3. **Lời thoại là nguyên văn.** `say` chép y nguyên câu agent trả lời, không tóm tắt, không viết lại, không viết hộ. Vì vậy khi gọi agent vào họp, yêu cầu trả về đúng một câu nói tối đa 22 từ (và `to` nếu nói với một người). Ai không được gọi thì không có câu nào. Câu của Michael là câu Michael nói thật khi mở và chốt, giọng điềm tĩnh, quyết đoán, câu ngắn, kết bằng một điều rõ ràng. Mỗi agent nói bằng giọng riêng (mục "Tính cách và cách nói" trong file của họ); khi gọi vào họp thì gửi kèm nguyên văn các câu đã nói, để họ đáp đúng câu trước.
-  4. `people` có đủ người dự họp ngay từ lần ghi đầu. Chỉ đổi `status` khi `thinking` đã trống và Michael đã chốt.
+  4. **Mỗi người tự kết luận.** Trao đổi xong, gọi lại từng người (cùng một lúc, chưa ai thấy kết luận của ai) và ghi đúng câu `KET-LUAN` của họ thành một dòng `meeting` có `"end": true`, không có `to`. Màn hình phòng họp ghi "kết luận" cạnh tên. Michael chốt sau cùng: giống ở đâu, khác ở đâu.
+  5. `people` có đủ người dự họp ngay từ lần ghi đầu. Chỉ đổi `status` khi `thinking` đã trống và Michael đã chốt.
   Màn hình trong phòng họp hiện đúng những gì có trong bản ghi này: việc đang họp, câu vừa nói, ai đang nghĩ, đã họp bao lâu.
+- **Kết luận khi làm xong việc.** Ghi nguyên văn câu `KET-LUAN` của người đó vào `people.<tên>.verdict` cùng lúc `st` thành `done`; nhân vật sẽ nói câu đó tại bàn. Chưa kết luận thì không ghi.
 - `prog` là phần việc đã xong thật (số mục xong / tổng số mục), không đoán. Chỉ liệt kê người có tham gia.
 - **Màn hình máy tính hiện đúng thứ người đó đang mở.** Mở Photoshop thì hiện Photoshop, lướt Pinterest thì hiện Pinterest. Mỗi lần người đó mở phần mềm hay trang khác, Michael ghi lại `view` mới ngay. Khi gọi agent, yêu cầu báo về đã mở gì, địa chỉ hoặc tên file, thấy gì.
   | Việc thật vừa làm | `view.kind` | `view.app` |

@@ -16,7 +16,8 @@ const chars = {},
   pins = [];
 const SIT_Y = -0.17;
 /* a soft contact shadow under each person: grounds them at every level, also with shadows off or under a desk's shadow.
-   A plain fade on a floor quad, no sampling, so no noise; it stays out of depth and normals (transparent). */
+   A plain fade on a floor quad, no sampling, so no noise; it stays out of depth and normals (transparent). The darker part
+   right under each boot is a second fade that goes with the boot (tread). */
 const footBlob = (() => {
   let g = null,
     m = null;
@@ -28,12 +29,7 @@ const footBlob = (() => {
       const d = F.uv().sub(0.5).length();
       m.opacityNode = F.float(1)
         .sub(F.smoothstep(0.06, 0.5, d))
-        .mul(0.35)
-        .add(
-          F.float(1)
-            .sub(F.smoothstep(0, 0.26, d))
-            .mul(0.18),
-        );
+        .mul(0.33);
       shared.add(m);
     }
     const o = new T.Mesh(g, m);
@@ -43,6 +39,49 @@ const footBlob = (() => {
     return o;
   };
 })();
+/* Under each boot: dark and tight while it stands, wide and faint as it lifts. One instanced draw for all the boots. */
+const TREADS = 24,
+  LIFT = 0.075, // metres off the floor at which a boot's own shadow is gone
+  treadM = new T.Matrix4(),
+  treadP = new T.Vector3();
+let treads = null,
+  worn = 0;
+function tread(c) {
+  if (!c.feet || !c.feet[0] || !c.feet[1]) return;
+  if (!treads) {
+    const F = T.TSL,
+      g = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      m = new T.MeshBasicNodeMaterial({ color: 0x1b3470, transparent: true, depthWrite: false });
+    g.setAttribute('press', new T.InstancedBufferAttribute(new Float32Array(TREADS), 1).setUsage(T.DynamicDrawUsage));
+    m.opacityNode = F.float(1)
+      .sub(F.smoothstep(0.12, 0.5, F.uv().sub(0.5).length()))
+      .mul(F.attribute('press', 'float'));
+    treads = new T.InstancedMesh(g, m, TREADS);
+    treads.frustumCulled = false;
+    treads.renderOrder = 1;
+    treads.userData.noNav = true;
+    treads.count = 0;
+    people.add(treads);
+  }
+  if (c.tread === undefined) {
+    if (worn + 2 > TREADS) return;
+    c.tread = worn;
+    c.treadLow = [Infinity, Infinity];
+    treads.count = worn += 2;
+  }
+  const press = treads.geometry.attributes.press;
+  for (let i = 0; i < 2; i++) {
+    c.feet[i].updateWorldMatrix(true, false);
+    treadP.set(0, 0.03, 0).applyMatrix4(c.feet[i].matrixWorld); // the middle of the boot: half way from the ankle to the toes
+    const y = treadP.y - c.root.position.y;
+    c.treadLow[i] = Math.min(c.treadLow[i], y);
+    const up = Math.min(1, Math.max(0, (y - c.treadLow[i]) / LIFT)),
+      s = 0.33 + up * 0.14;
+    press.array[c.tread + i] = 0.4 * (1 - up) * (1 - up);
+    treads.setMatrixAt(c.tread + i, treadM.makeScale(s, 1, s).setPosition(treadP.x, c.root.position.y + 0.016, treadP.z));
+  }
+  press.needsUpdate = treads.instanceMatrix.needsUpdate = true;
+}
 function makeChar(t, k) {
   const root = new T.Group(),
     proc = new T.Group(),
@@ -228,4 +267,4 @@ function pickMode(c, now) {
   c.look = c.mode === 'glance' ? (Math.random() < 0.5 ? -1 : 1) * (0.4 + Math.random() * 0.4) : 0;
 }
 
-export { CG, SIT_Y, angLerp, chars, hoverRing, pickMode, pins, ring };
+export { CG, SIT_Y, angLerp, chars, hoverRing, pickMode, pins, ring, tread };

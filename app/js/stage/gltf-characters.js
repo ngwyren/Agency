@@ -4,9 +4,9 @@
    how its face moves (face: see face.js) and how far its back bends for a feeling (bend: a share):
    blender/export_crewmate.py writes them. How wide a person is, for keeping people apart, is measured off the model. */
 import { chairHands } from './chairs.js';
-import { chars } from './characters.js';
+import { chars, tread } from './characters.js';
 import { G, T } from './core.js';
-import { studioCrew } from './studio.js';
+import { studioCrew } from './crew-look.js';
 import { rigFace, unturnHead, updateFace } from './face.js';
 import { feelPose } from './feelings.js';
 import { disposeTree } from './geometry.js';
@@ -210,6 +210,7 @@ function glbPose(c, dt, now) {
   chairHands(c, now); // a hand on the chair while it is pulled out or pushed in (chairs.js)
   feelPose(c, now); // a slump, a stretch, a nod, fists on the desk (feelings.js)
   fitSeat(c, now); // how the pose as drawn meets the seat, for the next frames
+  tread(c); // the shadow under each boot (characters.js)
   updateFace(c, dt, now);
 }
 /* A crewmate is a moulded vinyl figure with a glass visor. As exported its body is plain leather grain (rough everywhere), so

@@ -20,9 +20,10 @@ const PUFF_N = 48,
   puffs = [];
 const puffIM = new T.InstancedMesh(
   new T.IcosahedronGeometry(1, 1),
-  new T.MeshBasicMaterial({ color: 0xd6d0c6, transparent: true, opacity: 0.4, depthWrite: false }),
+  new T.MeshBasicNodeMaterial({ color: 0xd6d0c6, transparent: true, depthWrite: false }),
   PUFF_N,
 );
+puffIM.material.opacityNode = T.TSL.normalView.z.clamp(0, 1).pow(2).mul(0.42); // thins out towards its edge, no hard outline
 const CONF_N = 320,
   conf = [],
   CONF_HUES = ['#2f5bff', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#257de0', '#ffffff', '#5a3fd6'].map(x => new T.Color(x));
@@ -38,6 +39,7 @@ puffIM.renderOrder = 2;
 // a puff of dust on the floor at x, z; or, given a height y, of steam that rises by `rise` metres (an angry head)
 function puff(x, z, y = null, rise = 0) {
   if (puffs.length >= PUFF_N) puffs.shift();
+  if (G.cobalt) puffIM.material.color.set(0xb4caf6); // on the white floor brown dust looks like a stain
   puffs.push({
     x,
     z,

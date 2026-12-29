@@ -17,65 +17,6 @@ const studioHues = {
   You: '#8951eb',
 };
 
-// Ceramic suits share one finish. A visor is opaque under its clear coat, so it
-// stays saturated over the white face. Put the reflections in the mesh's bind
-// coordinates: they follow the head through every bone pose and expression.
-function studioCrew(o, id) {
-  const src = o.material;
-  if (!src || !/^(BodyColor|Visor|VisorRim)$/i.test(src.name)) return null;
-  const F = T.TSL,
-    lens = /^Visor$/i.test(src.name),
-    frame = /^VisorRim$/i.test(src.name);
-  const m = new T.MeshPhysicalNodeMaterial({
-    name: src.name,
-    side: src.side,
-    color: lens ? studioHues[id] : 0xffffff,
-    roughness: lens ? 0.24 : frame ? 0.32 : 0.53,
-    metalness: lens ? 0.14 : 0,
-    clearcoat: lens ? 0.68 : 0.19,
-    clearcoatRoughness: lens ? 0.16 : 0.38,
-    envMapIntensity: lens ? 0.52 : 0.8,
-  });
-  const rim = F.pow(F.float(1).sub(F.normalView.z.clamp(0, 1)), 2.6);
-  if (frame) {
-    m.colorNode = F.mix(F.color(0x8196be), F.color(0xfcffff), F.smoothstep(-0.63, 0.64, F.normalWorld.y));
-    return m;
-  }
-  if (!lens) {
-    // Cool bounce on the turned-away side of the white porcelain. Keep the
-    // shoulder highlight soft and the edge clear against the pale floor.
-    const sky = F.smoothstep(-0.62, 0.67, F.normalWorld.y);
-    const height = F.smoothstep(0, 0.48, F.positionWorld.y);
-    const white = F.mix(F.color(0x99b3e2), F.vec3(1), sky.mul(0.68).add(height.mul(0.32)));
-    const edge = F.smoothstep(0.08, 0.87, rim).mul(sky);
-    m.colorNode = F.mix(white, F.color(0xa6badb), edge.mul(0.88));
-    // and a little more of the white floor's light than furniture gets (lighting.js), less down at the boots: the suits
-    // are to read as white from every side
-    const bounce = F.float(1).sub(F.normalWorld.y).mul(0.5).mul(height.mul(0.6).add(0.4));
-    m.emissiveNode = F.mix(F.color(0x597edb), F.color(0xb2c4de), sky)
-      .mul(rim.mul(0.3).add(0.024))
-      .add(white.mul(F.vec3(0.19, 0.2, 0.215)).mul(bounce));
-    return m;
-  }
-  if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-  const { min, max } = o.geometry.boundingBox;
-  const uv = F.positionGeometry.xy.sub(F.vec2(min.x, min.y)).div(F.vec2(max.x - min.x, max.y - min.y).max(0.0001));
-  const tint = F.materialColor.rgb,
-    y = uv.y,
-    x = uv.x;
-  const band = F.smoothstep(0.58, 0.72, y.add(x.mul(0.16)).sub(F.normalView.x.mul(0.045)));
-  const spot = uv.sub(F.vec2(0.33, 0.742)).mul(F.vec2(5.2, 9.8)).length();
-  const glint = F.float(1).sub(F.smoothstep(0.54, 1.1, spot));
-  const foot = F.float(1).sub(F.smoothstep(0.0, 0.19, y));
-  m.colorNode = tint.mul(y.mul(0.76).add(0.22));
-  m.emissiveNode = tint
-    .mul(y.mul(0.46).add(0.21))
-    .add(F.mix(tint, F.vec3(1), 0.35).mul(band.mul(0.56)))
-    .add(F.vec3(1.5, 1.72, 1.84).mul(glint))
-    .add(F.mix(tint, F.vec3(0.65, 0.87, 1), 0.4).mul(rim.mul(0.3).add(foot.mul(0.42))));
-  return m;
-}
-
 function finish(model, name) {
   if (!model) {
     if (name === 'felt') return 0x3156e7;
@@ -973,4 +914,4 @@ function studioBase(root, boxes) {
   shadow.renderOrder = -1;
 }
 
-export { studioMaterials, studioCrew, studioHues, studioFloor, studioWall, studioBase, throughGlass };
+export { studioMaterials, studioHues, studioFloor, studioWall, studioBase, throughGlass };
