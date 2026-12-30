@@ -2,7 +2,10 @@
    Pinterest. What is in them is what is really there: the record of the work (data/chat.js) names the program, the file or
    address, and carries the pictures themselves (assets of this artifact). Nothing is filled in: a picture that has not come
    yet is an empty frame with its own title. `app` is a key of PROGRAMS; `pic` a url of this artifact's assets.
-     shot      { app, url, pic }                          a real capture of the window, or of the page at that address
+     shot      { app, steps: [{ url, title, pic, y, stay, s }] }   the browser as it really was, capture by capture (made by
+               tools/web.cjs): a new one at every scroll and every page. y: how far down the page; stay: what keeps its place
+               while the page scrolls, [[x, y, width, height]]; s: the seconds it was looked at
+               { app, url, pic }                          one capture, of the window or of the page at that address
      gallery   { app, url, q, items: [{ t, by, pic, r }], pick }   a site's results: pins, videos, stock pictures (r: height / width)
      canvas    { app, file, tool, pic, r, layers, props }  an editor with the picture being made in it, the step under way
      page      { app, url, title, by, pic, text: [] }      a page being read
@@ -164,54 +167,92 @@ function scrolled(turn, step, max) {
 }
 const lights = (g, x, y) => ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => block(g, x + i * 6.5, y, 4, 4, c, 2));
 
-// a browser: the tab, the address; the page starts at y = 24
-const TOP = 24;
+/* A browser: the tab, the address; the page starts at y = TOP and has 1280 by 636 points, the window of tools/web.cjs. Drawn
+   in units of four points. */
+const TOP = 31.5;
 function browser(g, v, title) {
-  const P = siteOf(v);
+  const P = siteOf(v),
+    line = (...p) => {
+      g.beginPath();
+      p.forEach(([x, y], i) => (i && x !== null ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.stroke();
+    };
   g.fillStyle = PAPER;
   g.fillRect(0, 0, W, H);
-  g.fillStyle = '#dfe3ea';
-  g.fillRect(0, 0, W, 12);
-  lights(g, 5, 4);
-  block(g, 28, 2, 128, 14, '#f7f8fa', 4);
+  g.save();
+  g.scale(W / 320, W / 320);
+  g.fillStyle = '#d9dee8';
+  g.fillRect(0, 0, 320, 10);
+  ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => block(g, 4 + i * 5, 3.5, 3, 3, c, 1.5));
+  block(g, 22, 1.8, 64, 12, '#f7f8fa', 2.4);
   g.fillStyle = '#f7f8fa';
-  g.fillRect(0, 12, W, TOP - 12);
-  badge(g, P, 32, 3.6, 6.4);
-  font(g, 6, 600);
-  put(g, fit(g, title || P.name, 108), 41, 9, WORDS);
-  block(g, 28, 13.6, W - 40, 8.6, '#e6e9ef', 4.3);
-  font(g, 6);
-  put(g, fit(g, say(v.url).replace(/^https?:\/\/(www\.)?/, '') || P.host, W - 56), 34, 19.9, '#3a4256');
-  g.strokeStyle = '#8b93a5';
-  g.lineWidth = 0.9;
+  g.fillRect(0, 10, 320, 11);
+  badge(g, P, 25, 3.9, 4);
+  font(g, 3.3, 600);
+  put(g, fit(g, title || P.name, 47), 31, 7.1, WORDS);
+  g.strokeStyle = '#6d7587';
+  g.lineWidth = 0.45;
+  line([81, 4.9], [83, 6.9]);
+  line([83, 4.9], [81, 6.9]);
+  line([90, 5.9], [93, 5.9]);
+  line([91.5, 4.4], [91.5, 7.4]);
+  line([8.6, 15.5], [4.6, 15.5]);
+  line([6.4, 13.7], [4.6, 15.5], [6.4, 17.3]);
+  line([13.4, 15.5], [17.4, 15.5]);
+  line([15.6, 13.7], [17.4, 15.5], [15.6, 17.3]);
   g.beginPath();
-  g.moveTo(9.5, 15.5);
-  g.lineTo(7, 18);
-  g.lineTo(9.5, 20.5);
-  g.moveTo(16, 15.5);
-  g.lineTo(18.5, 18);
-  g.lineTo(16, 20.5);
+  g.arc(24.4, 15.5, 1.8, 0.7, 5.7);
   g.stroke();
+  line([24.9, 14.5], [26.2, 14.5], [26.2, 13.2]);
+  block(g, 31, 12, 276, 7, '#e6e9ef', 3.5);
+  font(g, 3.5);
+  put(g, fit(g, say(v.url).replace(/^https?:\/\/(www\.)?/, '') || P.host, 264), 35, 16.7, '#2b3346');
+  g.fillStyle = '#e2e6ed';
+  g.fillRect(0, 20.7, 320, 0.3);
+  g.restore();
 }
 
+// steps: `turn` is the capture being looked at, `now` the time since it came up. A scroll glides from the one to the other
+const GLIDE = 420; // ms
 function shot(g, v, n, hue, now, turn) {
-  const top = v.url ? TOP : 0,
-    img = picture(v.pic);
-  if (v.url) browser(g, v, say(v.title));
+  const steps = arr(v.steps),
+    o = steps.length ? { app: v.app, ...steps[turn] } : v,
+    top = o.url ? TOP : 0,
+    img = picture(o.pic);
+  if (o.url) browser(g, o, say(o.title));
   else {
     g.fillStyle = '#1b1b1b';
     g.fillRect(0, 0, W, H);
   }
   if (!img) return;
   const h = (img.naturalHeight / img.naturalWidth) * W,
-    room = H - top;
+    room = H - top,
+    k = W / img.naturalWidth,
+    was = steps[turn - 1],
+    from = was && was.url === o.url ? picture(was.pic) : null,
+    way = from ? ((+o.y || 0) - (+was.y || 0)) * k : 0;
   g.save();
+  g.imageSmoothingQuality = 'high';
   g.beginPath();
   g.rect(0, top, W, room);
   g.clip();
   // the capture of a window is about as tall as the screen: whole. That of a page is read down
-  if (h < room * 1.25) fill(g, v.pic, 0, top, W, room, 0, true);
+  if (steps.length || h < room * 1.25) fill(g, o.pic, 0, top, W, room, 0, true);
   else g.drawImage(img, 0, top - scrolled(turn, room * 0.6, h - room), W, h);
+  if (way && Math.abs(way) < room && now < GLIDE) {
+    const left = (1 - now / GLIDE) ** 3; // of the way still to go: quick at first, then settling
+    // the page they come from lies over the one they go to, or under it going up: neither one's own bar crosses the screen
+    const both = [
+      [img, way * left],
+      [from, way * (left - 1)],
+    ];
+    if (way < 0) both.reverse();
+    for (const [i, y] of both) g.drawImage(i, 0, top + y, W, h);
+    for (const box of arr(o.stay).slice(0, 6)) {
+      const [x, y, w, hh] = arr(box).map(Number);
+      if (w > 0 && hh > 0) g.drawImage(img, x, y, w, hh, x * k, top + y * k, w * k, hh * k);
+    }
+  }
   g.restore();
 }
 
@@ -281,10 +322,10 @@ function gallery(g, v, n, hue, now, turn) {
 
 function page(g, v, n, hue, now, turn) {
   browser(g, v, say(v.title));
-  const X = 34,
+  const X = 92,
     w = W - 2 * X,
     lines = [];
-  let y = TOP + 18;
+  let y = TOP + 20;
   font(g, 11, 700);
   for (const l of wrap(g, say(v.title), w, 2)) {
     lines.push([l, y, 11, 700, WORDS]);
@@ -295,7 +336,7 @@ function page(g, v, n, hue, now, turn) {
     y += 9;
   }
   const img = picture(v.pic),
-    ph = img ? Math.min(90, (w * img.naturalHeight) / img.naturalWidth) : 0,
+    ph = img ? Math.min(130, (w * img.naturalHeight) / img.naturalWidth) : 0,
     py = y - 3;
   y += ph + (ph ? 9 : 2);
   font(g, 7.6);
@@ -377,7 +418,7 @@ function canvas(g, v, n) {
   const own = programOf(v),
     P = own && own.look ? own : PROGRAMS.photoshop,
     k = P.look,
-    side = 70,
+    side = 84,
     file = say(v.file);
   menuBar(g, P);
   // the step under way, as the program names it, and the file's tab
@@ -449,9 +490,9 @@ function canvas(g, v, n) {
       const [name, value] = arr(p).map(say);
       if (!take(name || '')) break;
       font(g, 5.8);
-      put(g, fit(g, name || '', 34), X + 6, y, k.dim);
+      put(g, fit(g, name || '', 40), X + 6, y, k.dim);
       g.textAlign = 'end';
-      put(g, fit(g, value || '', 28), X + side - 5, y, k.ink);
+      put(g, fit(g, value || '', 34), X + side - 5, y, k.ink);
       g.textAlign = 'start';
       y += 8.6;
     }
@@ -483,7 +524,7 @@ function terminal(g, v, n, hue, now) {
   lights(g, 5, 4.5);
   font(g, 6.6, 600);
   put(g, fit(g, say(v.title), W - 60), 32, 8.9, '#b9c3d8');
-  g.font = `500 7.4px ${MONO}`;
+  g.font = `500 6.4px ${MONO}`;
   const out = [];
   for (const line of arr(v.lines).slice(-40)) {
     // what a command prints comes at once; the command itself is typed
@@ -493,12 +534,12 @@ function terminal(g, v, n, hue, now) {
     out.push(fit(g, typed, W - 14));
     if (typed.length < l.length) break;
   }
-  const seen = out.slice(-15);
-  seen.forEach((l, i) => put(g, l, 7, 24 + i * 10.4, l.startsWith('$') ? '#8fe3a8' : '#d3dbea'));
+  const seen = out.slice(-26);
+  seen.forEach((l, i) => put(g, l, 7, 24 + i * 9.2, l.startsWith('$') ? '#8fe3a8' : '#d3dbea'));
   const last = seen[seen.length - 1] || '';
-  if (now % 1060 < 530) g.fillRect(8 + g.measureText(last).width, 24 + Math.max(0, seen.length - 1) * 10.4 - 6, 4, 7.6);
+  if (now % 1060 < 530) g.fillRect(8 + g.measureText(last).width, 24 + Math.max(0, seen.length - 1) * 9.2 - 5.2, 3.4, 6.6);
 }
 
 const VIEWS = { shot, gallery, canvas, page, terminal };
 
-export { VIEWS, badge, programOf, programWindow };
+export { GLIDE, VIEWS, badge, programOf, programWindow };

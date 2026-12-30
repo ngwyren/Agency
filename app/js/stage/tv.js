@@ -10,12 +10,14 @@
 import { chars } from './characters.js';
 import { clock } from './clock.js';
 import { G } from './core.js';
-import { H, W, block, fit, font, put, wrap } from './screen-apps.js';
+import { block, fit, font, put, wrap } from './screen-apps.js';
 import { ribbons } from './studio-art.js';
 import { studioHues } from './studio.js';
 import { WHO } from '../team/team.js';
 
-const L = 16, // the picture stops short of the frame's rounded corners
+const W = 320, // the space it is drawn in: larger letters than on a desk, it is read from across the room
+  H = 180,
+  L = 16, // the picture stops short of the frame's rounded corners
   R = W - 16,
   NAVY = '#10286b';
 const pad = n => String(n).padStart(2, '0');

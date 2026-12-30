@@ -103,15 +103,21 @@ Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Mich
 - **Màn hình máy tính hiện đúng thứ người đó đang mở.** Mở Photoshop thì hiện Photoshop, lướt Pinterest thì hiện Pinterest. Mỗi lần người đó mở phần mềm hay trang khác, Michael ghi lại `view` mới ngay. Khi gọi agent, yêu cầu báo về đã mở gì, địa chỉ hoặc tên file, thấy gì.
   | Việc thật vừa làm | `view.kind` | `view.app` |
   |---|---|---|
-  | Có ảnh chụp thật của cửa sổ hay trang web (ưu tiên cách này) | `shot` | phần mềm hoặc trang đó |
+  | Lướt web, hay có ảnh chụp thật của cửa sổ (ưu tiên cách này) | `shot` | phần mềm hoặc trang đó |
   | Tìm hình, video, mẫu: Pinterest, YouTube, TikTok, Behance, Adobe Stock | `gallery` | `pinterest`, `youtube`, `tiktok`, `behance`, `stock` |
   | Sửa hay làm hình: Adobe, Canva, Figma, Blender | `canvas` | `photoshop`, `illustrator`, `express`, `firefly`, `canva`, `figma`, `blender`… |
   | Dựng video | `edit` | `premiere`, `aftereffects`, `capcut`, `remotion` |
   | Đọc một trang web | `page` | `web` |
   | Chạy lệnh (render, ffmpeg…) | `terminal` | |
   | Bảng của team | `research`, `ideas`, `script`, `story` | |
-  Mẫu từng loại nằm ở đầu file `app/js/stage/programs.js` và `app/js/stage/screen-apps.js`. Tên file, địa chỉ, từ khoá, kết quả, bước đang làm đều lấy từ lần dùng thật. Hình thì tải lên bằng `upload_asset` rồi ghi địa chỉ vào `pic`; chưa có hình thì bỏ trống `pic`, không thay bằng hình khác. Ảnh chụp có mật khẩu, email hay thông tin riêng thì không tải lên. Không mở phần mềm nào thì không ghi tên phần mềm đó. Pinterest khi chưa đăng nhập chỉ hiện khoảng 10 hình rồi đòi đăng nhập: chỉ dùng phần xem được, không nhập mật khẩu, không tìm cách vượt qua.
-- Đang viết thì ghi `text` (đoạn thật vừa viết, tối đa 900 ký tự, xuống dòng ngắn) và `file` (tên file) thay cho `view`; màn hình hiện 7 dòng cuối. Xong việc, thứ làm sau cùng vẫn mở trên máy; chưa làm gì thì màn hình chỉ có đồng hồ.
+  Mẫu từng loại nằm ở đầu file `app/js/stage/programs.js` và `app/js/stage/screen-apps.js`. Tên file, địa chỉ, từ khoá, kết quả, bước đang làm đều lấy từ lần dùng thật. Hình thì tải lên bằng `upload_asset` rồi ghi địa chỉ vào `pic`; chưa có hình thì bỏ trống `pic`, không thay bằng hình khác. Ảnh chụp có mật khẩu, email hay thông tin riêng thì không tải lên. Không mở phần mềm nào thì không ghi tên phần mềm đó.
+- **Lướt web thật.** Ai cần xem trang web thì mở bằng `node tools/web.cjs <Tên> open <địa chỉ>`, rồi `scroll`, `click`, `back` (cách dùng ở đầu file đó). Mỗi bước tự chụp trang đang mở, cỡ 1280 × 636, đúng tỉ lệ màn hình trong app, và ghi vào `workspace/.web/<Tên>/steps.json`.
+  1. Việc mới thì chạy `new` trước, để bỏ ảnh của việc cũ.
+  2. Trong lúc bạn ấy lướt, Michael theo dõi file đó: có ảnh mới thì tải lên ngay bằng `upload_asset`, đổi `file` thành `pic` (địa chỉ vừa nhận) và ghi `view: { "kind": "shot", "app": "pinterest", "steps": [...] }` với tất cả các bước đã có (tối đa 30 bước cuối). Màn hình tự cuộn và sang trang đúng thứ tự, mỗi trang lâu đúng bằng lúc bạn ấy xem, rồi dừng ở trang đang mở.
+  3. Trang báo đòi đăng nhập thì dừng, chọn trang công khai khác. Pinterest khi chưa đăng nhập chỉ mở được trang của một người dùng (như `pinterest.com/pinterest/`); trang tìm kiếm, bảng ghim và từng hình đều đòi đăng nhập. Không nhập mật khẩu, không tìm cách vượt qua.
+  4. Trang bị mạng của phiên chặn thì đọc bằng WebFetch và hiện bằng `page`, chỉ ghi những gì đọc được thật.
+  5. Ảnh chụp trang của người khác không đưa lên GitHub (thư mục đã nằm trong `.gitignore`).
+- Đang viết thì ghi `text` (đoạn thật vừa viết, tối đa 900 ký tự, xuống dòng ngắn) và `file` (tên file) thay cho `view`; màn hình hiện 16 dòng cuối. Xong việc, thứ làm sau cùng vẫn mở trên máy; chưa làm gì thì màn hình chỉ có đồng hồ.
 - Video dựng bằng Remotion + three.js trong `video/` (cách chạy: `video/README.md`).
 
 ## Hồ sơ kênh (người dùng điền vào, hoặc nói trong chat)

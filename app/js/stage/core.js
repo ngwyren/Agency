@@ -94,7 +94,7 @@ Object.assign(controls, {
   minPolarAngle: 0.32,
   maxPolarAngle: 1.22,
   minZoom: 0.55,
-  maxZoom: 7,
+  maxZoom: 14, // close enough to read a computer's screen
   rotateSpeed: 0.55,
   zoomSpeed: 1.1,
 });

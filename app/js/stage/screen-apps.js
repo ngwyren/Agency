@@ -8,11 +8,12 @@
    Named programs and web sites (Photoshop, Pinterest…) are in programs.js. Any of these can name the program it is open in
    (`app`, `file`), which then stands in the window's bar.
    Words appear as if typed: `n` is how many letters have been so far. Pictures come from one sheet of the video's own
-   frames (`reel`: { url, cols, rows, count, secs }), an asset of this artifact. Everything is drawn in a space of W by H. */
+   frames (`reel`: { url, cols, rows, count, secs }), an asset of this artifact. Everything is drawn in a space of W by H: a
+   desk's screen is one of 1280 by 720 points, so a unit is 2 2/3 of them, and what is on it has the size it would have there. */
 import { FONT } from './materials.js';
 
-const W = 320,
-  H = 180;
+const W = 480,
+  H = 270;
 const INK = '#dfe8ff',
   DIM = '#8796b6',
   PANE = '#121b2e';
@@ -93,40 +94,41 @@ function frame(g, reel, sec, x, y, w, h) {
 }
 
 function research(g, v, n, hue) {
-  const take = typist(n);
-  block(g, 8, 27, W - 16, 15, '#1a253c', 7);
-  font(g, 9);
-  put(g, fit(g, take(say(v.q)), W - 46), 26, 37.5, INK);
+  const take = typist(n),
+    X = W - 150, // the notes' own column
+    w = X - 30;
+  block(g, 8, 27, W - 16, 14, '#1a253c', 7);
+  font(g, 8);
+  put(g, fit(g, take(say(v.q)), W - 46), 26, 36.8, INK);
   g.strokeStyle = DIM;
   g.beginPath();
-  g.arc(17, 34, 3, 0, 7);
-  g.moveTo(19.4, 36.4);
-  g.lineTo(21.5, 38.5);
+  g.arc(17, 33.4, 2.8, 0, 7);
+  g.moveTo(19.2, 35.6);
+  g.lineTo(21.2, 37.6);
   g.stroke();
-  let y = 55;
-  for (const [title, from] of arr(v.hits).slice(0, 4)) {
+  let y = 58;
+  for (const [title, from] of arr(v.hits).slice(0, 7)) {
     const t = take(say(title));
     if (!t) break;
-    font(g, 9.5, 600);
-    put(g, fit(g, t, 186), 12, y, '#8fb3ff');
-    font(g, 7.5);
-    put(g, fit(g, say(from), 186), 12, y + 10, '#6fcf97');
-    bar(g, 12, y + 14, 170, 'rgba(160,172,196,.28)');
-    y += 31;
+    font(g, 8.4, 600);
+    put(g, fit(g, t, w), 14, y, '#8fb3ff');
+    font(g, 6.6);
+    put(g, fit(g, say(from), w), 14, y + 9.4, '#6fcf97');
+    y += 27;
   }
-  block(g, 208, 48, 104, 124, PANE, 5);
-  block(g, 208, 48, 3, 124, hue, 1);
-  font(g, 8.5, 700);
-  put(g, 'Ghi chú', 218, 61, INK);
-  font(g, 8);
+  block(g, X, 48, 142, H - 56, PANE, 5);
+  block(g, X, 48, 3, H - 56, hue, 1);
+  font(g, 7.8, 700);
+  put(g, 'Ghi chú', X + 11, 61, INK);
+  font(g, 7.2);
   y = 74;
-  for (const line of arr(v.notes).slice(0, 6)) {
+  for (const line of arr(v.notes).slice(0, 10)) {
     const t = take(say(line));
     if (!t) break;
-    for (const l of wrap(g, t, 88, 3)) {
-      if (y > 168) return;
-      put(g, l, 218, y, '#b9c6e4');
-      y += 10.5;
+    for (const l of wrap(g, t, 122, 4)) {
+      if (y > H - 14) return;
+      put(g, l, X + 11, y, '#b9c6e4');
+      y += 9.8;
     }
     y += 4;
   }
@@ -134,27 +136,27 @@ function research(g, v, n, hue) {
 
 function ideas(g, v, n, hue) {
   const take = typist(n),
-    X = [8, 26, 128, 286];
-  block(g, 6, 27, W - 12, 15, '#1b2742', 2);
-  font(g, 8.5, 700);
-  ['#', 'Ý tưởng', 'Câu mở đầu (3 giây)', 'Điểm'].forEach((t, i) => put(g, t, X[i] + 2, 37.5, '#cfdaf5'));
+    X = [8, 28, 178, W - 38];
+  block(g, 6, 27, W - 12, 14, '#1b2742', 2);
+  font(g, 7.6, 700);
+  ['#', 'Ý tưởng', 'Câu mở đầu (3 giây)', 'Điểm'].forEach((t, i) => put(g, t, X[i] + 2, 36.8, '#cfdaf5'));
   arr(v.rows)
-    .slice(0, 5)
+    .slice(0, 8)
     .forEach(([idea, hook, score], i) => {
-      const y = 45 + i * 26,
+      const y = 44 + i * 27,
         a = take(say(idea)),
         b = take(say(hook));
-      block(g, 6, y, W - 12, 24, i === v.pick && b ? '#1d3568' : i % 2 ? '#111a2c' : '#0f1828', 2);
+      block(g, 6, y, W - 12, 25, i === v.pick && b ? '#1d3568' : i % 2 ? '#111a2c' : '#0f1828', 2);
       if (!a) return;
-      font(g, 8.5, 600);
-      put(g, i === v.pick && b ? '★' : String(i + 1), X[0] + 2, y + 14, i === v.pick ? '#ffd166' : DIM);
-      font(g, 8, 600);
-      wrap(g, a, 96, 2).forEach((l, k) => put(g, l, X[1] + 2, y + 10 + k * 10, INK));
-      font(g, 8);
-      wrap(g, b, 152, 2).forEach((l, k) => put(g, l, X[2] + 2, y + 10 + k * 10, '#b9c6e4'));
+      font(g, 7.8, 600);
+      put(g, i === v.pick && b ? '★' : String(i + 1), X[0] + 2, y + 15, i === v.pick ? '#ffd166' : DIM);
+      font(g, 7.6, 600);
+      wrap(g, a, 140, 2).forEach((l, k) => put(g, l, X[1] + 2, y + 10.5 + k * 10, INK));
+      font(g, 7.6);
+      wrap(g, b, X[3] - X[2] - 12, 2).forEach((l, k) => put(g, l, X[2] + 2, y + 10.5 + k * 10, '#b9c6e4'));
       if (b.length < say(hook).length) return;
-      font(g, 9, 700);
-      put(g, say(score), X[3] + 4, y + 15, hue);
+      font(g, 8.2, 700);
+      put(g, say(score), X[3] + 4, y + 15.5, hue);
     });
 }
 
@@ -162,38 +164,40 @@ function script(g, v, n, hue, now) {
   const take = typist(n);
   g.fillStyle = '#141e31';
   g.fillRect(0, 22, W, H - 22);
-  block(g, 14, 27, W - 28, H, '#f2f5fc', 3);
+  const X = 36, // the sheet, in the middle of the window
+    w = W - 2 * X;
+  block(g, X, 29, w, H, '#f2f5fc', 3);
   g.save();
   g.beginPath();
-  g.rect(14, 27, W - 28, H - 27);
+  g.rect(X, 29, w, H - 29);
   g.clip();
   // laid out first, then scrolled so that the line being typed is in view
   const lines = [];
-  let y = 42,
+  let y = 47,
     pen = null;
   font(g, 10, 700);
-  lines.push([take(say(v.title)), 24, y, '#16213a', 10, 700]);
-  y += 15;
+  lines.push([take(say(v.title)), X + 14, y, '#16213a', 10, 700]);
+  y += 17;
   for (const [t, said, shown] of arr(v.rows).slice(0, 12)) {
     const a = take(say(said)),
       b = take(say(shown));
     if (!a) break;
-    lines.push([say(t), 24, y, hue, 8, 700]);
-    font(g, 9, 500);
-    const w = wrap(g, a, 168, 4);
-    w.forEach((l, k) => lines.push([l, 62, y + k * 11, '#22304e', 9, 500]));
-    pen = [62 + g.measureText(w[w.length - 1]).width + 2, y + (w.length - 1) * 11];
-    font(g, 7.5, 600);
-    wrap(g, b, 62, 3).forEach((l, k) => lines.push([l, 240, y + k * 9, '#6b7a99', 7.5, 600]));
-    y += Math.max(w.length * 11, 18) + 6;
+    lines.push([say(t), X + 14, y, hue, 7.2, 700]);
+    font(g, 8, 500);
+    const words = wrap(g, a, 220, 4);
+    words.forEach((l, k) => lines.push([l, X + 52, y + k * 10.4, '#22304e', 8, 500]));
+    pen = [X + 52 + g.measureText(words[words.length - 1]).width + 2, y + (words.length - 1) * 10.4];
+    font(g, 7, 600);
+    wrap(g, b, 112, 3).forEach((l, k) => lines.push([l, X + 286, y + k * 9, '#6b7a99', 7, 600]));
+    y += Math.max(words.length * 10.4, 12) + 6;
   }
   const up = Math.max(0, (pen ? pen[1] : 0) - (H - 26));
   for (const [t, x, at, c, px, weight] of lines) {
-    if (at - up < 30 || at - up > H + 8) continue;
+    if (at - up < 34 || at - up > H + 8) continue;
     font(g, px, weight);
     put(g, t, x, at - up, c);
   }
-  if (pen && now % 1060 < 530) block(g, pen[0], pen[1] - up - 8, 1.4, 10, hue, 0);
+  if (pen && now % 1060 < 530) block(g, pen[0], pen[1] - up - 7, 1.2, 9, hue, 0);
   g.restore();
 }
 
@@ -202,23 +206,23 @@ function story(g, v, n, hue) {
   arr(v.shots)
     .slice(0, 6)
     .forEach(([sec, what, at], i) => {
-      const x = 7 + (i % 3) * 103,
-        y = 27 + Math.floor(i / 3) * 76,
+      const x = 8 + (i % 3) * 156,
+        y = 28 + Math.floor(i / 3) * 120,
         t = take(say(what));
-      block(g, x, y, 99, 72, PANE, 4);
+      block(g, x, y, 152, 116, PANE, 4);
       if (!t) return;
-      block(g, x + 4, y + 4, 36, 64, '#eaf0ff', 2);
-      if (!frame(g, v.reel, +at || 0, x + 4, y + 4, 36, 64)) {
+      block(g, x + 5, y + 5, 59.6, 106, '#eaf0ff', 2);
+      if (!frame(g, v.reel, +at || 0, x + 5, y + 5, 59.6, 106)) {
         // not rendered yet: a pencilled frame
         g.strokeStyle = '#9fb2dd';
         g.lineWidth = 1;
-        g.strokeRect(x + 10, y + 26, 24, 14);
-        bar(g, x + 11, y + 48, 22, '#c3d0ee');
+        g.strokeRect(x + 16, y + 42, 38, 24);
+        bar(g, x + 17, y + 78, 36, '#c3d0ee');
       }
-      font(g, 8, 700);
-      put(g, fit(g, `${i + 1} · ${say(sec)}`, 52), x + 44, y + 13, hue);
-      font(g, 7.5);
-      wrap(g, t, 51, 5).forEach((l, k) => put(g, l, x + 44, y + 24 + k * 9.5, '#c9d6f2'));
+      font(g, 7.8, 700);
+      put(g, fit(g, `${i + 1} · ${say(sec)}`, 78), x + 70, y + 14, hue);
+      font(g, 7.2);
+      wrap(g, t, 78, 9).forEach((l, k) => put(g, l, x + 70, y + 26 + k * 9.6, '#c9d6f2'));
     });
 }
 
@@ -231,59 +235,59 @@ function edit(g, v, n, hue, now) {
     words = arr(v.words).slice(0, 60),
     k = v.app ? CUT : OURS; // in a program with a name: its greys and its own words
   // the bin
-  block(g, 6, 26, 84, 88, k.pane, 4);
-  font(g, 8, 700);
-  put(g, k.bin, 12, 37, INK);
-  font(g, 7.5);
-  clips.slice(0, 7).forEach(([name, from, to], i) => {
+  block(g, 6, 27, 112, 136, k.pane, 4);
+  font(g, 7.4, 700);
+  put(g, k.bin, 13, 38.5, INK);
+  font(g, 7);
+  clips.forEach(([name, from, to], i) => {
     const on = at >= from && at < to;
-    if (on) block(g, 9, 41.5 + i * 10, 78, 10, k.on, 2);
-    put(g, fit(g, say(name), 70), 13, 49 + i * 10, on ? INK : DIM);
+    if (on) block(g, 9, 44 + i * 11, 106, 11, k.on, 2);
+    put(g, fit(g, say(name), 96), 14, 51.8 + i * 11, on ? INK : DIM);
   });
   // the picture
-  block(g, 94, 26, 132, 88, '#05080f', 4);
-  if (!frame(g, v.reel, at, 136, 27, 48.4, 86)) {
-    font(g, 8);
+  block(g, 122, 27, 236, 136, '#05080f', 4);
+  if (!frame(g, v.reel, at, 202.6, 28.5, 74.8, 133)) {
+    font(g, 7.4);
     g.textAlign = 'center';
-    put(g, say(v.note), 160, 73, DIM);
+    put(g, say(v.note), 240, 98, DIM);
     g.textAlign = 'start';
   }
   // what is said now, and the time
-  block(g, 230, 26, 84, 88, k.pane, 4);
-  font(g, 8, 700);
-  put(g, k.text, 236, 37, INK);
+  block(g, 362, 27, 112, 136, k.pane, 4);
+  font(g, 7.4, 700);
+  put(g, k.text, 369, 38.5, INK);
   const word = words.find(([, a, b]) => at >= a && at < b);
-  font(g, 9, 600);
-  if (word) wrap(g, say(word[0]), 72, 4).forEach((l, k) => put(g, l, 236, 52 + k * 12, '#ffffff'));
-  font(g, 9, 700);
-  put(g, `00:${String(Math.floor(at)).padStart(2, '0')} / 00:${String(Math.round(secs)).padStart(2, '0')}`, 236, 107, hue);
+  font(g, 8.4, 600);
+  if (word) wrap(g, say(word[0]), 98, 6).forEach((l, k) => put(g, l, 369, 54 + k * 11.5, '#ffffff'));
+  font(g, 8, 700);
+  put(g, `00:${String(Math.floor(at)).padStart(2, '0')} / 00:${String(Math.round(secs)).padStart(2, '0')}`, 369, 155, hue);
   // the timeline: picture, captions, voice, music
-  const X = 26,
-    px = (W - X - 8) / secs;
-  block(g, 6, 117, W - 12, 59, k.pane, 4);
-  font(g, 6.5);
-  for (let s = 0; s < secs - 1; s += 5) put(g, s + 's', X + s * px, 124, DIM);
+  const X = 30,
+    px = (W - X - 10) / secs;
+  block(g, 6, 167, W - 12, 97, k.pane, 4);
+  font(g, 6);
+  for (let s = 0; s < secs - 1; s += 5) put(g, s + 's', X + s * px, 176, DIM);
   [
-    [k.rows[0], 127],
-    [k.rows[1], 142],
-    [k.rows[2], 154],
-    [k.rows[3], 166],
-  ].forEach(([t, y]) => put(g, t, 11, y + 7, DIM));
+    [k.rows[0], 193],
+    [k.rows[1], 215],
+    [k.rows[2], 233],
+    [k.rows[3], 252],
+  ].forEach(([t, y]) => put(g, t, 12, y, DIM));
   clips.forEach(([name, a, b], i) => {
-    block(g, X + a * px, 127, Math.max(2, (b - a) * px - 1), 13, i % 2 ? '#2f5bff' : '#4f77ff', 2);
-    put(g, fit(g, say(name), (b - a) * px - 5), X + a * px + 2, 135.5, '#ffffff');
+    block(g, X + a * px, 180, Math.max(2, (b - a) * px - 1), 22, i % 2 ? '#2f5bff' : '#4f77ff', 2);
+    put(g, fit(g, say(name), (b - a) * px - 6), X + a * px + 3, 193, '#ffffff');
   });
-  words.forEach(([, a, b]) => block(g, X + a * px, 142, Math.max(1.5, (b - a) * px - 0.7), 9, '#f2a600', 1.5));
+  words.forEach(([, a, b]) => block(g, X + a * px, 206, Math.max(1.5, (b - a) * px - 0.7), 13, '#f2a600', 1.5));
   g.fillStyle = '#27c281';
   arr(v.wave)
     .slice(0, 160)
     .forEach((h, i, all) => {
-      const t = Math.min(1, Math.max(0.06, +h || 0)) * 9;
-      g.fillRect(X + (i / all.length) * secs * px, 158.5 - t / 2, 1.2, t);
+      const t = Math.min(1, Math.max(0.06, +h || 0)) * 15;
+      g.fillRect(X + (i / all.length) * secs * px, 231 - t / 2, 1.8, t);
     });
-  if (v.music) block(g, X, 166, secs * px, 7, '#7a5cff', 1.5);
+  if (v.music) block(g, X, 243, secs * px, 13, '#7a5cff', 1.5);
   g.fillStyle = '#ff5f57';
-  g.fillRect(X + at * px - 0.5, 119, 1.2, 56);
+  g.fillRect(X + at * px - 0.5, 170, 1.1, 92);
 }
 
 const APPS = { research, ideas, script, story, edit };
