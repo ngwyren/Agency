@@ -1,6 +1,6 @@
 /* The DMC miniature. Apply the same finishes at every detail level, including levels first seen on zoom.
    Stylized finishes use the same palette on every streamed mesh. */
-import { REDUCE } from '../lib/util.js';
+import { REDUCE, clamp } from '../lib/util.js';
 import { G, T, finer, sunFall } from './core.js';
 import { freshness, turned } from './fresh.js';
 import { ctex } from './materials.js';
@@ -729,13 +729,14 @@ function studioWall(map, tint, glass) {
 // Decode the lane once per fragment. Using distance along the actual arc
 // lets both ends of a strip turn the corner independently.
 function movingStrips(m, uv, base, footprint) {
-  const F = T.TSL;
+  const F = T.TSL,
+    LAP = 12.5; // seconds from one strip's place to the next one's
   m.flow = ctex(2048, 1536, flowMap).tex;
   m.flow.colorSpace = T.NoColorSpace;
   const field = F.texture(m.flow, uv).rgb;
   const phase = F.dot(field.rg, F.vec2(512 / 257, 2 / 257));
   const lane = field.b.mul(255).sub(128).div(127);
-  const t = REDUCE ? F.float(0.165) : F.time.div(12.5).add(0.165);
+  const t = REDUCE ? F.float(0.165) : F.time.div(LAP).add(0.165);
   const along = phase.sub(t).add(0.5).fract().sub(0.5).abs().mul(spacing);
   const across = F.float(1).sub(lane.abs()).mul(0.16);
   const d = F.vec2(along.sub(0.12).max(0), across).length();
@@ -746,9 +747,16 @@ function movingStrips(m, uv, base, footprint) {
   const core = edge(0.029);
   const rim = edge(0.041);
   const halo = F.float(1).sub(F.smoothstep(0.01, 0.147, d));
-  // on Medium and High the frames add up, which drew each strip a blurred tail as long as itself: where one is, or was a
-  // moment ago, the new frame counts for half (fresh.js)
-  const behind = F.vec2(along.sub(0.2).max(0), across).length();
+  // on Medium and High the frames add up, which drew each strip a blurred tail as long as itself: where one is, or was up to
+  // five frames ago, the new frame counts for half (fresh.js). On a slow machine it goes further between two frames
+  let drawn = 0;
+  const ran = F.uniform(0)
+    .setGroup(F.renderGroup)
+    .onRenderUpdate(({ time }, self) => {
+      if (time !== drawn) self.value = clamp(((time - drawn) * 5 * spacing) / LAP, 0.08, 6);
+      drawn = time;
+    });
+  const behind = F.vec2(along.sub(0.12).sub(ran).max(0), across).length();
   m.freshNode = F.step(behind, 0.15).mul(0.5);
   const plate = F.mix(base, F.vec3(0.86, 0.94, 1.14), rim);
   return F.mix(plate, ink, core).add(ink.mul(halo.mul(halo)).mul(0.58));
@@ -853,7 +861,8 @@ function studioFloor(m, glass) {
   // Use just the luminance of the baked skylight. The highest values stay under
   // the glow threshold, and a little reflected light falls into the penumbra.
   const value = F.dot(F.materialEmissive.rgb, F.vec3(0.2126, 0.7152, 0.0722));
-  const stripe = daylight(F.positionWorld);
+  // no band of sun in the shade of a wall: it cut that shade into separate smudges
+  const stripe = daylight(F.positionWorld).mul(F.smoothstep(0.25, 0.95, value));
   const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe)
     .mul(value.min(1.19))
     .mul(skyShade(F, value));
