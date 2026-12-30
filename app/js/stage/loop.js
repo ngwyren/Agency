@@ -86,7 +86,7 @@ function tick(now) {
   }
   if (hc) hoverRing.position.set(hc.root.position.x, hc.root.position.y + 0.02, hc.root.position.z);
   if (!G.still) lifeTick(now);
-  if (!updateScreens(now)) updateTv(now); // one picture a frame to paint and send
+  if (!updateTv(now)) updateScreens(now); // one picture a frame to paint and send
   // no frame cap: every frame the browser offers is drawn, as fast as the screen refreshes (60, 120, 144 Hz...) and the
   // machine keeps up; Auto graphics trades quality for speed when it cannot.
   const ft = now - lastRender;

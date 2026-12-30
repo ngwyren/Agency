@@ -301,9 +301,8 @@ const playing = id => open[id] && open[id].v && open[id].v.kind === 'edit' && bu
 function updateScreens(now) {
   let due = null; // the one that has waited longest
   for (const id in G.screens) if (due === null || (nextAt[id] || 0) < (nextAt[due] || 0)) due = id;
-  if (due === null || now < (nextAt[due] || 0)) return false;
+  if (due === null || now < (nextAt[due] || 0)) return;
   paintScreen(due, now);
   nextAt[due] = now + (gliding(due, now) ? 30 : playing(due) ? 250 : 500); // a video being cut plays at four frames a second
-  return true;
 }
 export { hasWork, screenApp, screenMode, screenText, updateScreens };

@@ -119,10 +119,10 @@ function showOnTv(m) {
   on = m || null;
   nextAt = 0;
 }
-// every frame, from the loop
+// every frame, from the loop: true when it painted. It asks before the desks do: at a low frame rate one of those is always due
 function updateTv(now) {
   const t = G.tvTex;
-  if (!t || now < nextAt) return;
+  if (!t || now < nextAt) return false;
   nextAt = now + 500;
   let key = '',
     speaking = null,
@@ -134,7 +134,7 @@ function updateTv(now) {
     if (on.since) secs = Math.max(0, Math.floor((Date.now() - on.since) / 1000));
     key = JSON.stringify([on, speaking, secs, beat % 6]);
   }
-  if (key === drawn && t === drawnOn) return;
+  if (key === drawn && t === drawnOn) return false;
   drawn = key;
   drawnOn = t;
   const { g, c } = t;
@@ -146,6 +146,7 @@ function updateTv(now) {
   }
   g.restore();
   t.tex.needsUpdate = true;
+  return true;
 }
 
 export { showOnTv, updateTv };
