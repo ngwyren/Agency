@@ -1,5 +1,5 @@
 diff --git a/examples/jsm/tsl/display/TAAUNode.js b/examples/jsm/tsl/display/TAAUNode.js
-index 459da20..67343e1 100644
+index 459da20..f9b284f 100644
 --- a/examples/jsm/tsl/display/TAAUNode.js
 +++ b/examples/jsm/tsl/display/TAAUNode.js
 @@ -1,5 +1,5 @@
@@ -144,7 +144,15 @@ index 459da20..67343e1 100644
  		const resolve = Fn( () => {
  
  			const uvNode = uv();
-@@ -487,8 +532,20 @@ class TAAUNode extends Node {
+@@ -463,6 +508,7 @@ class TAAUNode extends Node {
+ 
+ 			const closestTapF = pIn.sub( vec2( 0.5 ).add( this._jitterOffset ) ).round();
+ 			const closestTap = ivec2( closestTapF );
++			const lastTexel = inputSizeF.sub( 1 ).toConst(); // DMC patch
+ 
+ 			// depth dilation around the closest input tap
+ 
+@@ -487,8 +533,20 @@ class TAAUNode extends Node {
  			// of the current frame color, plus moment accumulation for the
  			// variance clip of the history.
  
@@ -165,7 +173,7 @@ index 459da20..67343e1 100644
  			const moment1 = vec4( 0 ).toVar();
  			const moment2 = vec4( 0 ).toVar();
  
-@@ -504,13 +561,14 @@ class TAAUNode extends Node {
+@@ -504,13 +562,15 @@ class TAAUNode extends Node {
  				const tapCenter = vec2( tap ).add( vec2( 0.5 ).add( this._jitterOffset ) );
  				const delta = pIn.sub( tapCenter );
  				const d2 = delta.dot( delta );
@@ -173,7 +181,9 @@ index 459da20..67343e1 100644
 +				const w = exp( d2.mul( falloff ) );
  
  				// Use safeClamp() to prevent NaN, negative and infinite values from propagating.
- 				const c = safeClamp( this.beautyNode.load( tap ) );
+-				const c = safeClamp( this.beautyNode.load( tap ) );
++				// DMC patch: a tap outside the picture takes the border's colour. It read 0, so the clip box there let old frames through.
++				const c = safeClamp( this.beautyNode.load( ivec2( vec2( tap ).clamp( vec2( 0 ), lastTexel ) ) ) );
  
  				sumColor.addAssign( c.mul( w ) );
  				sumWeight.addAssign( w );
@@ -181,7 +191,7 @@ index 459da20..67343e1 100644
  
  				moment1.addAssign( c );
  				moment2.addAssign( c.pow2() );
-@@ -523,8 +581,7 @@ class TAAUNode extends Node {
+@@ -523,8 +583,7 @@ class TAAUNode extends Node {
  
  			const N = float( offsets.length );
  			const mean = moment1.div( N );
@@ -191,7 +201,7 @@ index 459da20..67343e1 100644
  			const variance = moment2.div( N ).sub( mean.pow2() ).max( 0 ).sqrt().mul( varianceGamma );
  			const minColor = mean.sub( variance );
  			const maxColor = mean.add( variance );
-@@ -538,42 +595,31 @@ class TAAUNode extends Node {
+@@ -538,42 +597,31 @@ class TAAUNode extends Node {
  			// in sub-pixel detail. Motion still biases toward the current
  			// frame to keep disoccluded and fast-moving pixels responsive.
  
@@ -221,7 +231,7 @@ index 459da20..67343e1 100644
 -			const output = flickerReduction( currentColor, lockedHistoryColor, currentWeight );
 +			// DMC patch: the scene pass writes beside the velocity how much of this frame a pixel must take at least: all of it
 +			// where the picture on a screen has just changed, so the old one does not show through while nothing moves.
-+			currentWeight.assign( currentWeight.max( this.velocityNode.load( closestTap ).b ) );
++			currentWeight.assign( currentWeight.max( this.velocityNode.load( ivec2( closestTapF.clamp( vec2( 0 ), lastTexel ) ) ).b ) );
  
 -			return outputs( output, lock );
 +			const output = flickerReduction( currentColor, clippedHistoryColor, currentWeight );

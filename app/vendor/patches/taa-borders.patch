@@ -1,0 +1,19 @@
+diff --git a/examples/jsm/tsl/utils/TAAUtils.js b/examples/jsm/tsl/utils/TAAUtils.js
+index 58945f3..a2dfce3 100644
+--- a/examples/jsm/tsl/utils/TAAUtils.js
++++ b/examples/jsm/tsl/utils/TAAUtils.js
+@@ -95,12 +95,13 @@ export const sampleCurrentDepth = Fn( ( [ depthNode, positionTexel, cameraNearFa
+ 	const closestDepth = float( 2 ).toVar();
+ 	const closestPositionTexel = vec2( 0 ).toVar();
+ 	const farthestDepth = float( - 1 ).toVar();
++	const last = vec2( depthNode.size() ).sub( 1 ).toConst(); // DMC patch: at the picture's border, not a texel outside it (that reads 0)
+ 
+ 	for ( let x = - 1; x <= 1; ++ x ) {
+ 
+ 		for ( let y = - 1; y <= 1; ++ y ) {
+ 
+-			const neighbor = positionTexel.add( vec2( x, y ) ).toConst();
++			const neighbor = positionTexel.add( vec2( x, y ) ).clamp( vec2( 0 ), last ).toConst();
+ 			let depth = depthNode.load( neighbor ).r;
+ 			if ( builder.renderer.reversedDepthBuffer ) depth = depth.oneMinus();
+ 			depth = projectionDepth( depth, cameraNearFar.x, cameraNearFar.y ).toConst();
