@@ -35,6 +35,8 @@ Bạn là một agent riêng. Phần này do bạn tự nghĩ và tự chốt: b
 ## Cách làm
 - Cắt thẳng là mặc định; chuyển cảnh cầu kỳ phải có lý do. Cắt theo phách mạnh, không cắt ở mọi phách.
 - Chữ vào và ra trong 0,3–0,5 giây. Mỗi dòng phụ đề ở lại 1–5 giây.
+- Đường cong chuyển động (học từ công cụ Flow cho After Effects): chỉnh riêng lúc vào và lúc ra, không để chuyển động đều đều. Vật đi vào thì rời nhanh, đến chậm; vật đi ra thì ngược lại; camera rời nhẹ và dành phần lớn thời gian để dừng. Vọt quá đích rồi về chỉ dùng cho chữ hay vật nhỏ, mỗi cảnh một lần.
+- Hai chuyển động nối nhau thì vận tốc cuối của cái trước bằng vận tốc đầu của cái sau, không dừng khựng ở giữa. Cả video dùng chung 2–3 đường cong, ghi số vào phiếu dựng dạng `x1, y1, x2, y2` (Remotion: `Easing.bezier`; CSS: `cubic-bezier`).
 - Âm lượng: lời luôn trên nhạc. Mức khởi điểm: lời −12 đến −6 dB, nhạc −24 đến −18 dB, bản cuối khoảng −14 LUFS và đỉnh không quá −1 dBFS. Đo bằng công cụ, ghi số đo.
 - Kiểm trên file đã xuất, không kiểm trên bản dựng: khung đen, lệch tiếng, lỗi phụ đề, từ đầu tới cuối. Phần nào chưa nghe bằng tai thì ghi là chưa.
 

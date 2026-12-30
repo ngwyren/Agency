@@ -48,10 +48,8 @@ function tick(now) {
   if (!G.office) return;
   stepFraming(dt);
   for (let i = tweens.length - 1; i >= 0; i--) {
-    const tw = tweens[i],
-      k = clamp((now - tw.t0) / tw.ms, 0, 1);
-    tw.fn(tw.curve(k));
-    if (k >= 1) {
+    const tw = tweens[i];
+    if (tw.step(now)) {
       tweens.splice(tweens.indexOf(tw), 1);
       if (tw.done) tw.done();
     }

@@ -118,10 +118,10 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `tv.js` | Màn hình phòng họp: đang họp thì hiện đúng cuộc họp đó (việc đang bàn, đã họp bao lâu, câu vừa nói và hai câu trước, ai đang nghĩ, đang nói, đã nói), không họp thì về ảnh nền. Vẽ lại tối đa hai lần một giây, không cùng khung hình với màn hình máy tính. |
 | `screens.js` | Màn hình từng người vẽ bằng canvas: phần mềm hay trang đang mở, chữ đang viết, thứ làm sau cùng khi rảnh, đồng hồ khi vắng hoặc chưa làm gì, dải báo đã nộp, lỗi hoặc chờ duyệt. Tỉ lệ như máy thật: một màn hình 1280 × 720 điểm, vẽ trong khung 480 × 270 rồi ra ảnh 960 × 540. Màn hình tự phát sáng chứ không nhận đèn phòng, nên màu nhạt trên trang không bị cháy trắng. Chỉ vẽ lại khi hình đổi. |
 | `fresh.js` | Hình đổi trên vật đứng yên (màn hình máy tính, TV phòng họp): mỗi màn hình có hai canvas, một đang hiện, một để vẽ hình kế tiếp. Chỗ nào hai hình khác nhau thì điểm ảnh bỏ hình cũ ngay (`freshness`), chỗ không đổi giữ nguyên độ nét. |
-| `effects.js` | Đường chuyển giao, tài liệu bay, danh sách tween. |
+| `effects.js` | Đường chuyển giao, tài liệu bay, danh sách chuyển động đang chạy của góc nhìn. |
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
 | `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
-| `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. |
+| `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. Ba loại chuyển động (điểm nhìn, hướng, zoom) đi theo một đường cong chung (`glide` trong `lib/util.js`); mỗi loại chỉ có một cái đang chạy, cái sau nối tiếp vị trí và vận tốc của cái trước. |
 | `input.js` | Chuột, touchpad, phím: chọn người, hover. Chuột: kéo chuột phải (hoặc Shift + kéo chuột trái) di chuyển, kéo chuột trái hoặc chuột giữa xoay. Touchpad kiểu MacBook: chụm hai ngón phóng to tại con trỏ, vuốt hai ngón xoay và nghiêng góc nhìn, Shift + hai ngón di chuyển; kéo ba ngón là thao tác kéo chuột trái của macOS (bật "Kéo bằng ba ngón" trong Trợ năng), nên nó xoay như kéo chuột trái; trang web không nhận được sự kiện ba ngón. Safari báo thêm góc vặn hai ngón (`gesturechange.rotation`). |
 | `mechanics.js` | Áp dụng, lưu, đặt lại quy luật; tốc độ đi của từng người (`paceOf`), không nhanh hơn nhịp bước của clip đi bộ cho phép. |
 | `clock.js` | Đồng hồ của nhân vật (test cho chạy nhanh hơn). |
@@ -159,7 +159,7 @@ Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tả
 ## Một khung hình
 
 `stage/loop.js` → `tick()`, theo thứ tự:
-1. canh khung camera, tween, phím, controls;
+1. canh khung camera, chuyển động của góc nhìn, phím, controls;
 2. hoạt ảnh từng người (cả mặt), tách người đứng quá gần, bụi, hiệu ứng;
 3. vòng chọn, đời sống văn phòng (`lifeTick`), màn hình bàn (`updateScreens`);
 4. chọn mức chi tiết của đồ đạc (`G.stream.update`), của nhân vật (`crewDetail`) và của kính sóng ở Low (`flutesDetail`);

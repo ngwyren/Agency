@@ -2,7 +2,19 @@
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
-const ease = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+/* Easing by two handles, as in CSS's cubic-bezier and an animator's graph editor: (x1, y1) is how a move leaves and (x2, y2)
+   how it arrives, each set on its own. Takes the share of the time that has gone, gives the share of the way. */
+const bezier = (x1, y1, x2, y2) => {
+  const along = (a, b, u) => ((1 + 3 * a - 3 * b) * u + 3 * b - 6 * a) * u * u + 3 * a * u;
+  return t => {
+    if (t <= 0 || t >= 1) return t <= 0 ? 0 : 1;
+    let u = 0;
+    for (let step = 0.5; step > 1e-6; step /= 2) if (along(x1, x2, u + step) <= t) u += step;
+    return along(y1, y2, u);
+  };
+};
+// everything that travels across the office shares this one: it leaves gently and takes its time to arrive
+const glide = bezier(0.35, 0, 0.2, 1);
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms, signal) =>
   new Promise(res => {
@@ -40,4 +52,4 @@ const when = ts => {
   return isNaN(d) ? '' : `${p2(d.getHours())}:${p2(d.getMinutes())}, ${dayMonth(d)}`;
 };
 
-export { REDUCE, SAY_MAX, clamp, dayMonth, dayStart, ease, lerp, readMs, sleep, str, untilAbort, when };
+export { REDUCE, SAY_MAX, clamp, dayMonth, dayStart, glide, lerp, readMs, sleep, str, untilAbort, when };

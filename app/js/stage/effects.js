@@ -1,5 +1,5 @@
-/* Office effects: hand-off routes, flying documents, and the tween list. */
-import { REDUCE, clamp, ease, lerp } from '../lib/util.js';
+/* Office effects: hand-off routes, flying documents, and the list of the view's moves under way (camera.js). */
+import { REDUCE, clamp, glide, lerp } from '../lib/util.js';
 import { CG, chars } from './characters.js';
 import { G, T, fxg } from './core.js';
 import { seatOf } from './errands.js';
@@ -119,7 +119,7 @@ function handoff(from, to, hex) {
       r.mesh.material.uniforms.opacity.value = op * 0.9;
       r.dotM.opacity = op;
       const k = clamp(e / travel, 0, 1),
-        p = along(pts, ease(k) * r.len);
+        p = along(pts, glide(k) * r.len);
       pk.position.set(p.x, G.floorY + 0.32 + Math.sin(k * Math.PI) * 0.25, p.z);
       pk.rotation.y = e / 400;
       pk.visible = k < 1;
@@ -154,7 +154,7 @@ function flyDoc(from, to, hex) {
   return new Promise(res => {
     fx.push(now => {
       const k = clamp((now - t0) / ms, 0, 1),
-        e = ease(k);
+        e = glide(k);
       m.position.lerpVectors(a, b, e);
       m.position.y += Math.sin(Math.PI * e) * arc;
       m.rotation.y = e * 5;
