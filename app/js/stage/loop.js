@@ -5,6 +5,7 @@ import { layoutView, stepFraming } from './camera.js';
 import { chars, hoverRing, ring } from './characters.js';
 import { G, REACH, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
 import { crewDetail } from './crew-look.js';
+import { flutesDetail } from './flutes.js';
 import { fx, tweens } from './effects.js';
 import { gfxBeat, gfxCalm, gfxLoading, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
@@ -98,7 +99,9 @@ function tick(now) {
   if (window.__debug && window.__debug.beforeRender) window.__debug.beforeRender(scene, T);
   ensureEngine();
   if (G.stream) G.stream.update(now); // levels of detail for this view
-  crewDetail(G.unit / Math.max(0.01, camera.zoom) / renderer.getPixelRatio());
+  const perPixel = G.unit / Math.max(0.01, camera.zoom) / renderer.getPixelRatio();
+  crewDetail(perPixel);
+  flutesDetail(engine && engine.level < 1 ? perPixel : 0, camera); // Medium and High keep every face
   fitShadow(lively());
   // how long the picture has held still (camera and shadow frame both), eased in over 0.08 to 0.32 s
   if (engine) {

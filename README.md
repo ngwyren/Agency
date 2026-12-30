@@ -93,7 +93,7 @@ Bàn họp, bàn giám đốc và lưng các màn hình dùng chung lớp hoàn 
 Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
 - **High:** mọi hiệu ứng trên, AO đủ độ phân giải, SSR nửa độ phân giải, bóng 4K.
 - **Medium:** AO và SSR nửa độ phân giải, bóng 2K, không bloom.
-- **Low:** chỉ SMAA.
+- **Low:** chỉ khử răng cưa ngay lúc vẽ (MSAA 4 mẫu) và làm nét nhẹ.
 
 Trên màn hình retina, Medium và High vẽ cảnh ở độ phân giải thấp hơn rồi ghép các khung hình liên tiếp thành hình đủ nét của màn hình (TAAU).
 

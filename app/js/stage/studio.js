@@ -581,7 +581,10 @@ function studioPane(name) {
       /* Each rib bends what it mirrors, so a reflection starts over at every one of them, and between two ribs runs a blue
          groove. By the place across the mesh's own rib (blender/even_flutes.cjs), so shape and shade agree. From afar,
          where a rib is finer than a pixel or two, all of it fades into its average, which keeps the glass quiet. */
-      const kept = F.smoothstep(0.16, 0.42, pixelOf(across).div(cast.rib)).oneMinus();
+      // (a rib of one flat face, flutes.js, marked by its uv.y: a pixel covers more of it than of the four that curve, and its
+      // stripes would fade sooner than theirs)
+      const face = F.mix(1, cast.flatRib, F.step(1.5, F.uv().y));
+      const kept = F.smoothstep(0.16, 0.42, pixelOf(across).div(cast.rib).mul(face)).oneMinus();
       const place = F.uv().x.sub(0.5).mul(2).mul(kept);
       const bulge = place
         .mul(place)

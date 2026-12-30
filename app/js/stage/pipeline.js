@@ -1,4 +1,4 @@
-/* DMC Render, the frame graph on the GPU: one scene pass, GTAO, SSR, TRAA, glow, SMAA, colour grade. */
+/* DMC Render, the frame graph on the GPU: one scene pass, GTAO, SSR, TRAA (MSAA on Low), glow, colour grade. */
 import { clamp } from '../lib/util.js';
 import { G, REACH, T, camera, finer, renderer, scene } from './core.js';
 import { gfx, gfxStart } from './graphics.js';
@@ -16,7 +16,7 @@ import { setShadowMapSize } from './lighting.js';
    The cobalt studio goes without SSR: nothing there is a mirror but the slim frames of the glass, where the traced picture
    came out as blotches; they get a steady light off the floor instead (studio.js), and the frame seven passes less.
    Levels: 2 High (AO and reflections at full resolution, TRAA, a soft glow, 4K shadows) > 1 Medium (the same at half
-   resolution, no glow) > 0 Low (SMAA only). */
+   resolution, no glow) > 0 Low (MSAA only). */
 function makeEngine() {
   const F = T.TSL,
     FX = T.FX;
@@ -57,10 +57,12 @@ function makeEngine() {
     mr = main.getTextureNode('metalrough');
   /* Low reads none of that, so it has a pass of its own that draws the lit picture and nothing else. On the shared pass
      every object would still carry normals and motion on Low, and motion is what costs the processor most per object
-     (three.js then refreshes every object's data every frame): Low is where the slowest machines end up. */
-  const plain = F.pass(scene, camera),
+     (three.js then refreshes every object's data every frame): Low is where the slowest machines end up.
+     Its edges are smoothed as they are drawn, by four samples a pixel (MSAA). SMAA smooths the finished picture, and a desk's
+     rim or a frame thinner than a pixel is already in pieces there: it came out as a row of dashes. */
+  const plain = F.pass(scene, camera, { samples: 4, resolveDepthBuffer: false }),
     plainColor = plain.getTextureNode('output');
-  // the room is drawn over a see-through canvas. Whichever effect asks for a scene pass first renders it, and SMAA (Low) first
+  // the room is drawn over a see-through canvas. Whichever effect asks for a scene pass first renders it, and some first
   // resets the renderer to an opaque black clear: the room would then sit on black. So both always clear to transparent.
   const keepRGB = new T.Color();
   for (const p of [main, plain]) {
@@ -225,11 +227,25 @@ function makeEngine() {
       return out;
     })();
   };
+  /* Low's picture has fewer pixels than the screen, which blurs it when it is stretched: each pixel is set off a little more
+     against the four around it, never past the darkest and the brightest of them, so no edge gets a halo. */
+  const crisp = tex =>
+    F.Fn(() => {
+      const step = F.vec2(1).div(F.vec2(tex.size())),
+        here = tex.sample(F.screenUV).toVar();
+      const near = [F.vec2(0, 1), F.vec2(0, -1), F.vec2(1, 0), F.vec2(-1, 0)].map(way =>
+        tex.sample(F.screenUV.add(way.mul(step))).rgb.toVar(),
+      );
+      const low = near.reduce((a, b) => F.min(a, b), here.rgb),
+        high = near.reduce((a, b) => F.max(a, b), here.rgb),
+        round = near.reduce((a, b) => a.add(b)).mul(0.25);
+      return F.vec4(F.clamp(here.rgb.add(here.rgb.sub(round).mul(0.6)), low, high), here.a);
+    })();
   const outputs = {
     // (RCAS sharpening after TRAA was tried here: the shading audit measured more grain and flicker on High, so no)
     2: () => (traa = resolve()).add(glow()),
     1: () => (traa = resolve()),
-    0: () => ((traa = null), FX.smaa(plainColor)),
+    0: () => ((traa = null), crisp(plainColor)),
   };
   function build() {
     look = G.cobalt;

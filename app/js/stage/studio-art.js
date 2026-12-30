@@ -289,6 +289,7 @@ const cast = {
   lintel: [1.1, 1.15, 1.2], // to its lintel
   lip: 0.335, // the bright line where the sandblasted strip ends (studioPane)
   rib: 0.0425, // metres across a rib of the fluted glass (blender/even_flutes.cjs)
+  flatRib: 0.75, // how much larger than a rib's own a pixel is taken to be on a rib of one flat face (studioPane, flutes.js)
   ribs: 83, // the ripples it leaves in the light on the floor
   tall: 3, // metres of height that the picture's fourth channel spans
 };

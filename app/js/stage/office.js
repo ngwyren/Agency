@@ -7,6 +7,7 @@ import { chars } from './characters.js';
 import { G, T, api, pinsEl, renderer, world } from './core.js';
 import { buildDefault } from './default-office.js';
 import { placeHome, seatOf } from './errands.js';
+import { thinFlutes } from './flutes.js';
 import { boundsOf, disposeTree, mergeStatic, skinned, unquantize } from './geometry.js';
 import { gfxCalm } from './graphics.js';
 import { fitLights, lookFor } from './lighting.js';
@@ -730,6 +731,7 @@ async function loadOffice(buf, name, streamed, standing = false) {
   tameMaterials(root, new Set(baked));
   // like a game engine: one draw call per material instead of one per object (desks and screens the app talks to stay separate)
   if (!skinned(root) && !window.__noMerge) mergeStatic(root);
+  if (cobalt) thinFlutes(root);
   let stream = null,
     keys = {};
   if (streamed) {
