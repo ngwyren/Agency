@@ -1,6 +1,7 @@
 """Original music and sound effects for a Short, made from scratch with numpy (no samples, so no rights to clear).
 usage: python synth.py <cues.json> <voice.wav> <out folder> <seconds>
-cues.json: [["whoosh", 6.4, 0.8], ...] = sound, time in seconds, level. Writes music.wav (ducked under the voice) and sfx.wav."""
+cues.json: [["whoosh", 6.4, 0.8], ...] = sound, time in seconds, level. Three cues steer the music:
+["hush", 17, 0.4] = it steps back for 0.4 s, ["music", 0, 0.7] = its level in this film, ["wrap", 0, 1] = its echo runs on over the loop point. Writes music.wav (ducked under the voice) and sfx.wav."""
 import json
 import sys
 
@@ -39,6 +40,13 @@ def sweep(x, f0, f1, q=1.4):
         bandv += g[i] * high
         out[i] = bandv
     return out
+
+
+def smooth(x, w):
+    """np.convolve(x, w, "same") by FFT: seconds instead of minutes for a whole film"""
+    n = len(x) + len(w) - 1
+    i = (len(w) - 1) // 2
+    return np.fft.irfft(np.fft.rfft(x, n) * np.fft.rfft(w, n), n)[i : i + len(x)]
 
 
 def env(n, a, d):
@@ -93,8 +101,35 @@ def rise(d=0.9):
     return (np.sin(2 * np.pi * (180 * t + 260 * t**2)) * 0.16 + sweep(noise(d), 400, 4200) * 0.28) * (t / d) ** 2.2
 
 
+def tap(f=1700, d=0.35, ring=0.05):
+    """glass set down on a table: partials that do not line up, as in real glass"""
+    t = t_(d)
+    x = sum(a * np.sin(2 * np.pi * f * m * t) * np.exp(-t / (ring * k)) for m, a, k in ((1, 0.5, 1), (2.32, 0.28, 0.7), (4.25, 0.14, 0.4)))
+    return x * np.minimum(1, t / 0.001) + thunk(150, d) * 0.35
+
+
+def clink(d=1.3):
+    """two glass discs meet"""
+    return tap(1480, d, 0.34) + 0.7 * tap(1530, d, 0.3)
+
+
+def slide(d=0.55):
+    """glass over a smooth table"""
+    n = int(d * SR)
+    return band(noise(d), 500, 2400) * np.sin(np.pi * np.linspace(0, 1, n) ** 0.7) ** 2 * 0.3
+
+
+def lock(d=0.3):
+    x = thunk(120, d) * 0.8
+    k = tick(1500)
+    x[: len(k)] += k
+    x[int(0.045 * SR) : int(0.045 * SR) + len(k)] += k * 0.6
+    return x
+
+
 SOUNDS = dict(whoosh=whoosh, down=lambda: whoosh(0.5, False), thunk=thunk, land=lambda: thunk(70, 0.42), pop=pop, pop2=lambda: pop(690),
-              pop3=lambda: pop(860), tick=tick, ding=ding, ding2=lambda: ding(1318.5), ding3=lambda: ding(1568.0), wrong=wrong, slice=slice_, rise=rise)
+              pop3=lambda: pop(860), tick=tick, ding=ding, ding2=lambda: ding(1318.5), ding3=lambda: ding(1568.0), wrong=wrong, slice=slice_, rise=rise,
+              clink=clink, slide=slide, lock=lock, **{f"tap{i + 1}": lambda i=i: tap(1150 * 2 ** (n / 12)) for i, n in enumerate((0, 2, 4, 7, 9, 12, 14))})
 
 
 def room(x, wet=0.16):
@@ -149,7 +184,10 @@ def main():
     n = int(secs * SR)
     fx = np.zeros(n + 2 * SR)
     made = {}
-    for name, at, level in json.load(open(cues)):
+    cues = json.load(open(cues))
+    for name, at, level in cues:
+        if name in ("hush", "music", "wrap"):
+            continue
         x = made.setdefault(name, SOUNDS[name]())
         i = int(at * SR)
         fx[i : i + len(x)] += x[: len(fx) - i] * level
@@ -158,12 +196,20 @@ def main():
     sf.write(folder + "/sfx.wav", np.clip(fx[:n] * 0.5, -1, 1), SR)
     v, sr = sf.read(voice)
     assert sr == SR
-    loud = np.sqrt(np.convolve(v**2, np.ones(4800) / 4800, "same"))[:n]
+    loud = np.sqrt(np.maximum(0, smooth(v**2, np.ones(4800) / 4800)))[:n]
     talk = np.clip(loud / 0.04, 0, 1)
     k = int(0.25 * SR)
-    talk = np.convolve(np.pad(talk, k, mode="wrap"), np.hanning(k) / np.hanning(k).sum(), "same")[k:-k]
-    m = room(music(secs), 0.25)
+    talk = smooth(np.pad(talk, k, mode="wrap"), np.hanning(k) / np.hanning(k).sum())[k:-k]
+    m = music(secs)
+    wrap = SR if any(c[0] == "wrap" for c in cues) else 0
+    m = room(np.concatenate([m[len(m) - wrap :], m]), 0.25)[wrap:]
     m = np.pad(m, (0, n - len(m))) if len(m) < n else m[:n]
+    for name, at, long in cues:
+        if name == "hush":  # down in 0.12 s, back in 0.25 s
+            t = np.arange(n) / SR
+            m = m * (1 - 0.85 * np.clip((t - at) / 0.12, 0, 1) * np.clip((at + long + 0.25 - t) / 0.25, 0, 1))
+        if name == "music":
+            m = m * long
     sf.write(folder + "/music.wav", np.clip(m * (1 - 0.55 * talk) * 0.62, -1, 1), SR)
 
 

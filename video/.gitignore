@@ -6,5 +6,5 @@ dist
 # Ignore the output video from Git but not videos you import into src/.
 out
 
-# voices and mixes
-public/*/*.wav
+# voices, mixes and pictures of each film: the S003 cover holds an Adobe Stock photo, which must not be handed out as a file
+public/*/

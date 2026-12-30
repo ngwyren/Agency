@@ -22,7 +22,7 @@ export const S001: React.FC<{ readonly samples: number }> = ({ samples }) => (
   <AbsoluteFill style={{ backgroundColor: "#e9f0ff" }}>
     <style>{`@font-face{font-family:BVP;src:url(${staticFile("BeVietnamPro-ExtraBold.ttf")})}`}</style>
     <Film build={build} samples={samples} loopAt={26.7} />
-    <Captions words={words} breaks={BREAKS} middle={1344} />
+    <Captions words={words} breaks={BREAKS} middle={1344} loopAt={26.7} />
     <Audio name="Voice, music and effects" src={staticFile("S001/mix.wav")} />
   </AbsoluteFill>
 );

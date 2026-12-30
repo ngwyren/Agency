@@ -20,11 +20,12 @@ export const Captions: React.FC<{
   readonly words: Word[];
   readonly breaks: Record<string, number[]>;
   readonly middle: number;
-}> = ({ words, breaks, middle }) => {
+  readonly loopAt: number; // seconds: from here on the caption is the first one again
+}> = ({ words, breaks, middle, loopAt }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   // the last frames are the first ones, so the film loops
-  const t = frame / fps >= 26.7 ? 0 : frame / fps;
+  const t = frame / fps >= loopAt ? 0 : frame / fps;
   const all = pages(words, breaks);
   const at = all.findIndex((p, i) => {
     const until = Math.min(p[p.length - 1].end + 0.35, all[i + 1]?.[0].start ?? Infinity);

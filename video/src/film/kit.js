@@ -15,6 +15,15 @@ export const back = (k, s = 1.4) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.
 export const spring = (t, f = 2.2, d = 5) => (t <= 0 ? 0 : 1 - Math.exp(-d * t) * Math.cos(2 * Math.PI * f * t));
 export const hash = i => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 
+// pictures a film needs before its first frame: asked for when the film's file is read, waited for before the kit is handed over.
+// A picture that cannot be found leaves `image` empty, so the film can draw something plain in its place.
+const waiting = [];
+export const picture = (url) => {
+  const p = { image: null }, im = new globalThis.Image();
+  waiting.push(new Promise((ok) => { im.onload = () => { p.image = im; ok(); }; im.onerror = () => ok(); im.src = url; }));
+  return p;
+};
+
 export async function makeKit(fontUrl) {
   const r = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
   r.setSize(W, H, false);
@@ -183,5 +192,6 @@ export async function makeKit(fontUrl) {
     }
     show.uniforms.seed.value = seed; quad.material = show; r.setRenderTarget(null); r.render(qs, qc);
   }
+  await Promise.all(waiting);
   return { r, scene, cam, focus, mats, text, word, block, render, show, glass, glow, rim, shine, slab, hoop, envMap, T };
 }
