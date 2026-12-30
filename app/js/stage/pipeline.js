@@ -163,6 +163,7 @@ function makeEngine() {
   // 118 of 255). 16: a lone glint glows, it does not flood the screen.
   const glow = () => (bloom = FX.bloom(finite(color, 16), 0.14, 0.3, 1.5));
   let traa = null,
+    rested = 0, // frames since the view came to rest
     resetIn = 0; // kept so its history can be dropped (see resetHistory)
   let look = null; // the look the graph was built for: the studio takes no reflections
   const beauty = () => finite(F.vec4(look ? shaded.rgb : shaded.rgb.add(ssr), color.a));
@@ -294,7 +295,10 @@ function makeEngine() {
     // 0 while the view moves, 1 once it has rested: TRAA then keeps more history on pixels that do not move, so sub-pixel
     // detail (keyboard keys, slats, chair legs) stops shimmering under the jitter (patched TRAA, see app/vendor/patches/)
     set stillness(k) {
+      rested = k ? rested + 1 : 0;
       if (traa && traa.stillness) traa.stillness.value = k;
+      // the first frames at rest count for more, so the picture kept from the movement is sooner outweighed and turns sharp
+      if (traa && traa.stillWeight) traa.stillWeight.value = Math.max(0.04, 1 / (rested + 12));
     },
     // TRAA blends every frame into the last; a bad frame while new models compile would linger as a dark smear.
     // A history of the wrong size is reseeded from the current frame on the next render, so shrinking it is a cheap reset.

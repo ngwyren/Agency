@@ -347,7 +347,7 @@ blender -b --factory-startup --disable-autoexec amongus.blend --python-exit-code
 
 - `vendor/three-r188dev-webgpu.min.js` được build từ three.js nhánh dev, commit 92d35b8, gồm đúng những gì app dùng (`vendor/build/entry.js`).
 - Bản vá `vendor/patches/traa-stillness.patch` thêm cho TRAA hai uniform, `stillness` và `stillGamma`. Khi camera đứng yên, điểm ảnh không chuyển động giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ ít nhấp nháy.
-- Bản vá `vendor/patches/taau-still-sharp.patch` làm điều tương tự cho TAAU, và khi đứng yên thì chỉ lấy mẫu nằm sát điểm ảnh, nên hình nét dần tới mức của màn hình; điểm ảnh vừa lộ ra thì không giữ lịch sử, nên người đi không để lại vệt.
+- Bản vá `vendor/patches/taau-still-sharp.patch` làm điều tương tự cho TAAU, và khi đứng yên thì chỉ lấy mẫu nằm sát điểm ảnh, nên hình nét dần tới mức của màn hình (những khung hình đầu sau khi dừng được tính nặng hơn, nên nét lại sớm hơn khoảng một phần tư); điểm ảnh vừa lộ ra thì không giữ lịch sử, nên người đi không để lại vệt. Ảnh lịch sử được đổi chỗ với ảnh vừa vẽ chứ không chép (như bản r188 chính thức), bớt một lần chép ảnh cỡ cả màn hình ở mỗi khung hình. Đã thử thay cả thư viện bằng bản r188 chính thức (12/2026): xử lý mỗi khung hình chậm hơn khoảng 10 % ở WebGL 2, ngang ở WebGPU, còn bộ lọc mới của nó làm viền màn hình bị đứt nét, nên vẫn dùng bản dev này.
 - Bản vá `vendor/patches/texture-bias.patch` cho phép một lượt vẽ dịch mức chi tiết của mọi texture trong lượt đó, qua `getTextureBias` trong context của lượt vẽ. Texture tự đặt mức chi tiết, cube map và texture bóng thì không đổi.
 - Build lại (cần Node, tải esbuild qua npx). Script tự áp các bản vá rồi ghi đè file vendor:
 

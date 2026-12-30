@@ -1,5 +1,5 @@
 diff --git a/examples/jsm/tsl/display/TAAUNode.js b/examples/jsm/tsl/display/TAAUNode.js
-index 459da20..91ac245 100644
+index 459da20..f48ede8 100644
 --- a/examples/jsm/tsl/display/TAAUNode.js
 +++ b/examples/jsm/tsl/display/TAAUNode.js
 @@ -1,5 +1,5 @@
@@ -9,7 +9,7 @@ index 459da20..91ac245 100644
  import { clipAABB, flickerReduction, safeClamp, sampleCurrentDepth } from '../utils/TAAUtils.js';
  import { haltonSequence } from '../../math/Halton.js';
  import { Reprojection } from '../../utils/Reprojection.js';
-@@ -131,9 +131,27 @@ class TAAUNode extends Node {
+@@ -131,9 +131,36 @@ class TAAUNode extends Node {
  		 * top, so fast-moving pixels still respond quickly.
  		 *
  		 * @type {number}
@@ -36,10 +36,19 @@ index 459da20..91ac245 100644
 +		 * @default 1.75
 +		 */
 +		this.stillGamma = uniform( 1.75 );
++
++		/**
++		 * The weight of a new frame when `stillness` is 1, set by the app each frame: larger just after the camera
++		 * came to rest, so what was kept of the moving picture is soon outweighed (DMC patch).
++		 *
++		 * @type {UniformNode<float>}
++		 * @default 0.04
++		 */
++		this.stillWeight = uniform( this.currentFrameWeight );
  
  		/**
  		 * The jitter index selects the current camera offset value.
-@@ -154,6 +172,14 @@ class TAAUNode extends Node {
+@@ -154,6 +181,14 @@ class TAAUNode extends Node {
  		 */
  		this._jitterOffset = uniform( new Vector2() );
  
@@ -54,7 +63,7 @@ index 459da20..91ac245 100644
  		/**
  		 * The render target that represents the history of frame data.
  		 * Sized to the renderer's drawing buffer (the output resolution).
-@@ -161,9 +187,8 @@ class TAAUNode extends Node {
+@@ -161,9 +196,8 @@ class TAAUNode extends Node {
  		 * @private
  		 * @type {?RenderTarget}
  		 */
@@ -66,7 +75,22 @@ index 459da20..91ac245 100644
  
  		/**
  		 * The render target for the resolve. Sized to the renderer's drawing
-@@ -263,6 +288,7 @@ class TAAUNode extends Node {
+@@ -229,6 +263,14 @@ class TAAUNode extends Node {
+ 		 */
+ 		this._cameraNearFar = uniform( new Vector2() );
+ 
++		/**
++		 * A texture node for the history (DMC patch).
++		 *
++		 * @private
++		 * @type {TextureNode}
++		 */
++		this._historyTextureNode = texture( this._historyRenderTarget.texture );
++
+ 		/**
+ 		 * Maps the current frame to the previous one.
+ 		 *
+@@ -263,6 +305,7 @@ class TAAUNode extends Node {
  
  		this._historyRenderTarget.setSize( outputWidth, outputHeight );
  		this._resolveRenderTarget.setSize( outputWidth, outputHeight );
@@ -74,17 +98,44 @@ index 459da20..91ac245 100644
  
  	}
  
-@@ -432,8 +458,7 @@ class TAAUNode extends Node {
+@@ -357,6 +400,15 @@ class TAAUNode extends Node {
+ 
+ 		this.setSize( outputWidth, outputHeight );
+ 
++		// DMC patch, as in r188: swap history and resolve, instead of copying one into the other every frame
++
++		const historyRenderTarget = this._historyRenderTarget;
++		this._historyRenderTarget = this._resolveRenderTarget;
++		this._resolveRenderTarget = historyRenderTarget;
++
++		this._historyTextureNode.value = this._historyRenderTarget.texture;
++		this._textureNode.value = this._resolveRenderTarget.texture;
++
+ 		// every time the dimensions change we need fresh history data
+ 
+ 		if ( needsRestart === true ) {
+@@ -383,10 +435,6 @@ class TAAUNode extends Node {
+ 		_quadMesh.render( renderer );
+ 		renderer.setRenderTarget( null );
+ 
+-		// update history
+-
+-		renderer.copyTextureToTexture( this._resolveRenderTarget.texture, this._historyRenderTarget.texture );
+-
+ 		// store the depth and camera matrices for the next frame
+ 
+ 		this._reprojection.update( renderer );
+@@ -432,8 +480,7 @@ class TAAUNode extends Node {
  
  		}
  
 -		const historyNode = texture( this._historyRenderTarget.textures[ 0 ] );
 -		const lockNode = texture( this._historyRenderTarget.textures[ 1 ] );
-+		const historyNode = texture( this._historyRenderTarget.texture );
++		const historyNode = this._historyTextureNode;
  
  		// --- TAAU resolve ---
  		//
-@@ -446,8 +471,6 @@ class TAAUNode extends Node {
+@@ -446,8 +493,6 @@ class TAAUNode extends Node {
  		// also supplies the moments used for variance clipping of the
  		// reprojected history, so no second neighborhood read is needed.
  
@@ -93,7 +144,7 @@ index 459da20..91ac245 100644
  		const resolve = Fn( () => {
  
  			const uvNode = uv();
-@@ -487,8 +510,20 @@ class TAAUNode extends Node {
+@@ -487,8 +532,20 @@ class TAAUNode extends Node {
  			// of the current frame color, plus moment accumulation for the
  			// variance clip of the history.
  
@@ -114,7 +165,7 @@ index 459da20..91ac245 100644
  			const moment1 = vec4( 0 ).toVar();
  			const moment2 = vec4( 0 ).toVar();
  
-@@ -504,13 +539,14 @@ class TAAUNode extends Node {
+@@ -504,13 +561,14 @@ class TAAUNode extends Node {
  				const tapCenter = vec2( tap ).add( vec2( 0.5 ).add( this._jitterOffset ) );
  				const delta = pIn.sub( tapCenter );
  				const d2 = delta.dot( delta );
@@ -130,7 +181,7 @@ index 459da20..91ac245 100644
  
  				moment1.addAssign( c );
  				moment2.addAssign( c.pow2() );
-@@ -523,8 +559,7 @@ class TAAUNode extends Node {
+@@ -523,8 +581,7 @@ class TAAUNode extends Node {
  
  			const N = float( offsets.length );
  			const mean = moment1.div( N );
@@ -140,7 +191,7 @@ index 459da20..91ac245 100644
  			const variance = moment2.div( N ).sub( mean.pow2() ).max( 0 ).sqrt().mul( varianceGamma );
  			const minColor = mean.sub( variance );
  			const maxColor = mean.add( variance );
-@@ -538,42 +573,27 @@ class TAAUNode extends Node {
+@@ -538,42 +595,27 @@ class TAAUNode extends Node {
  			// in sub-pixel detail. Motion still biases toward the current
  			// frame to keep disoccluded and fast-moving pixels responsive.
  
@@ -164,7 +215,7 @@ index 459da20..91ac245 100644
 +			// DMC patch: a frame counts for an output pixel as far as one of its samples fell near that pixel's centre (in output
 +			// pixels); one that fell between samples only says what the neighbours look like, and blurred the resolved picture.
 +			const near = exp( nearest.mul( zoom.x ).mul( - 1.15 ) );
-+			const currentWeight = mix( 0.1, float( this.currentFrameWeight ).mul( near.mul( 1.9 ).add( 0.1 ) ), still ).toVar();
++			const currentWeight = mix( 0.1, this.stillWeight.mul( near.mul( 1.9 ).add( 0.1 ) ), still ).toVar();
  			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
  
 -			const output = flickerReduction( currentColor, lockedHistoryColor, currentWeight );

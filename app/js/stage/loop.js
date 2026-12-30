@@ -100,10 +100,10 @@ function tick(now) {
   if (G.stream) G.stream.update(now); // levels of detail for this view
   crewDetail(G.unit / Math.max(0.01, camera.zoom) / renderer.getPixelRatio());
   fitShadow(lively());
-  // how long the picture has held still (camera and shadow frame both), eased in over 0.15 to 0.6 s
+  // how long the picture has held still (camera and shadow frame both), eased in over 0.08 to 0.32 s
   if (engine) {
     const rest = now - Math.max(shadowFit.movedAt, shadowFit.refitAt);
-    engine.stillness = clamp((rest - 150) / 450, 0, 1);
+    engine.stillness = clamp((rest - 80) / 240, 0, 1);
   }
   keepDepth();
   if (engine && !window.__plain && engine.opening(opened)) {
