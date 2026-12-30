@@ -13,7 +13,8 @@ const TO_SUN = sunFall.clone().negate().normalize(),
    they miss folds this small. Worked out once per model, while the office opens: the surface is gathered into some thousand small
    patches, and each corner counts those that rise over its horizon and face it. */
 const CELL = 0.028,
-  REACH = 0.15;
+  REACH = 0.15,
+  BLOCK = 0.06; // corners in the same block of space, this many metres a side, share the list of patches near enough to count
 function creases(meshes) {
   if (meshes.every(o => o.geometry.attributes.crease)) return;
   // the patches, each as seven sums: middle (3) and direction (3), weighed by area, then the area
@@ -69,6 +70,25 @@ function creases(meshes) {
     P[at0 + 6] = s[6];
     at0 += N;
   }
+  const lists = new Map();
+  function patchesNear(x, y, z) {
+    const block = q => Math.floor(q / BLOCK),
+      [i, j, k] = [block(x), block(y), block(z)],
+      key = ((i + 64) * 128 + j + 64) * 128 + k + 64;
+    let list = lists.get(key);
+    if (list) return list;
+    const off = (q, n) => Math.max(0, n * BLOCK - q, q - (n + 1) * BLOCK), // how far outside the block, along one axis
+      most = REACH * REACH * 1.0001;
+    list = [];
+    for (let n = 0; n < P.length; n += N) {
+      const dx = off(P[n], i),
+        dy = off(P[n + 1], j),
+        dz = off(P[n + 2], k);
+      if (dx * dx + dy * dy + dz * dz <= most) list.push(n);
+    }
+    lists.set(key, list);
+    return list;
+  }
   for (const { geometry: g } of meshes) {
     const at = g.attributes.position,
       nor = g.attributes.normal,
@@ -81,7 +101,7 @@ function creases(meshes) {
         ny = nor.getY(i),
         nz = nor.getZ(i);
       let shut = 0;
-      for (let j = 0; j < P.length; j += N) {
+      for (const j of patchesNear(x, y, z)) {
         const dx = P[j] - x,
           dy = P[j + 1] - y,
           dz = P[j + 2] - z,

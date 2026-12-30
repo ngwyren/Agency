@@ -11,7 +11,7 @@
  *  - exports something nobody imports, or cannot be reached from main.js;
  *  - writes HTML as text (innerHTML and the like), or evaluates code from strings;
  * or when the stand-in stage (stage/stub.js) lacks a call that stage/api.js installs, or index.html links a file that
- * is not there, or a stylesheet that is not linked.
+ * is not there, or a stylesheet that is not linked, or a module missing from its list of files to ask for at once.
  */
 const fs = require('fs'), path = require('path');
 const APP = path.join(__dirname, '..'), JS = path.join(APP, 'js');
@@ -85,6 +85,7 @@ const linked = [...html.matchAll(/<(?:link[^>]+href|script[^>]+src)="([^"#?]+)"/
 for (const u of linked) if (!fs.existsSync(path.join(APP, u))) fail('index.html', `links ${u}, which is not there`);
 for (const c of fs.readdirSync(path.join(APP, 'css'))) if (c.endsWith('.css') && !linked.includes(`css/${c}`)) fail('index.html', `does not link css/${c}`);
 if (!linked.includes('js/main.js')) fail('index.html', 'does not load js/main.js');
+for (const f of files) if (!html.includes(`<link rel="modulepreload" href="js/${f}">`)) fail('index.html', `does not ask for js/${f} at once (add a modulepreload link)`);
 
 const n = files.length, e = Object.values(mod).reduce((s, m) => s + m.exports.size, 0);
 if (fails.length) { console.log(`structure: ${fails.length} problem(s) in ${n} modules\n  ` + fails.join('\n  ')); process.exit(1); }

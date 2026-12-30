@@ -69,6 +69,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `agents/meeting.js` | Cuộc họp theo thời gian thật: Michael mở đầu, rồi mỗi người có phần trong kế hoạch tự nghĩ bằng một lượt gọi Claude riêng (tối đa 2 lượt cùng lúc), ai nghĩ xong trước nói trước; người được hỏi nghĩ rồi trả lời; sau đó từng người nghĩ lại một lần và tự đưa ra kết luận của mình (dòng có `end`, không ai nghe kết luận của người khác trước); Michael nói chỗ giống, chỗ khác để người dùng chọn. Họp dài đúng bằng lúc mọi người nghĩ. Ai gọi lỗi thì bỏ lượt. |
 | `agents/growth.js` | Cộng kinh nghiệm (xong bước, được duyệt, phải sửa), lên cấp; sau mỗi việc được duyệt hỏi Claude rút ra bài học cho từng người, lưu lại, xoá được. |
 | `data/store.js` | Lưu riêng cho từng người dùng (`window.claude` db): việc, kiến thức, ghi chú, kinh nghiệm và bài học; đọc lại khi mở. |
+| `data/scene-files.js` | Các file của văn phòng 3D: đọc `scene/scene.json`, `scene/stream.json` rồi xin cùng một lượt vỏ phòng, ảnh ánh sáng, mức xa nhất của mọi món đồ, sau đó tới nhân vật. `index.html` chạy riêng module này (`async`) trước cả thư viện 3D, nên file đã trên đường tải trong lúc máy chuẩn bị 3D. File nào lỗi thì báo ở chỗ dùng tới nó. |
 | `data/chat.js` | Nghe tiến độ việc giao trong đoạn chat: Claude ghi vào tài liệu riêng `chat` (cạnh `brain`, `notes`) dạng `{ id, status, title, people: { CJ: { st, prog, verdict } }, meeting: [{ who, to, say, end }], thinking: ['CJ'], since, at }`, module này đưa sang nhân vật và bảng "Tiến độ". Khi `status` là `meeting`, Michael và những người trong `people` vào phòng họp; câu nào tới thì nói câu đó, quay về phía người được hỏi (`to`), giữa hai câu cả phòng chờ người đang nghĩ. Mở app giữa cuộc họp thì các câu đã nói chỉ hiện trên màn hình họp, không nói lại. Quá 45 phút không có tin mới thì coi như đã dừng. |
 | `ui/panel.js` | Khung bên phải: tab, danh sách việc, chi tiết việc, tab team (kèm cấp, kinh nghiệm, bài học) và tab kiến thức. |
 | `ui/dock.js` | Thanh giao việc: chọn người, gợi ý, ô nhập, tiến độ việc đang chạy. |
@@ -129,8 +130,8 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 
 ## Khởi động
 
-1. `index.html` nạp CSS, rồi `vendor/three-r188dev-webgpu.min.js` (đặt `window.THREE`), rồi `js/main.js`.
-2. Trình duyệt chạy các module theo thứ tự import: base → app → `main.js`.
+1. `index.html` nạp CSS, `vendor/three-r188dev-webgpu.min.js` (đặt `window.THREE`), rồi `js/main.js`. Mọi module có một dòng `modulepreload` để trình duyệt xin cùng lúc. Không có các dòng này thì trình duyệt đọc xong file này mới biết file kia, thành 14 đợt chờ nối nhau. Thêm module mới thì thêm dòng (`structure-test.cjs` nhắc nếu quên).
+2. `data/scene-files.js` chạy trước, không đợi thư viện 3D: xin danh sách rồi xin mọi file mà lần mở nào cũng cần. Đo trên HTTP/2 với một người chưa có gì trong bộ nhớ đệm: mỗi lượt trễ 60 ms, 40 Mbit/s thì văn phòng dựng xong sau 1,2 giây (trước là 2,5); trễ 150 ms, 20 Mbit/s thì 1,9 giây (trước là 4,8). Chưa tính thời gian dựng shader. Các module còn lại chạy theo thứ tự import: base → app → `main.js`.
 3. `main.js` → `openStage()`: có three.js thì `import('./stage/index.js')` → `makeStage()`:
    - `createRenderer()`: WebGPU, không được thì WebGL 2;
    - `initGraphics()`;
@@ -139,7 +140,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
    - `wake()`: bắt đầu vòng lặp.
 4. `start()`:
    - gắn `Stage` vào app, dựng giao diện;
-   - nạp văn phòng theo `scene/scene.json`;
+   - dựng văn phòng từ các file `data/scene-files.js` đã xin (máy không có 3D thì dòng chữ đang tải nói lý do);
    - nối Claude (`window.claude.use('sample')`) và kho lưu (`connectStore()`).
 
 ## Một việc chạy thế nào

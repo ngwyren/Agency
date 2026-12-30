@@ -1,4 +1,5 @@
 /* Start-up: open the 3D office (or its stand-in), wire the interface, load the office model, connect Claude and storage. */
+import { outcome, scene } from './data/scene-files.js';
 import { connectStore } from './data/store.js';
 import { $, app, icon, isClean, toast } from './lib/dom.js';
 import { makeStub } from './stage/stub.js';
@@ -42,116 +43,30 @@ function appIcon() {
   return c.toDataURL('image/png');
 }
 
-async function fetchBuf(url, label) {
-  const r = await fetch(url);
-  if (!r.ok) throw Object.assign(new Error('không tải được ' + url), { status: r.status });
-  const total = +r.headers.get('content-length') || 0,
-    note = $('#stage-note');
-  if (!label || !r.body || !r.body.getReader) return r.arrayBuffer(); // no label: a quiet background load
-  const reader = r.body.getReader(),
-    parts = [];
-  let got = 0;
-  note.hidden = false;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    got += value.length;
-    note.textContent = `Đang tải ${label}… ${(got / 1048576).toFixed(1)} MB${total ? ' / ' + (total / 1048576).toFixed(1) + ' MB' : ''}`;
-  }
-  const buf = new Uint8Array(got);
-  let o = 0;
-  for (const p of parts) {
-    buf.set(p, o);
-    o += p.length;
-  }
-  return buf.buffer;
+// no 3D here: the line about the loading says why instead
+function officeOff() {
+  const n = $('#stage-note');
+  n.textContent = Stage.reason;
+  n.hidden = false;
 }
-const safeFile = f => typeof f === 'string' && /^[\w./-]+\.glb$/i.test(f) && !f.includes('..') && !f.startsWith('/');
 async function loadManifestScene() {
-  if (!Stage.ok) return;
   await Stage.ready;
-  if (!Stage.ok) {
-    $('#stage-note').hidden = true;
-    return;
-  }
-  let man = null;
-  try {
-    const r = await fetch('scene/scene.json', { cache: 'no-cache' });
-    if (r.ok) man = await r.json();
-  } catch (_) {}
-  const model = man && safeFile(man.model) ? man.model : null;
-  const BLOB = /^\/_blob\/[0-9a-f]{16,64}$/,
-    streamFile = man && typeof man.stream === 'string' && /^[\w.-]+\.json$/.test(man.stream) ? man.stream : null;
-  // the people's model is fetched alongside the office, not after it, and until it is in place (or has failed) nobody is shown
-  const ch = man && man.characters && typeof man.characters === 'object' ? man.characters : {},
-    curls = man && man.urls && typeof man.urls === 'object' ? man.urls : {};
-  const fetchChar = async file => {
-    if (typeof curls[file] === 'string' && BLOB.test(curls[file])) {
-      try {
-        return await fetchBuf(curls[file]);
-      } catch (_) {}
-    }
-    return fetchBuf('scene/' + file);
-  };
-  // who wears which file: a person named on their own, else the "*" file; each file is fetched and read once
-  const wear = new Map();
-  for (const id of Object.keys(WHO)) {
-    const file = safeFile(ch[id]) ? ch[id] : safeFile(ch['*']) ? ch['*'] : null;
-    if (file) wear.set(file, [...(wear.get(file) || []), id]);
-  }
-  const bodies = new Map(
-    [...wear.keys()].map(f => [
-      f,
-      fetchChar(f).then(
-        buf => ({ buf }),
-        err => ({ err }),
-      ),
-    ]),
-  );
-  if (wear.size) Stage.holdPeople(true);
+  if (!Stage.ok) return officeOff();
+  const files = await scene; // on their way since the page opened (data/scene-files.js)
+  if (files.people.length) Stage.holdPeople(true); // nobody is shown until the people's model is in place (or has failed)
   let opened = false;
-  if (streamFile) {
-    // the streamed office: a room shell, then each model's levels of detail (artifact assets, or scene/stream/ when run locally)
+  if (files.streamed) {
     try {
-      const st = await (await fetch('scene/' + streamFile, { cache: 'no-cache' })).json();
-      if (!st || !Array.isArray(st.levels) || !st.models || typeof st.models !== 'object' || !Array.isArray(st.instances))
-        throw new Error('stream.json không đúng dạng');
-      const urls = st.urls && typeof st.urls === 'object' ? st.urls : {},
-        okName = f => typeof f === 'string' && /^[\w.-]+\.(glb|jpg)$/i.test(f); // models, and a baked light picture
-      const fetchFile = async (f, label) => {
-        if (!okName(f)) throw new Error('tên file lạ: ' + String(f).slice(0, 40));
-        if (typeof urls[f] === 'string' && BLOB.test(urls[f])) {
-          try {
-            return await fetchBuf(urls[f], label);
-          } catch (_) {}
-        }
-        return fetchBuf('scene/stream/' + f, label);
-      };
-      await Stage.loadOffice(
-        await fetchFile(st.shell, 'văn phòng 3D'),
-        'Văn phòng DMC',
-        { st, fetchFile: f => fetchFile(f) },
-        man.standing === true,
-      );
+      const { st, shell, fetchFile } = await outcome(files.streamed);
+      await Stage.loadOffice(shell, 'Văn phòng DMC', { st, fetchFile }, files.standing);
       opened = true;
     } catch (e) {
       console.warn('stream office:', e);
     }
   }
-  if (!opened && model) {
-    // a big office can live as an artifact asset (/_blob/<id>); the copy in scene/ is the fallback for local runs
-    const blob = man && typeof man.asset === 'string' && /^\/_blob\/[0-9a-f]{16,64}$/.test(man.asset) ? man.asset : null;
-    const fetchOffice = async () => {
-      if (blob) {
-        try {
-          return await fetchBuf(blob, 'văn phòng 3D');
-        } catch (_) {}
-      }
-      return fetchBuf('scene/' + model, 'văn phòng 3D');
-    };
+  if (!opened && files.model) {
     try {
-      await Stage.loadOffice(await fetchOffice(), model, null, man.standing === true);
+      await Stage.loadOffice(await files.fetchModel(), files.model, null, files.standing);
     } catch (e) {
       Stage.useDefault();
       toast(
@@ -160,13 +75,10 @@ async function loadManifestScene() {
       );
     }
   } else if (!opened) Stage.useDefault();
-  // a character file can live as an artifact asset too (urls: file -> /_blob/<id>); the copy in scene/ is the fallback
   try {
-    for (const [file, ids] of wear) {
+    for (const { file, ids, body } of files.people) {
       try {
-        const got = await bodies.get(file);
-        if (got.err) throw got.err;
-        await Stage.loadCharacter(got.buf, file, ids, true);
+        await Stage.loadCharacter(await outcome(body), file, ids, true);
       } catch (e) {
         // a character file left out (a copy without the licensed model): the office runs, with name tags only
         if (e && e.status === 404) console.info('DMC: no ' + file + ' beside the app; only the name tags show');
@@ -200,11 +112,6 @@ async function openStage() {
 }
 async function start(data) {
   setStage(await openStage());
-  if (!Stage.ok) {
-    const n = $('#stage-note');
-    n.textContent = Stage.reason;
-    n.hidden = false;
-  }
   Stage.freeRect = freeRect;
   Stage.onPick = id => {
     if (isClean()) return; // nothing to open while the interface is hidden

@@ -330,33 +330,32 @@ function glassLight(panes, sun) {
       x1 = Math.min(width, Math.ceil((Math.max(...xr) - x) * cast.scale)),
       z0 = Math.max(0, Math.floor((Math.min(...zr) - z) * cast.scale)),
       z1 = Math.min(height, Math.ceil((Math.max(...zr) - z) * cast.scale));
-    for (let j = z0; j < z1; j++)
-      for (let i = x0; i < x1; i++) {
-        const px = x + (i + 0.5) / cast.scale,
-          pz = z + (j + 0.5) / cast.scale;
-        const h = ((w.alongX ? pz : px) - w.at) / w.away; // how high on the pane this light came through
-        if (h <= 0 || h >= reach) continue;
-        met[j * width + i] = Math.max(met[j * width + i], h);
-        const u = (w.alongX ? px : pz) - h * w.slip,
-          blur = 0.02 + 0.09 * h;
-        const share =
-          ease((u - w.from) / blur + 0.5) *
-          ease((w.to - u) / blur + 0.5) *
-          ease((w.top - h) / blur + 0.5) *
-          ease((h - w.low) / blur + 0.5);
+    const clear = w.low > 0; // a window: neither ridges nor a sandblasted strip
+    // line by line of the light that came through at one height of the pane: all that hangs on the height is worked out once
+    const [m0, m1, n0, n1] = w.alongX ? [z0, z1, x0, x1] : [x0, x1, z0, z1],
+      [mAt, nAt] = w.alongX ? [z, x] : [x, z];
+    for (let m = m0; m < m1; m++) {
+      const h = (mAt + (m + 0.5) / cast.scale - w.at) / w.away; // how high on the pane this light came through
+      if (h <= 0 || h >= reach) continue;
+      const blur = 0.02 + 0.09 * h,
+        under = ease((w.top - h) / blur + 0.5),
+        over = ease((h - w.low) / blur + 0.5);
+      const pale = clear
+        ? ease((h - w.low) / (w.top - w.low))
+        : Math.sqrt(h / w.top) * 0.85 + 0.15 * ease((h - cast.lip + 0.03) / 0.06);
+      const ridges = clear ? 0 : Math.exp(-((cast.ribs * blur) ** 2) / 40),
+        line = clear ? 0 : Math.exp(-(((h - cast.lip) / 0.03) ** 2)) * 0.07;
+      const tint = w.foot.map((foot, c) => foot + (w.head[c] - foot) * pale);
+      for (let n = n0; n < n1; n++) {
+        const k = w.alongX ? m * width + n : n * width + m,
+          u = nAt + (n + 0.5) / cast.scale - h * w.slip;
+        met[k] = Math.max(met[k], h);
+        const share = ease((u - w.from) / blur + 0.5) * ease((w.to - u) / blur + 0.5) * under * over;
         if (!share) continue;
-        const clear = w.low > 0; // a window: neither ridges nor a sandblasted strip
-        const pale = clear
-          ? ease((h - w.low) / (w.top - w.low))
-          : Math.sqrt(h / w.top) * 0.85 + 0.15 * ease((h - cast.lip + 0.03) / 0.06);
-        const ridge = clear ? 0 : Math.exp(-((cast.ribs * blur) ** 2) / 40) * Math.sin(cast.ribs * (u + w.at)) * 0.07;
-        const line = clear ? 0 : Math.exp(-(((h - cast.lip) / 0.03) ** 2)) * 0.07;
-        const k = 3 * (j * width + i);
-        for (let c = 0; c < 3; c++) {
-          const through = (w.foot[c] + (w.head[c] - w.foot[c]) * pale) * (1 + ridge + line);
-          light[k + c] *= 1 + (through - 1) * share;
-        }
+        const ridge = ridges && ridges * Math.sin(cast.ribs * (u + w.at)) * 0.07;
+        for (let c = 0; c < 3; c++) light[3 * k + c] *= 1 + (tint[c] * (1 + ridge + line) - 1) * share;
       }
+    }
   }
   const data = new Uint8Array(width * height * 4);
   new Uint32Array(data.buffer).fill(0x808080); // 128 three times over, and no height: the floor as it is, most of the picture

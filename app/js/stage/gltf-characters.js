@@ -291,7 +291,7 @@ function useCharacterModel(id, gltf) {
   c.top = g.height + (G.cobalt ? 0.135 : 0.2);
   c.face = face;
   if (c.bodyR0 === undefined) c.bodyR0 = c.bodyR;
-  c.bodyR = trunkRadius(model, s) || c.bodyR0;
+  c.bodyR = trunkRadius(gltf, s) || c.bodyR0;
   if (c.seat) takeSeat(c, c.seat); // seated already: a wider body sits further forward
   c.mixer = new T.AnimationMixer(model);
   c.actions = {};
@@ -353,8 +353,15 @@ function startAtZero(clip) {
    and legs left out, they swing), in metres at the shown scale. Side to side, not front to back: goggles stick out in
    front, but a body is as round as its sides. The 97th percentile, so a stray vertex does not widen everyone. (Every
    vertex, and every bone but the limbs: a crewmate's bean is mostly its HeadTop's, and its backpack's lower half the
-   hips', so the hips, spine and head alone held a few dozen vertices near its middle and read it 2.5 cm too narrow.) */
-function trunkRadius(model, s) {
+   hips', so the hips, spine and head alone held a few dozen vertices near its middle and read it 2.5 cm too narrow.)
+   Worked out once per file: everybody who wears it has the same body. */
+const trunks = new WeakMap();
+function trunkRadius(gltf, s) {
+  if (!trunks.has(gltf)) trunks.set(gltf, trunkWidth(gltf.scene));
+  const half = trunks.get(gltf);
+  return half && clamp(half * s, 0.16, 0.4);
+}
+function trunkWidth(model) {
   const r = [];
   model.traverse(o => {
     if (!o.isSkinnedMesh || !o.skeleton) return;
@@ -378,7 +385,7 @@ function trunkRadius(model, s) {
   });
   if (r.length < 20) return 0;
   r.sort((a, b) => a - b);
-  return clamp(r[Math.floor(r.length * 0.97)] * s, 0.16, 0.4);
+  return r[Math.floor(r.length * 0.97)];
 }
 
 async function loadCharacter(buf, name, who) {
