@@ -9,6 +9,17 @@ import { spacing, tiles } from './studio-routes.js';
 
 // how far a value changes over one pixel of the picture
 const pixelOf = v => T.TSL.fwidth(v).mul(finer);
+/* A fine line of light: full within `core` metres of its middle, gone at `edge`. From afar, where a pixel is wider than that, it
+   grows to the pixel and dims by as much: at its own width it fell between the pixels and broke into dots. */
+function hairline(off, core, edge) {
+  const F = T.TSL,
+    pixel = pixelOf(off),
+    wide = pixel.max(edge),
+    full = wide.sub(pixel).min(core);
+  return F.smoothstep(full, wide, off.abs())
+    .oneMinus()
+    .mul(F.float(core + edge).div(full.add(wide)));
+}
 
 const studioHues = {
   Michael: '#273961',
@@ -100,7 +111,7 @@ function studioMaterials(root, model = '', kept = null) {
       // hidden in stream.json. Solid, not see-through: right behind it there is only the inside of the counter.
       const core = F.mix(F.color(0x193acd), F.color(0x538df8), F.smoothstep(0.07, 0.345, y));
       const pane = F.mix(core, F.color(0xdcf3ff), F.smoothstep(0.26, 0.565, y));
-      const strip = F.float(1).sub(F.smoothstep(0.003, 0.012, y.sub(0.178).abs()));
+      const strip = hairline(y.sub(0.178), 0.003, 0.012);
       mat.colorNode = pane;
       mat.emissiveNode = pane
         .mul(0.19)
@@ -130,7 +141,7 @@ function studioMaterials(root, model = '', kept = null) {
       mat.roughness = 0.23;
     }
     if (model === 'bk-fluted-sideboard' && /lacquer/i.test(m.name)) {
-      const bevel = F.float(1).sub(F.smoothstep(0.003, 0.013, y.sub(0.785).abs()));
+      const bevel = hairline(y.sub(0.785), 0.003, 0.013);
       mat.colorNode = F.mix(F.color(0x8babee), F.color(0xdeeeff), F.smoothstep(0.18, 0.82, y));
       mat.emissiveNode = F.vec3(0.46, 0.8, 1.1).mul(bevel.mul(0.52));
       mat.roughness = 0.32;
@@ -248,7 +259,7 @@ function casework(model, name) {
     // the low cupboard beside it wears the counter's etched glass, and the end of the desk over it a sky-blue top
     const core = F.mix(F.color(0x193acd), F.color(0x538df8), F.smoothstep(0.09, 0.42, p.y));
     const pane = F.mix(core, F.color(0xdcf3ff), F.smoothstep(0.31, 0.68, p.y));
-    const strip = F.float(1).sub(F.smoothstep(0.004, 0.016, p.y.sub(0.22).abs()));
+    const strip = hairline(p.y.sub(0.22), 0.004, 0.016);
     // the cupboard's top is a table top too, in the corner of the room: a sky-blue rim, and the walls' shade along two sides
     const wall = F.min(p.x.add(1.013), p.z.add(1.375)),
       inward = F.min(wall, F.min(F.float(0.931).sub(p.x), F.float(-0.809).sub(p.z)));
@@ -499,7 +510,7 @@ function deskThing(model, name) {
     // the lip in front: white above, sky blue below, and the thin light of the panel under it along its lower edge
     const side = F.float(1).sub(F.normalWorld.y.abs()).mul(F.step(0.8, p.y));
     const tone = F.mix(F.color(0xa6c8ff), F.color(0xffffff), F.smoothstep(0.87, 1.07, p.y));
-    const light = F.float(1).sub(F.smoothstep(0.004, 0.014, p.y.sub(0.872).abs()));
+    const light = hairline(p.y.sub(0.872), 0.004, 0.014);
     return {
       colorNode: F.mix(F.color(0xf2f6ff), tone, side),
       emissiveNode: tone
@@ -557,7 +568,7 @@ function studioPane(name) {
     const lip = F.smoothstep(0.829, 0.85, y),
       x = p.x.div(1.8).add(0.5).fract().sub(0.5).abs().mul(1.8);
     const cap = F.smoothstep(0.87, 0.899, x);
-    const strip = F.float(1).sub(F.smoothstep(0.002, 0.01, y.sub(0.57).abs()));
+    const strip = hairline(y.sub(0.57), 0.002, 0.01);
     const core = F.mix(F.color(0x193acd), F.color(0x538df8), F.smoothstep(0.495, 0.687, y));
     const frost = F.smoothstep(0.63, 0.845, y);
     const glass = F.mix(core, F.color(0xd2f6ff), frost);
@@ -576,7 +587,7 @@ function studioPane(name) {
     // The centre stays optically clear. A narrow sandblasted strip along
     // the bottom catches the same moving reflection as the polished rim.
     const satin = F.float(1).sub(F.smoothstep(0.29, 0.36, y));
-    const lip = F.float(1).sub(F.smoothstep(0.004, 0.023, y.sub(0.335).abs()));
+    const lip = hairline(y.sub(0.335), 0.004, 0.023);
     const glint = reflection.mul(0.87).add(edge.mul(0.45)).add(top).add(lip.mul(0.78));
     m.emissiveNode = blue.mul(0.33).add(F.vec3(0.84, 1, 1.12).mul(glint));
     m.opacityNode = F.float(0.052)
@@ -903,7 +914,7 @@ function deskLaminates(root, desks) {
   g.scale(1, 0.064 / 0.15, 1);
   const mat = new T.MeshStandardNodeMaterial({ color: 0x3965ed, roughness: 0.24, metalness: 0.13 });
   const p = F.positionGeometry;
-  const glow = F.float(1).sub(F.smoothstep(0.001, 0.006, p.y.add(0.008).abs()));
+  const glow = hairline(p.y.add(0.008), 0.001, 0.006);
   const foot = F.float(1).sub(F.smoothstep(-0.026, -0.018, p.y));
   const core = F.mix(F.color(0x1235c7), F.color(0x70c4ff), F.smoothstep(-0.012, 0.032, p.y));
   mat.colorNode = F.mix(core, F.color(0xd2e7ff), foot);
