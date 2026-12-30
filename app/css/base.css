@@ -30,6 +30,10 @@
   --amber: #fbb315;
   --shadow: 0 1px 2px rgba(18, 28, 56, 0.06), 0 4px 12px rgba(18, 28, 56, 0.07);
   --font: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* how things move: coming in, going out, and from one place to another (the same curve as the camera's: glide, lib/util.js) */
+  --arrive: cubic-bezier(0.16, 1, 0.3, 1);
+  --leave: cubic-bezier(0.7, 0, 0.84, 0);
+  --glide: cubic-bezier(0.35, 0, 0.2, 1);
 }
 :root[data-theme='light'],
 :root[data-theme='dark'] {

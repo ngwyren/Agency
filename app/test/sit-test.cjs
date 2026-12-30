@@ -290,11 +290,16 @@ const GRAZE = 0.3, // metres of cut curve a seated person may have (a boot's edg
           issues.push('expected one name and no dot on each badge');
         const lenses = new Set();
         for (const id of ids) {
-          const tint = {};
+          const tint = {},
+            finished = new Set();
           chars[id].model.traverse(o => {
-            if (o.isSkinnedMesh && o.visible) tint[o.material.name] = o.material.color.getHex();
+            if (!o.isSkinnedMesh || !o.visible) return;
+            tint[o.material.name] = o.material.color.getHex();
+            if (o.material.colorNode) finished.add(o.material.name);
           });
-          if (tint.BodyColor !== 0xffffff || tint.VisorRim !== 0xffffff) issues.push(id + ' needs a white suit and rim');
+          // the material holds the person's own colour, and the finish (crew-look.js) paints suit and rim white over it
+          for (const part of ['BodyColor', 'VisorRim'])
+            if (!finished.has(part) || tint[part] !== tint.Visor) issues.push(id + ' needs the white finish on ' + part);
           if (tint.Visor == null || tint.Visor === 0xffffff || lenses.has(tint.Visor))
             issues.push(id + ' needs a distinct tinted visor');
           lenses.add(tint.Visor);

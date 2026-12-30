@@ -14,12 +14,15 @@
   transform: translateX(calc(100% + 32px));
   visibility: hidden;
   transition:
-    transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
-    visibility 0.32s;
+    transform 0.24s var(--leave),
+    visibility 0.24s;
 }
 .panel.open {
   transform: none;
   visibility: visible;
+  transition:
+    transform 0.42s var(--arrive),
+    visibility 0.42s;
 }
 .p-head {
   display: flex;

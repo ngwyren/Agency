@@ -125,7 +125,7 @@
 }
 .bub.on {
   display: block;
-  animation: pop 0.2s ease-out;
+  animation: pop 0.28s var(--arrive);
 }
 @keyframes pop {
   from {
@@ -416,6 +416,7 @@
   32% {
     opacity: 1;
     transform: scale(1.03);
+    animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
   }
   100% {
     opacity: 0;
@@ -622,7 +623,7 @@
     0 1px 3px rgb(42 73 126 / 16%);
 }
 .hud .hf svg {
-  transition: transform 0.25s ease-out;
+  transition: transform 0.28s var(--glide);
 }
 .hud.folded .hf svg {
   transform: rotate(180deg);

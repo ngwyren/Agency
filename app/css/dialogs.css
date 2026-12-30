@@ -16,13 +16,16 @@
   pointer-events: none;
   transition:
     opacity 0.2s,
-    transform 0.2s;
+    transform 0.2s var(--leave);
   max-width: min(520px, 90%);
   text-align: center;
 }
 .toast.on {
   opacity: 1;
   transform: translateX(-50%);
+  transition:
+    opacity 0.2s,
+    transform 0.36s var(--arrive);
 }
 .sheet-wrap {
   position: absolute;
@@ -200,11 +203,13 @@
   display: none;
 }
 .pin.agent.pop .tag {
-  animation: tagpop 0.55s cubic-bezier(0.2, 1.6, 0.4, 1);
+  animation: tagpop 0.55s var(--glide);
 }
+/* one swing past the size and back */
 @keyframes tagpop {
   0% {
     transform: scale(0.72);
+    animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
   55% {
     transform: scale(1.16);
