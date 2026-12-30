@@ -26,5 +26,8 @@ blender/among-us-mau.png
 blender/among-us/
 # videos stay out of this public repo
 workspace/**/*.mp4
+# nor do finished covers: they can hold licensed photos
+workspace/publish/*.png
+workspace/publish/*.jpg
 # pages the team has browsed: captures of other people's sites stay out of this public repo
 workspace/.web/
