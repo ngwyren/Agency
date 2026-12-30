@@ -117,6 +117,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `screen-apps.js` | Bảng việc của team khi làm video cho đoạn chat: trang tra cứu, bảng ý tưởng, kịch bản, storyboard, dựng video có timeline. Nội dung lấy từ bản ghi của việc. |
 | `tv.js` | Màn hình phòng họp: đang họp thì hiện đúng cuộc họp đó (việc đang bàn, đã họp bao lâu, câu vừa nói và hai câu trước, ai đang nghĩ, đang nói, đã nói), không họp thì về ảnh nền. Vẽ lại tối đa hai lần một giây, không cùng khung hình với màn hình máy tính. |
 | `screens.js` | Màn hình từng người vẽ bằng canvas: phần mềm hay trang đang mở, chữ đang viết, thứ làm sau cùng khi rảnh, đồng hồ khi vắng hoặc chưa làm gì, dải báo đã nộp, lỗi hoặc chờ duyệt. Tỉ lệ như máy thật: một màn hình 1280 × 720 điểm, vẽ trong khung 480 × 270 rồi ra ảnh 960 × 540. Màn hình tự phát sáng chứ không nhận đèn phòng, nên màu nhạt trên trang không bị cháy trắng. Chỉ vẽ lại khi hình đổi. |
+| `fresh.js` | Hình đổi trên vật đứng yên (màn hình máy tính, TV phòng họp): mỗi màn hình có hai canvas, một đang hiện, một để vẽ hình kế tiếp. Chỗ nào hai hình khác nhau thì điểm ảnh bỏ hình cũ ngay (`freshness`), chỗ không đổi giữ nguyên độ nét. |
 | `effects.js` | Đường chuyển giao, tài liệu bay, danh sách tween. |
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
 | `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
@@ -161,10 +162,10 @@ Mỗi lần đổi bước, `save()` trong `data/store.js` lưu lại, nên tả
 1. canh khung camera, tween, phím, controls;
 2. hoạt ảnh từng người (cả mặt), tách người đứng quá gần, bụi, hiệu ứng;
 3. vòng chọn, đời sống văn phòng (`lifeTick`), màn hình bàn (`updateScreens`);
-4. chọn mức chi tiết của đồ đạc (`G.stream.update`) và của nhân vật (`crewDetail`);
+4. chọn mức chi tiết của đồ đạc (`G.stream.update`), của nhân vật (`crewDetail`) và của kính sóng ở Low (`flutesDetail`);
 5. khung bóng (`fitShadow`). Bóng vẽ lại khoảng 30 lần mỗi giây khi có người đi, nói, vẫy tay hay ăn mừng, khoảng 16 lần khi ai cũng đứng yên (không theo số khung hình, để màn 120–144 Hz không vẽ gấp bốn), và ngay khi khung bóng đổi. Góc nhìn đã đứng yên hơn 0,6 giây thì không tính lại khung bóng;
 6. độ đứng yên cho TRAA và TAAU (`engine.stillness`), khoảng độ sâu camera phủ (`keepDepth`);
-7. vẽ (`engine.render()`), đặt nhãn. Văn phòng mới mở thì chờ shader dựng xong rồi mới vẽ (`engine.opening`).
+7. vẽ (`engine.render()`), đếm tuổi các hình vừa đổi (`freshFrame`), đặt nhãn. Văn phòng mới mở thì chờ shader dựng xong rồi mới vẽ (`engine.opening`).
 
 Mỗi khung hình, cả cảnh chỉ được vẽ một lần. Pass chính ghi cùng lúc ảnh có ánh sáng, normal, vector chuyển động, metal/rough và độ sâu; GTAO, SSR và TRAA đọc từ đó. Trước đây có một pass riêng vẽ normal, chuyển động và độ sâu trước, nên mỗi vật thể bị gửi cho GPU hai lần, mà chính việc gửi đó chiếm phần lớn thời gian của bộ xử lý trong một khung hình (đo trên WebGPU: `engine.render()` nhanh hơn khoảng 35%). Kính không ghi vào normal và chuyển động, cũng như nó không ghi độ sâu: vật liệu trong suốt ghi alpha 0 vào hai đích này, và hai đích này hoà trộn theo vật liệu nên giữ nguyên thứ đã vẽ phía sau. Nhờ vậy AO và phản chiếu đọc cái bàn sau tấm kính chứ không đọc tấm kính. Bốn đích màu (hai RGBA16F, hai RGBA8) vừa đúng 32 byte mỗi điểm ảnh, là mức trần mặc định của WebGPU: thêm đích thứ năm thì phải bỏ bớt một đích. Mức Low không dùng dữ liệu nào trong số đó, nên có lượt vẽ riêng chỉ ghi ảnh có ánh sáng. Nếu dùng chung lượt vẽ bốn đích thì ở Low mỗi vật thể vẫn phải mang theo normal và vector chuyển động, mà vector chuyển động là thứ tốn bộ xử lý nhất trên mỗi vật thể (three.js khi đó làm mới dữ liệu của mọi vật thể ở mọi khung hình), trong khi Low là nơi các máy chậm nhất dừng lại. Mỗi lần đổi mức, lượt vẽ không dùng tới trả lại bộ nhớ GPU của nó.
 
@@ -349,6 +350,7 @@ blender -b --factory-startup --disable-autoexec amongus.blend --python-exit-code
 - `vendor/three-r188dev-webgpu.min.js` được build từ three.js nhánh dev, commit 92d35b8, gồm đúng những gì app dùng (`vendor/build/entry.js`).
 - Bản vá `vendor/patches/traa-stillness.patch` thêm cho TRAA hai uniform, `stillness` và `stillGamma`. Khi camera đứng yên, điểm ảnh không chuyển động giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ ít nhấp nháy.
 - Bản vá `vendor/patches/taau-still-sharp.patch` làm điều tương tự cho TAAU, và khi đứng yên thì chỉ lấy mẫu nằm sát điểm ảnh, nên hình nét dần tới mức của màn hình (những khung hình đầu sau khi dừng được tính nặng hơn, nên nét lại sớm hơn khoảng một phần tư); điểm ảnh vừa lộ ra thì không giữ lịch sử, nên người đi không để lại vệt. Ảnh lịch sử được đổi chỗ với ảnh vừa vẽ chứ không chép (như bản r188 chính thức), bớt một lần chép ảnh cỡ cả màn hình ở mỗi khung hình. Đã thử thay cả thư viện bằng bản r188 chính thức (12/2026): xử lý mỗi khung hình chậm hơn khoảng 10 % ở WebGL 2, ngang ở WebGPU, còn bộ lọc mới của nó làm viền màn hình bị đứt nét, nên vẫn dùng bản dev này.
+- Cả hai bản vá trên còn đọc kênh thứ ba của đích `velocity`: phần tối thiểu của khung hình mới mà điểm ảnh phải nhận. Vật liệu có `freshNode` ghi vào đó, vật liệu khác ghi 0. Không có nó thì hình cũ trên một màn hình còn hiện chồng lên hình mới khoảng nửa giây, vì màn hình không chuyển động nên không có gì báo là hình đã đổi; vạch sáng chạy trên sàn cũng kéo đuôi nhoè và để lại vệt màu trên đường. Thêm vật nào đứng yên mà bề mặt đổi hình thì đặt `freshNode` cho nó (`stage/fresh.js`).
 - Bản vá `vendor/patches/texture-bias.patch` cho phép một lượt vẽ dịch mức chi tiết của mọi texture trong lượt đó, qua `getTextureBias` trong context của lượt vẽ. Texture tự đặt mức chi tiết, cube map và texture bóng thì không đổi.
 - Build lại (cần Node, tải esbuild qua npx). Script tự áp các bản vá rồi ghi đè file vendor:
 

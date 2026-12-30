@@ -2,6 +2,7 @@
    Stylized finishes use the same palette on every streamed mesh. */
 import { REDUCE } from '../lib/util.js';
 import { G, T, finer, sunFall } from './core.js';
+import { freshness, turned } from './fresh.js';
 import { ctex } from './materials.js';
 import { board, boardField, cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
@@ -114,7 +115,16 @@ function studioMaterials(root, model = '', kept = null) {
       const bezel = F.smoothstep(0.025, 0.033, panel);
       G.tvTex = ctex(768, 432, ribbons); // painted over with the meeting while there is one (tv.js)
       mat.map = G.tvTex.tex;
-      const display = F.texture(mat.map, uv).rgb;
+      const now = F.texture(mat.map, uv),
+        was = F.texture(mat.map, uv),
+        display = now.rgb;
+      mat.freshNode = freshness(now, was);
+      mat.fresh = 0;
+      G.tvShow = t => {
+        was.value = now.value;
+        mat.map = now.value = t.tex;
+        turned(mat);
+      };
       mat.colorNode = F.mix(display.mul(0.12), F.color(0x1d3b88), bezel);
       mat.emissiveNode = display.mul(F.float(1).sub(bezel)).mul(0.9);
       mat.roughness = 0.23;
@@ -718,7 +728,7 @@ function studioWall(map, tint, glass) {
 
 // Decode the lane once per fragment. Using distance along the actual arc
 // lets both ends of a strip turn the corner independently.
-function movingStrips(m, uv, base) {
+function movingStrips(m, uv, base, footprint) {
   const F = T.TSL;
   m.flow = ctex(2048, 1536, flowMap).tex;
   m.flow.colorSpace = T.NoColorSpace;
@@ -731,9 +741,15 @@ function movingStrips(m, uv, base) {
   const d = F.vec2(along.sub(0.12).max(0), across).length();
   const warm = F.step(0, lane);
   const ink = F.mix(F.vec3(0.024, 0.12, 1.32), F.vec3(1.55, 0.18, 0.009), warm);
-  const core = F.float(1).sub(F.smoothstep(0.021, 0.037, d));
-  const rim = F.float(1).sub(F.smoothstep(0.034, 0.048, d));
+  const soft = footprint.mul(0.6).max(0.0075); // an edge is never narrower than a pixel: from afar it came out ragged
+  const edge = at => F.float(1).sub(F.smoothstep(soft.negate(), soft, d.sub(at)));
+  const core = edge(0.029);
+  const rim = edge(0.041);
   const halo = F.float(1).sub(F.smoothstep(0.01, 0.147, d));
+  // on Medium and High the frames add up, which drew each strip a blurred tail as long as itself: where one is, or was a
+  // moment ago, the new frame counts for half (fresh.js)
+  const behind = F.vec2(along.sub(0.2).max(0), across).length();
+  m.freshNode = F.step(behind, 0.15).mul(0.5);
   const plate = F.mix(base, F.vec3(0.86, 0.94, 1.14), rim);
   return F.mix(plate, ink, core).add(ink.mul(halo.mul(halo)).mul(0.58));
 }
@@ -864,7 +880,7 @@ function studioFloor(m, glass) {
       .mul(lamp.mul(1.9).add(0.84));
     m.emissiveNode = base.mul(F.float(1).sub(dim)).add(glow);
   }
-  m.emissiveNode = movingStrips(m, p.div(F.vec2(22.4, -16.8)).add(0.5), m.emissiveNode);
+  m.emissiveNode = movingStrips(m, p.div(F.vec2(22.4, -16.8)).add(0.5), m.emissiveNode, footprint);
   m.metalness = 0;
   m.roughnessNode = F.float(0.54);
 }

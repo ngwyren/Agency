@@ -10,6 +10,7 @@
 import { chars } from './characters.js';
 import { clock } from './clock.js';
 import { G } from './core.js';
+import { otherSide } from './fresh.js';
 import { block, fit, font, put, wrap } from './screen-apps.js';
 import { ribbons } from './studio-art.js';
 import { studioHues } from './studio.js';
@@ -121,8 +122,7 @@ function showOnTv(m) {
 }
 // every frame, from the loop: true when it painted. It asks before the desks do: at a low frame rate one of those is always due
 function updateTv(now) {
-  const t = G.tvTex;
-  if (!t || now < nextAt) return false;
+  if (!G.tvTex || now < nextAt) return false;
   nextAt = now + 500;
   let key = '',
     speaking = null,
@@ -134,9 +134,10 @@ function updateTv(now) {
     if (on.since) secs = Math.max(0, Math.floor((Date.now() - on.since) / 1000));
     key = JSON.stringify([on, speaking, secs, beat % 6]);
   }
-  if (key === drawn && t === drawnOn) return false;
+  if (key === drawn && G.tvTex === drawnOn) return false;
+  const t = otherSide(G.tvTex);
   drawn = key;
-  drawnOn = t;
+  drawnOn = G.tvTex = t;
   const { g, c } = t;
   g.save();
   ribbons(g, c.width, c.height);
@@ -146,6 +147,7 @@ function updateTv(now) {
   }
   g.restore();
   t.tex.needsUpdate = true;
+  G.tvShow(t);
   return true;
 }
 

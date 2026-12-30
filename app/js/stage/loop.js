@@ -6,6 +6,7 @@ import { chars, hoverRing, ring } from './characters.js';
 import { G, REACH, T, api, camera, canvas, controls, gpuReady, renderer, scene } from './core.js';
 import { crewDetail } from './crew-look.js';
 import { flutesDetail } from './flutes.js';
+import { freshFrame } from './fresh.js';
 import { fx, tweens } from './effects.js';
 import { gfxBeat, gfxCalm, gfxLoading, gfxWatch } from './graphics.js';
 import { hoverId, keyPan, keys, selId } from './input.js';
@@ -115,6 +116,7 @@ function tick(now) {
   }
   if (engine && !window.__plain) engine.render();
   else renderer.render(scene, camera);
+  freshFrame();
   if (window.__debug && window.__debug.grab && !window.__debug.grabbing) {
     // test hook: read one finished frame back (headless browsers cannot screenshot a WebGPU canvas)
     window.__debug.grabbing = true;

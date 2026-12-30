@@ -12,6 +12,7 @@ import { chars } from './characters.js';
 import { G, T } from './core.js';
 import { studioHues } from './studio.js';
 import { seatOf } from './errands.js';
+import { freshness, otherSide, turned } from './fresh.js';
 import { FONT, ctex } from './materials.js';
 import { GLIDE, VIEWS, badge, programOf, programWindow } from './programs.js';
 import { APPS, H, W, arr, fit, picture, pictures } from './screen-apps.js';
@@ -64,13 +65,9 @@ function screenMode(id, st) {
 // is there anything of theirs on the screen to go over again?
 const hasWork = id => !!open[id];
 
-const tex = id => {
-  if (!G.screenTex[id]) {
-    G.screenTex[id] = ctex(W * SHARP, H * SHARP, () => {});
-    G.screenTex[id].g.scale(SHARP, SHARP);
-  }
-  return G.screenTex[id];
-};
+// the canvas the next picture goes on: not the one being looked at (fresh.js)
+const nextSide = id => (G.screenTex[id] = G.screenTex[id] ? otherSide(G.screenTex[id]) : ctex(W * SHARP, H * SHARP, () => {}));
+let freshOf = null; // one for all screens, so they share a shader
 // the window's bar: the program it is and the file in it, if named
 function chrome(g, title, hue, v) {
   const P = programOf(v);
@@ -279,14 +276,22 @@ function paintScreen(id, now) {
   const [sig, draw] = view(id, now);
   if (shown[id] === sig && m.material.emissiveMap) return;
   shown[id] = sig;
-  const t = tex(id);
+  const t = nextSide(id),
+    was = m.material.emissiveMap;
+  t.g.setTransform(SHARP, 0, 0, SHARP, 0, 0);
   t.g.clearRect(0, 0, W, H);
   draw(t.g);
   t.tex.needsUpdate = true;
-  if (m.material.emissiveMap !== t.tex) {
+  m.material.emissiveMap = t.tex;
+  m.material.before = was || t.tex;
+  turned(m.material);
+  if (!m.material.freshNode) {
     // dark glass that gives its own light and is not lit like paper: its greys and pale letters stay apart from its white
     m.material.map = null;
-    m.material.emissiveMap = t.tex;
+    m.material.freshNode = freshOf ||= freshness(
+      T.TSL.materialReference('emissiveMap', 'texture'),
+      T.TSL.materialReference('before', 'texture'),
+    );
     m.material.color.set(0x05070c);
     m.material.emissive.setRGB(0.98, 1, 1.026); // white in the end: the picture's grade is a touch warm (pipeline.js)
     m.material.emissiveIntensity = 0.88;

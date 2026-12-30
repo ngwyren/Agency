@@ -28,11 +28,13 @@ function makeEngine() {
      reflections read the table behind a pane, not the pane: a see-through material writes zero alpha to those two targets,
      and they blend the way the material does, which then keeps what was drawn behind it. */
   const solidOnly = v => F.Fn(b => (b.material && b.material.transparent ? F.vec4(0) : v))();
+  // Beside the motion goes how much of this frame the pixel must take (fresh.js): the picture on a screen has changed there
+  const fresh = F.Fn(b => (b.material && b.material.freshNode) || F.float(0))();
   const main = F.pass(scene, camera);
   const targets = F.mrt({
     output: F.output,
     normal: solidOnly(F.vec4(F.packNormalToRGB(F.normalView), 1)),
-    velocity: solidOnly(F.vec4(F.velocity, 0, 1)),
+    velocity: solidOnly(F.vec4(F.velocity, fresh, 1)),
     metalrough: F.vec2(F.metalness, F.roughness),
   });
   targets.setBlendMode('normal', targets.getBlendMode('output'));

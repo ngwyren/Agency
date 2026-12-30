@@ -124,6 +124,7 @@ const G = {
   hits: [],
   boards: [],
   tvTex: null,
+  tvShow: null,
   signTex: null,
   trayPos: null,
   nav: null,

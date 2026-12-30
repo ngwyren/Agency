@@ -8,6 +8,7 @@ import { G, T, api, pinsEl, renderer, world } from './core.js';
 import { buildDefault } from './default-office.js';
 import { placeHome, seatOf } from './errands.js';
 import { thinFlutes } from './flutes.js';
+import { dropSides } from './fresh.js';
 import { boundsOf, disposeTree, mergeStatic, skinned, unquantize } from './geometry.js';
 import { gfxCalm } from './graphics.js';
 import { fitLights, lookFor } from './lighting.js';
@@ -127,7 +128,7 @@ function useOffice(built) {
     world.remove(G.office);
     disposeTree(G.office);
   }
-  Object.values(G.screenTex).forEach(t => t.tex.dispose());
+  Object.values(G.screenTex).forEach(dropSides);
   G.screenTex = {};
   if (built.custom) {
     G.trayPos = built.trayPos || null;

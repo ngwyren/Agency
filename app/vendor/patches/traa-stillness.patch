@@ -1,9 +1,12 @@
+diff --git a/examples/jsm/tsl/display/TRAANode.js b/examples/jsm/tsl/display/TRAANode.js
+index f42e172..6590e03 100644
 --- a/examples/jsm/tsl/display/TRAANode.js
 +++ b/examples/jsm/tsl/display/TRAANode.js
-@@ -115,6 +115,24 @@
+@@ -114,6 +114,24 @@ class TRAANode extends Node {
+ 		 */
  		this.maxVelocityLength = 128;
  
- 		/**
++		/**
 +		 * How still the camera is, in [0, 1], set by the app each frame (DMC patch).
 +		 * When the camera and a pixel are both still, the variance clip is widened
 +		 * towards `stillGamma` so sub-pixel detail stops shimmering under jitter.
@@ -21,12 +24,17 @@
 +		 */
 +		this.stillGamma = uniform( 1.75 );
 +
-+		/**
+ 		/**
  		 * Whether to decrease the weight on the current frame when the velocity is more subpixel.
  		 * This reduces blurriness under motion, but can introduce a square pattern artifact.
- 		 *
-@@ -506,7 +524,9 @@
+@@ -504,9 +522,15 @@ class TRAANode extends Node {
  
+ 			currentWeight.assign( hasValidHistory.select( currentWeight.add( motionFactor ).saturate(), 1 ) );
+ 
++			// DMC patch: the scene pass writes beside the velocity how much of this frame a pixel must take at least: all of it
++			// where the picture on a screen has just changed, so the old one does not show through while nothing moves.
++			currentWeight.assign( currentWeight.max( this.velocityNode.load( ivec2( positionTexel ) ).b ) );
++
  			// Perform neighborhood clipping/clamping. We use variance clipping here.
  
 -			const varianceGamma = mix( 0.5, 1, motionFactor.oneMinus().pow2() ); // Reasonable gamma range is [0.75, 2]

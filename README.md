@@ -65,7 +65,7 @@ Văn phòng 3D chạy ngay trong Claude, dạng artifact. Bạn gõ việc vào 
 - Pass chính vẽ cảnh đã chiếu sáng.
 - SSR tạo phản chiếu trên sàn bóng, kính và kim loại. Văn phòng xanh cobalt không dùng SSR: ở đó chỉ có khung kính mảnh nhận phản chiếu và hình ra loang lổ, nên khung nhận ánh sáng đều hắt từ sàn, mỗi khung hình bớt 7 lượt vẽ.
 - TRAA khử răng cưa và làm sạch nhiễu. Độ trong suốt quanh văn phòng cũng lấy từ TRAA, nên viền văn phòng không còn nhấp nháy.
-  - Bản vá `vendor/patches/traa-stillness.patch` cho TRAA biết camera đang đứng yên. Sau khi bạn thả chuột khoảng 0,15–0,6 giây, điểm ảnh nào không chuyển động sẽ giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ (bàn phím, nan gỗ, chân ghế) bớt nhấp nháy. Camera vừa nhúc nhích là TRAA trở lại như cũ ngay, nên không bị bóng ma.
+  - Bản vá `vendor/patches/traa-stillness.patch` cho TRAA biết camera đang đứng yên. Sau khi bạn thả chuột khoảng 0,15–0,6 giây, điểm ảnh nào không chuyển động sẽ giữ lại nhiều lịch sử hơn, nên chi tiết nhỏ (bàn phím, nan gỗ, chân ghế) bớt nhấp nháy. Camera vừa nhúc nhích là TRAA trở lại như cũ ngay, nên không bị bóng ma. Màn hình nào vừa đổi hình thì chỗ đổi bỏ hình cũ ngay trong khung hình đó (`stage/fresh.js`), nên chữ không chồng lên nhau.
   - Đo ở góc nhìn bàn làm việc, camera đứng yên: số điểm ảnh nhấp nháy mạnh (lệch hơn 12 mức sáng) giảm 27% ở Medium và 39% ở High. Ở góc toàn cảnh, mức thay đổi nằm trong sai số giữa các lần đo.
 - Bloom nhẹ cho màn hình và mảng đèn.
 - Chỉnh màu trong ánh sáng tuyến tính (ấm hơn một chút, màu đậm hơn một chút), rồi đường cong AgX hoặc Neutral. Cuối cùng cộng một chút dither (nửa bậc màu 8-bit, mắt không thấy) để các mảng chuyển màu rộng trên sàn và kính không bị sọc.
