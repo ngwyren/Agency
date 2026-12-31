@@ -23,7 +23,7 @@ const GO0 = 0.3,
 // how far along a walk of L metres (its last leg `last` long) someone is, every 1/30 s from setting off to arriving
 function walkCurve(L, last, speed) {
   const out = [0];
-  for (let d = 0, go = GO0; d < L && out.length < 9000; ) {
+  for (let d = 0, go = GO0; d < L && out.length < 9000;) {
     const rem = L - d;
     go = paced(go, rem <= last ? slowTo(rem) : 1, 1 / 30);
     d = Math.min(L, d + (speed * go) / 30);

@@ -53,19 +53,32 @@ const APP = path.join(__dirname, '..');
     };
 
   // 1. the app as it runs
-  console.log('The app, zoomed in on a desk:');
+  console.log('The app, zoomed in on a thing with pictures of its own:');
   const t0 = Date.now();
   const want = await page.evaluate(async () => {
     const d = window.__debug,
       G = d.G(),
       c = d.camera(),
       ctl = d.controls(),
-      a = G.anchors.SEAT_Tommy || G.center,
       off = c.position.clone().sub(ctl.target),
       { dpr } = await import('/js/stage/graphics.js'),
       { engine } = await import('/js/stage/pipeline.js'),
-      LV = (await (await fetch('/scene/stream.json')).json()).levels;
-    ctl.target.set(a.x, G.floorY, a.z);
+      st = await (await fetch('/scene/stream.json')).json(),
+      LV = st.levels;
+    // look at a thing that has pictures of its own, as its file says: few do, and a view this close holds only a few things
+    const pictures = async file => {
+      const b = await (await fetch('/scene/stream/' + file)).arrayBuffer(),
+        head = new Uint8Array(b, 20, new DataView(b).getUint32(12, true)); // a .glb opens with its list of contents
+      return (JSON.parse(new TextDecoder().decode(head)).images || []).length;
+    };
+    const a = G.anchors.SEAT_Tommy || G.center;
+    let at = [a.x, G.floorY, a.z];
+    for (const it of st.instances)
+      if (await pictures(st.models[it.m].files[1])) {
+        at = [it.t[12], G.floorY + it.t[13], it.t[14]];
+        break;
+      }
+    ctl.target.set(...at);
     c.position.copy(ctl.target).add(off);
     const share = engine && engine.level < 1 ? 1 : 0.5; // the error allowed: a whole device pixel on Low, half of one otherwise
     c.zoom = Math.min(ctl.maxZoom, G.unit / dpr / (share * Math.sqrt(LV[1] * LV[2]))); // the middle of level 1's zooms, if the app zooms that far

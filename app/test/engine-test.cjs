@@ -283,11 +283,16 @@ async function runScene(sc, url, mock) {
     await page.waitForFunction(() => document.getElementById('stage-note').hidden && window.__debug.api && window.__debug.api.info().stream, null, { timeout: 600000 });
     const info = () => page.evaluate(() => window.__debug.api.info());
     // waits for streaming to finish. The CPU renderer is slow, so it keeps waiting while files still arrive (up to 15 minutes in
-    // all); 5 minutes with nothing new means a load is stuck, and the files still in flight are named.
+    // all); 5 minutes with nothing new means a load is stuck, and the files still in flight are named. Nothing loading counts
+    // only once it has held for four drawn frames: a view asks for its files when it is drawn, and a camera still on its way
+    // there (a frame can take many seconds here) has not asked yet.
+    const drawn = () => page.evaluate(() => { window.__debug.api.wake(4000); return window.__debug.frames; });
     const settle = async () => {
-      const t0 = Date.now(); let last = '', since = t0, s = null;
+      const t0 = Date.now(); let last = '', since = t0, s = null, quiet = -1;
       while (Date.now() - t0 < 900000) {
-        await page.waitForTimeout(1500); s = (await info()).stream; if (s && !s.loading) return { done: true };
+        await page.waitForTimeout(1500); s = (await info()).stream;
+        if (s && !s.loading) { const n = await drawn(); if (quiet < 0) quiet = n; else if (n - quiet >= 4) return { done: true }; }
+        else quiet = -1;
         const sig = s ? `${s.fullLoaded}|${s.gpuMB}|${s.levels.join(',')}|${s.loading}|${(s.pending || []).join(',')}` : '';
         if (sig !== last) { last = sig; since = Date.now(); } else if (Date.now() - since > 300000) return { done: false, stuck: true, s };
       }

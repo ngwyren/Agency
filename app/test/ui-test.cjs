@@ -29,6 +29,9 @@ fs.mkdirSync(OUT, { recursive: true });
     await page.goto(url + 'index.html');
     await page.waitForFunction(() => document.getElementById('stage-note').hidden && window.__debug.api, null, { timeout: 600000 });
     await page.evaluate(() => { document.getElementById('app').classList.remove('clean'); window.dispatchEvent(new Event('resize')); });
+    // the first frame of the office can take most of a minute here, and until it is drawn no click gets through (it waits for
+    // the button to hold still over two frames, 30 s at most): wait for frames, not the clock
+    await page.evaluate(() => new Promise(done => { let n = 3; const f = () => (n-- > 0 ? requestAnimationFrame(f) : done()); f(); }));
     await page.waitForTimeout(800);
   };
   const pill = () => page.$eval('#p-pill', e => e.textContent);
