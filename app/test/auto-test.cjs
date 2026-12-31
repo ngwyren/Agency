@@ -197,8 +197,12 @@ const APP = path.join(__dirname, '..');
     setGfx('auto');
     return r;
   });
-  // the cases went through every level many times over; the app must still draw afterwards (back in Auto, on Medium)
-  await page.waitForTimeout(4000);
+  // the cases went through every level many times over; the app must still draw afterwards (back in Auto, on Medium). The last
+  // case ends on Low, and the way back builds its shaders before the level changes: seconds here, so wait for the change, not
+  // the clock. If it never comes, the check below says so.
+  await page
+    .waitForFunction(() => window.__debug.api.info().gfx.tier === 1, null, { timeout: 60000, polling: 100 })
+    .catch(() => {});
   const alive = await page.evaluate(() => {
     const g = window.__debug.api.info().gfx;
     return { mode: g.mode, tier: g.tier, drawing: !!window.__debug.engine() };
