@@ -80,7 +80,11 @@ async function stats(browser, pngs) {
         c.zoom = v === 'overview' ? 1 : v === 'desks' ? 2.6 : 5; c.updateProjectionMatrix(); ctl.update(); d.api.wake(60000);
       }, view);
       await page.waitForTimeout(9000);
+      // the first frame can take most of a minute on the CPU renderer, a screenshot waits 30 s for one, and a view asks for its
+      // files only when it is drawn: wait for four frames, not the clock, then keep the office drawing while it is measured
+      await page.evaluate(() => new Promise(done => { let n = 4; const f = () => (n-- > 0 ? requestAnimationFrame(f) : done()); f(); }));
       await page.waitForFunction(() => !window.__debug.api.info().stream.loading, null, { timeout: 300000 });
+      await page.evaluate(() => window.__debug.api.wake(60000));
       await page.waitForTimeout(4000);   // anti-aliasing history settles
       const shots = [];
       for (let k = 0; k < 4; k++) { shots.push(await page.screenshot()); await page.waitForTimeout(1500); }
