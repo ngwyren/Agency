@@ -1,8 +1,9 @@
 /* The DMC miniature. Apply the same finishes at every detail level, including levels first seen on zoom.
    Stylized finishes use the same palette on every streamed mesh. */
 import { REDUCE, clamp } from '../lib/util.js';
-import { G, T, finer, sunFall } from './core.js';
+import { G, T, fill, finer, sun, sunFall } from './core.js';
 import { freshness, turned } from './fresh.js';
+import { studioEnv } from './lighting.js';
 import { ctex } from './materials.js';
 import { board, boardField, cast, field, flowMap, glassLight, ink, ribbons, routeField } from './studio-art.js';
 import { spacing, tiles } from './studio-routes.js';
@@ -116,7 +117,8 @@ function studioMaterials(root, model = '', kept = null) {
       mat.emissiveNode = pane
         .mul(0.19)
         .add(F.vec3(0.72, 0.95, 1.18).mul(strip.mul(0.67)))
-        .add(sheen(F).mul(0.2));
+        .add(sheen(F).mul(0.2))
+        .add(F.vec3(0, 0.02, 0.1).mul(F.smoothstep(0.26, 0.565, y))); // its pale upper half, blue in the shade too
       mat.roughness = 0.26;
     }
     if (model === 'bk-tv-55' && /plane/i.test(m.name)) {
@@ -298,7 +300,10 @@ function casework(model, name) {
     const flare = F.smoothstep(0.085, 0.155, p.y.sub(0.275).add(p.x.mul(0.27))).mul(0.145);
     return {
       colorNode: F.mix(F.color(0x86b4fd), F.color(0xf3fcff), F.smoothstep(0.065, 0.45, p.y)),
-      emissiveNode: F.vec3(0.76, 0.94, 1).mul(flare),
+      // the last part keeps the back sky blue in its own shade, where the bare metal read as grey
+      emissiveNode: F.vec3(0.76, 0.94, 1)
+        .mul(flare)
+        .add(F.vec3(0, 0.03, 0.12)),
       metalness: 0.22,
       roughness: 0.31,
     };
@@ -857,6 +862,8 @@ function floorLines(m, p, footprint) {
   return { art, lamp: fallOff(0.057).mul(0.7).add(fallOff(0.115).mul(0.3)).mul(node) };
 }
 
+const FLOOR_ROUGH = 0.54; // how matt the poured floor is
+
 // White ceramic with fine stippling and the recessed route pattern.
 function studioFloor(m, glass) {
   const F = T.TSL,
@@ -906,7 +913,59 @@ function studioFloor(m, glass) {
   }
   m.emissiveNode = movingStrips(m, p.div(F.vec2(22.4, -16.8)).add(0.5), m.emissiveNode, footprint);
   m.metalness = 0;
-  m.roughnessNode = F.float(0.54);
+  m.roughnessNode = F.float(FLOOR_ROUGH);
+  m.emissiveNode = m.emissiveNode.add(floorGloss(F));
+  m.lights = false;
+}
+
+/* What the sun, its fill light and the light probe leave on the floor. The floor is flat and black under its own light,
+   and the camera has no perspective, so all of it is one colour for the whole picture: the corners of the floor work it
+   out, with the 3D library's own formulas, and the pixels only add it. */
+function floorGloss(F) {
+  const up = F.vec3(0, 1, 0),
+    eye = F.normalize(F.cameraWorldMatrix.mul(F.vec4(0, 0, 1, 0)).xyz),
+    nv = eye.y.clamp(0.001, 1),
+    a2 = FLOOR_ROUGH ** 4;
+  const lamp = (light, toward) => {
+    const colour = F.uniform(new T.Color(), 'color').onRenderUpdate((f, self) =>
+      self.value.copy(light.color).multiplyScalar(light.intensity),
+    );
+    const to = F.uniform(new T.Vector3()).onRenderUpdate((f, self) => toward(self.value)),
+      half = F.normalize(to.add(eye)),
+      nl = to.y.max(0.001),
+      facet = F.float(a2).div(
+        half.y
+          .mul(half.y)
+          .mul(a2 - 1)
+          .add(1)
+          .pow(2)
+          .mul(Math.PI),
+      ),
+      lean = (one, other) =>
+        one.mul(
+          other
+            .mul(other)
+            .mul(1 - a2)
+            .add(a2)
+            .sqrt(),
+        ),
+      seen = F.float(0.5).div(lean(nl, nv).add(lean(nv, nl))),
+      rim = F.float(1).sub(eye.dot(half).clamp(0, 1)).pow(5).mul(0.96).add(0.04);
+    return colour.mul(facet.mul(seen).mul(rim).mul(nl));
+  };
+  const share = F.DFGLUT({ dotNV: nv, roughness: F.float(FLOOR_ROUGH) }),
+    lost = F.float(1).sub(share.x.add(share.y)),
+    once = share.x.mul(0.04).add(share.y),
+    again = once.mul(0.0857).div(F.float(1).sub(lost.mul(0.0857))),
+    mirror = F.normalize(F.mix(F.reflect(eye.negate(), up), up, a2)),
+    room = F.pmremTexture(studioEnv(), mirror, F.float(FLOOR_ROUGH))
+      .mul(F.materialEnvIntensity)
+      .mul(once.add(again.mul(lost)));
+  return F.vertexStage(
+    room
+      .add(lamp(sun, v => v.copy(sunFall).negate().normalize()))
+      .add(lamp(fill, v => v.copy(fill.position).sub(fill.target.position).normalize())),
+  );
 }
 
 // One instanced inset under the six existing worktops. Its bevel sits within

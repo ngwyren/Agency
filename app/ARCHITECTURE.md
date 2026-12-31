@@ -184,6 +184,11 @@ Camera trực giao chỉ phủ độ sâu 60 m (`REACH`) mỗi phía của đi�
 
 Bóng mềm đọc 12 điểm trải khắp vùng mờ trước. Các điểm giống nhau (sáng hẳn hoặc tối hẳn, tức là phần lớn màn hình) thì dừng; chỉ ở viền bóng mới đọc thêm 16 điểm nữa. Viền mịn hơn cách cũ (16 điểm ở mọi chỗ), phần còn lại thì rẻ hơn. Mặt quay lưng với nắng không đọc điểm nào, vì nắng ở đó bằng 0 dù có bóng hay không. Kính trong suốt cũng không nhận bóng (`receiveShadow` trong `geometry.js`) và không đọc ánh sáng môi trường (`studioPane` cộng thẳng một mức sáng đều): các tấm kính chồng nhiều lớp, mỗi lớp trước đây đọc lại hết mà hình gần như không đổi. Ba việc này bớt khoảng 15 % thời gian vẽ toàn cảnh ở Low và Medium (đo trên bộ vẽ bằng CPU, chưa đo trên GPU thật).
 
+Ánh sáng trên sàn của studio: sàn phẳng, màu gốc đen và camera không có phối cảnh, nên phần nắng, đèn phụ và ánh sáng
+môi trường hắt lên sàn chỉ là **một màu cho cả khung hình**. `floorGloss` (studio.js) tính màu đó ở bốn góc sàn bằng
+chính công thức của thư viện 3D, từng điểm ảnh chỉ cộng vào. Lệch dưới 1/255 so với tính ở từng điểm ảnh; đo bằng CPU
+thì toàn cảnh nhẹ thêm 2 % ở Medium và 5 % ở Low. Muốn sàn gồ ghề hay camera phối cảnh thì phải bỏ cách này.
+
 Bóng trên đồ đạc có màu (`shadowTint` trong `lighting.js`): chỗ khuất nắng giữ lại một ít xanh, cùng tông với bóng trên sàn; không có nó thì bóng trên mặt bàn trắng bị xám. Kênh đỏ phải bằng 0, vì lớp hứng bóng của sàn chỉ đọc kênh đỏ.
 
 Bóng tiếp xúc (GTAO) được làm mịn bằng bốn điểm quanh mỗi điểm ảnh, nhưng chỉ tính điểm nằm cùng bề mặt (độ sâu gần nhau), nên bóng của sàn không lem lên mép vật đứng trên nó.

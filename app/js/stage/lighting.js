@@ -274,4 +274,4 @@ function setShadowMapSize(n) {
   }
 }
 
-export { SHADOW_LAYER, fitLights, fitShadow, lookFor, setShadowMapSize, setShadows, shadowFit };
+export { SHADOW_LAYER, fitLights, fitShadow, lookFor, setShadowMapSize, setShadows, shadowFit, studioEnv };
