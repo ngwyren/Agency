@@ -621,6 +621,10 @@ function studioPane(name) {
         .add(F.vec3(0.84, 1, 1.12).mul(broken.mul(0.55)));
     }
   }
+  // The light probe, as the even light it is on upright panes: they lie several deep, and each read it twice a pixel for a
+  // reflection nobody could tell from a flat tone (the streaks above are the reflections one sees).
+  m.setupEnvironment = () => null;
+  m.emissiveNode = m.emissiveNode.add(m.colorNode.mul(0.25)).add(0.004);
   return m;
 }
 

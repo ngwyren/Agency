@@ -34,7 +34,7 @@ function mergeStatic(root) {
     im.computeBoundingBox();
     im.computeBoundingSphere();
     im.castShadow = !m.transparent;
-    im.receiveShadow = true;
+    im.receiveShadow = !m.transparent;
     root.add(im);
   }
   const buckets = new Map(),
@@ -94,7 +94,7 @@ function mergeStatic(root) {
     if (!merged) continue;
     const mesh = new T.Mesh(merged, m);
     mesh.castShadow = !m.transparent;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = !m.transparent; // no shadow shows on clear glass, and its panes lie several deep
     root.add(mesh);
   }
 }

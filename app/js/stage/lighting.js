@@ -31,18 +31,25 @@ const SHADOW_SOFT = 2.2,
   })();
 // (in the group of values shared by every object, so furniture at rest hears of a change too: see atRest in materials.js)
 const shadowSpread = T.TSL.uniform(new T.Vector2(SHADOW_SOFT / 2048, SHADOW_SOFT / 2048)).setGroup(T.TSL.renderGroup);
+/* What a shadow keeps of the sun, by colour. Sky and probe alone left the shadows on the white desks grey, where the ones on
+   the floor beside them are a clear blue. (No red: the floor's shadow catcher reads the red as its whole answer.) */
+const shadowTint = T.TSL.uniform(new T.Vector3()).setGroup(T.TSL.renderGroup);
 sun.shadow.filterNode = T.TSL.Fn(({ depthTexture, shadowCoord }) => {
   const F = T.TSL,
     read = taps =>
       taps
         .map(([x, y]) => F.texture(depthTexture, shadowCoord.xy.add(F.vec2(x, y).mul(shadowSpread))).compare(shadowCoord.z))
         .reduce((a, b) => a.add(b));
-  const probes = F.float(read(SHADOW_TAPS.slice(0, PROBES))).toVar(),
-    lit = probes.div(PROBES).toVar();
-  F.If(probes.greaterThan(0.001).and(probes.lessThan(PROBES - 0.001)), () => {
-    lit.assign(probes.add(read(SHADOW_TAPS.slice(PROBES))).div(SHADOW_TAPS.length));
+  // The side turned from the sun gets none of its light whatever the map says, so nothing is read for it.
+  const lit = F.float(0).toVar();
+  F.If(F.normalWorld.dot(F.vec3(sunFall.x, sunFall.y, sunFall.z)).lessThan(0), () => {
+    const probes = F.float(read(SHADOW_TAPS.slice(0, PROBES))).toVar();
+    lit.assign(probes.div(PROBES));
+    F.If(probes.greaterThan(0.001).and(probes.lessThan(PROBES - 0.001)), () => {
+      lit.assign(probes.add(read(SHADOW_TAPS.slice(PROBES))).div(SHADOW_TAPS.length));
+    });
   });
-  return lit;
+  return F.vec3(lit).add(shadowTint.mul(lit.oneMinus()));
 });
 // studio light probe for real-furniture offices: a bright room with soft light panels, prefiltered once (like a game's reflection probe)
 let envTex = null;
@@ -89,6 +96,7 @@ function lookFor(custom) {
   // picked (linear values). Tops see none of it, so shapes keep their light and shade.
   if (G.cobalt) hemi.groundColor.setRGB(1.5, 1.8, 2.2);
   else hemi.groundColor.set(0xd4dae6);
+  shadowTint.value.set(0, G.cobalt ? 0.03 : 0, G.cobalt ? 0.17 : 0);
   fill.color.set(G.cobalt ? 0x98c5ff : 0xe4ebff);
   shadowSpread.value.setScalar((G.cobalt ? SHADOW_WIDE : SHADOW_SOFT) / sun.shadow.mapSize.x);
   if (G.cobalt) {
