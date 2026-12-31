@@ -15,7 +15,7 @@ import { wake } from './loop.js';
 import { MECH, mechValues, resetMech, setAmbient, setMech } from './mechanics.js';
 import { loadOffice, useDefaultOffice } from './office.js';
 import { inbox } from './particles.js';
-import { zoneTags } from './pins.js';
+import { fitWords, zoneTags } from './pins.js';
 import { engine } from './pipeline.js';
 import { screenApp, screenMode, screenText } from './screens.js';
 import { showOnTv } from './tv.js';
@@ -115,6 +115,7 @@ function say(id, text, kind, ms, to) {
   c.pin.el.classList.remove('bye', 'back');
   c.pin.el.classList.toggle('talk', talk);
   c.pin.tx.textContent = talk ? text : '';
+  if (talk) fitWords(c.pin.tx);
   if (talk) {
     c.talkUntil = clock() + (ms || 2600);
     c.sayText = String(text); // the face mouths these letters (face.js)

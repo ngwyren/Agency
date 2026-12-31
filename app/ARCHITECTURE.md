@@ -121,7 +121,7 @@ Dòng đầu mỗi file ghi file đó dùng để làm gì. Bảng dưới gom l
 | `fresh.js` | Hình đổi trên vật đứng yên (màn hình máy tính, TV phòng họp): mỗi màn hình có hai canvas, một đang hiện, một để vẽ hình kế tiếp. Chỗ nào hai hình khác nhau thì điểm ảnh bỏ hình cũ ngay (`freshness`), chỗ không đổi giữ nguyên độ nét. |
 | `effects.js` | Đường chuyển giao, tài liệu bay, danh sách chuyển động đang chạy của góc nhìn. |
 | `particles.js` | Bụi dưới chân, pháo giấy, giấy trong khay. |
-| `pins.js` | Nhãn HTML gắn vào điểm 3D, không đè nhau. |
+| `pins.js` | Nhãn HTML gắn vào điểm 3D: bảng tên và bong bóng chat. Dùng kích thước thật (trình duyệt báo khi đổi, không đo từng khung hình); bong bóng tự trượt ngang hoặc nâng lên chỗ che ít nhất, đuôi vẫn ở trên đầu người nói (`--tail`); đứng yên thì nằm đúng điểm ảnh để chữ nét. |
 | `camera.js` | Canh khung, đặt lại, xoay, zoom, theo một người. Ba loại chuyển động (điểm nhìn, hướng, zoom) đi theo một đường cong chung (`glide` trong `lib/util.js`); mỗi loại chỉ có một cái đang chạy, cái sau nối tiếp vị trí và vận tốc của cái trước. |
 | `input.js` | Chuột, touchpad, phím: chọn người, hover. Chuột: kéo chuột phải (hoặc Shift + kéo chuột trái) di chuyển, kéo chuột trái hoặc chuột giữa xoay. Touchpad kiểu MacBook: chụm hai ngón phóng to tại con trỏ, vuốt hai ngón xoay và nghiêng góc nhìn, Shift + hai ngón di chuyển; kéo ba ngón là thao tác kéo chuột trái của macOS (bật "Kéo bằng ba ngón" trong Trợ năng), nên nó xoay như kéo chuột trái; trang web không nhận được sự kiện ba ngón. Safari báo thêm góc vặn hai ngón (`gesturechange.rotation`). |
 | `mechanics.js` | Áp dụng, lưu, đặt lại quy luật; tốc độ đi của từng người (`paceOf`), không nhanh hơn nhịp bước của clip đi bộ cho phép. |

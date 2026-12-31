@@ -16,7 +16,7 @@
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  transform: translateX(-50%) translateY(var(--dy, 0px)) scale(var(--k));
+  transform: translateX(-50%) scale(var(--k));
   transform-origin: 50% 100%;
 }
 .tag {
@@ -66,6 +66,7 @@
   color: #162a4a;
   background: linear-gradient(138deg, rgb(255 255 255 / 66%), rgb(240 249 255 / 36%) 52%, rgb(255 255 255 / 52%));
   backdrop-filter: blur(5px) saturate(155%) brightness(1.07);
+  -webkit-backdrop-filter: blur(5px) saturate(155%) brightness(1.07);
   border: 1px solid rgb(255 255 255 / 60%);
   box-shadow:
     inset 0 1px 1px #fff,
@@ -312,9 +313,9 @@
 .tag .pg {
   display: none;
   position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 2px;
+  left: 9px;
+  right: 9px;
+  bottom: 1.5px;
   height: 2px;
   border-radius: 2px;
   background: rgb(47 91 255 / 14%);
@@ -337,8 +338,14 @@
 .pin[data-st='done'] .tag .pg {
   display: block;
 }
+/* the words make room for the line: a "y" or a "J" would touch it */
+.clean #pins .pin[data-st='work'] .tag .nm,
+.clean #pins .pin[data-st='done'] .tag .nm {
+  top: -1.5px;
+}
 .clean #pins .tag .pc {
-  margin-left: 4px;
+  position: relative;
+  top: -1px;
   font-size: 10px;
 }
 
@@ -351,41 +358,48 @@
   align-items: flex-start;
   gap: 3px;
   width: max-content;
-  max-width: 210px;
+  max-width: 218px;
   height: auto;
-  padding: 7px 11px 8px;
+  padding: 7px 12px 8px;
   border-radius: 14px;
   text-align: left;
   white-space: normal;
-  background: linear-gradient(138deg, rgb(255 255 255 / 90%), rgb(240 249 255 / 76%) 52%, rgb(255 255 255 / 86%));
-  transform-origin: 50% 100%;
+  background: linear-gradient(138deg, rgb(255 255 255 / 92%), rgb(240 249 255 / 78%) 52%, rgb(255 255 255 / 90%));
+  box-shadow:
+    inset 0 1px 1px #fff,
+    inset 1px 0 2px rgb(255 255 255 / 80%),
+    inset -1px 0 2px rgb(95 142 203 / 20%),
+    inset 0 -5px 6px -2px rgb(255 255 255 / 90%),
+    0 4px 12px rgb(42 73 126 / 16%);
+  transform-origin: calc(50% + var(--tail, 0px)) calc(100% + 6px);
   animation: talk-open 0.64s cubic-bezier(0.45, 0, 0.25, 1) both;
 }
 .clean #pins .talk .tag::before {
   display: none;
 }
 .clean #pins .talk .tag::after {
+  /* the tail grows out of the glass in one curve (--tail: how far it is from the middle, to stay over the head; pins.js) */
   content: '';
   position: absolute;
-  left: 50%;
-  bottom: -5px;
-  width: 9px;
-  height: 9px;
-  border-radius: 0 0 3px;
-  background: rgb(250 253 255 / 92%);
-  box-shadow: 1px 1px 2px rgb(42 73 126 / 14%);
-  transform: translateX(-50%) rotate(45deg);
+  left: calc(50% + var(--tail, 0px) - 9px);
+  bottom: -7px;
+  width: 18px;
+  height: 8px;
+  background: linear-gradient(rgb(255 255 255 / 96%), rgb(243 249 255 / 94%));
+  clip-path: path('M0 0H18V1C13.6 1 12.4 3 11 5.6C10 7.5 8 7.5 7 5.6C5.6 3 4.4 1 0 1Z');
 }
 .clean #pins .talk .tag .nm {
+  top: 0;
   font-size: 10px;
-  color: #2f5bff;
+  color: #1d43d8;
 }
 .clean #pins .talk .tag .tx {
   display: block;
   font-size: 11.5px;
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .clean #pins .talk .tag .pc,
 .clean #pins .talk .tag .pg {
@@ -456,7 +470,7 @@
   z-index: 20;
   width: 236px;
   padding: 6px 8px 6px 13px;
-  border-radius: 18px;
+  border-radius: 19px;
   color: #162a4a;
   font-size: 12px;
   line-height: 1.3;
@@ -480,14 +494,19 @@
   background: linear-gradient(175deg, rgb(255 255 255 / 46%), transparent 80%);
   pointer-events: none;
 }
+/* the whole task's line and each person's share the same columns: name, bar, then the per cent under the chevron */
+.hud header,
+.hud .hl li {
+  display: grid;
+  align-items: center;
+  column-gap: 9px;
+}
 .hud header {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  grid-template-columns: 1fr 36px 66px 30px;
 }
 .hud header b {
-  flex: none;
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.01em;
@@ -509,8 +528,6 @@
   outline-offset: 1px;
 }
 .hud .hn {
-  flex: none;
-  min-width: 34px;
   text-align: right;
   font-size: 14px;
   font-weight: 700;
@@ -523,7 +540,6 @@
 }
 .hud .hb {
   position: relative;
-  flex: 1;
   height: 5px;
   border-radius: 5px;
   background: rgb(47 91 255 / 11%);
@@ -559,16 +575,24 @@
 .hud .hl {
   position: relative;
   list-style: none;
-  margin: 6px 5px 5px 0;
-  padding: 0;
+  margin: 0 0 0 -5px;
+  padding: 0 0 0 5px; /* room for the light around each dot */
   display: grid;
-  gap: 5px;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+  transition:
+    opacity 0.3s var(--glide),
+    visibility 0.3s;
 }
 .hud .hl li {
-  display: grid;
-  grid-template-columns: 8px 58px 1fr 52px;
-  align-items: center;
-  gap: 7px;
+  grid-template-columns: 8px 1fr 66px 30px;
+}
+.hud .hl li:first-child {
+  margin-top: 8px;
+}
+.hud .hl li:last-child {
+  margin-bottom: 6px;
 }
 .hud .hl .dot {
   width: 8px;
@@ -586,7 +610,8 @@
   text-overflow: ellipsis;
 }
 .hud .hv {
-  text-align: right;
+  justify-self: end;
+  margin-right: 3px;
   color: #4f6286;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -603,15 +628,25 @@
 .hud li.off .hb i {
   width: 0 !important;
 }
+/* folding: the list slides shut under the first line */
+.hud .hw {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.42s var(--glide);
+}
+.hud.folded .hw {
+  grid-template-rows: 0fr;
+}
 .hud.folded .hl {
-  display: none;
+  opacity: 0;
+  visibility: hidden;
 }
 /* fold and unfold: a chevron in a small glass disc, pointing up when open, down when folded */
 .hud .hf {
+  position: relative;
+  justify-self: end;
   display: grid;
   place-items: center;
-  align-self: center;
-  flex: none;
   width: 24px;
   height: 24px;
   padding: 0;
@@ -621,6 +656,12 @@
     inset 0 1px 1px #fff,
     inset -1px -1px 2px rgb(95 142 203 / 26%),
     0 1px 3px rgb(42 73 126 / 16%);
+}
+/* a finger needs more than the disc */
+.hud .hf::after {
+  content: '';
+  position: absolute;
+  inset: -9px -8px;
 }
 .hud .hf svg {
   transition: transform 0.28s var(--glide);

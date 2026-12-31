@@ -54,7 +54,7 @@ function buildHud() {
     'section',
     { class: 'hud', id: 'hud', 'aria-label': 'Tiến độ công việc' },
     h('header', null, h('b', { text: 'Tiến độ' }), h('strong', { class: 'hn' }), total.el, fold),
-    list,
+    h('div', { class: 'hw' }, list),
   );
   el._total = total;
   fold.addEventListener('click', () => {
