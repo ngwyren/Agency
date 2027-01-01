@@ -13,7 +13,7 @@ bên dưới thì theo phần này.
   giảm từ 290 xuống 170 nghìn tam giác, mức Medium nhẹ hơn khoảng 5 % mỗi khung hình, mức Low không đổi. Đo trên máy không có card đồ
   họa, chưa xem trên màn hình thật, không chạy bộ test. Không còn việc đồ họa nào dở dang.
 - **Tên app:** Ngwyren Lab, cả trong code (commit `3de490a`) và trong app đang chạy trên Claude (artifact "Ngwyren Lab", trước đây tên
-  "Agency"). Các artifact khác còn tên "Agency" là bản cũ, không dùng.
+  "Agency"). Hai bản thử cũ cùng tên "Agency" đã xóa ngày 01/01/2027.
 - **Video:** chủ dự án đã nói "k làm video nữa". S001 đã bỏ; S003 đã duyệt nhưng dừng, không đăng. Đừng tự làm tiếp. Việc S002 thuộc một
   phiên khác, bảng tiến độ trong app đang hiện việc đó.
 - **File không có trên kho:** model 3D, video, giọng đọc, ảnh bìa. Chúng nằm trong `Ngwyren-Lab-Agency.zip` mà chủ dự án đã nhận. Kiểm tra
