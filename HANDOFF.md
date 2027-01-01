@@ -1,5 +1,67 @@
 # Bàn giao văn phòng 3D
 
+## Bàn giao cho chat Ngwyren Lab (01/01/2027)
+
+Chủ dự án chuyển mọi việc từ chat "Agency" sang chat Ngwyren Lab. Phần này là tình trạng và các luật mới nhất; chỗ nào khác với phần
+bên dưới thì theo phần này.
+
+**Kho này chính là kho `ngwyren/Agency` đã đổi tên, không phải bản sao. Đừng xóa.** Chủ dự án chọn giữ kho công khai.
+
+### Đang ở đâu
+
+- **Văn phòng 3D:** lượt tối ưu mới nhất ở commit `884aadb`, đã có trong app trên Claude. Đồ nhỏ dùng lưới nhẹ hơn khi nhìn xa: nhìn cả phòng
+  giảm từ 290 xuống 170 nghìn tam giác, mức Medium nhẹ hơn khoảng 5 % mỗi khung hình, mức Low không đổi. Đo trên máy không có card đồ
+  họa, chưa xem trên màn hình thật, không chạy bộ test. Không còn việc đồ họa nào dở dang.
+- **Tên app:** commit `3de490a` đã đổi tên trong code thành Ngwyren Lab. App đang chạy trong Claude (artifact tên "Agency") lúc viết phần này
+  vẫn mang tên cũ.
+- **Video:** chủ dự án đã nói "k làm video nữa". S001 đã bỏ; S003 đã duyệt nhưng dừng, không đăng. Đừng tự làm tiếp. Việc S002 thuộc một
+  phiên khác, bảng tiến độ trong app đang hiện việc đó.
+- **File không có trên kho:** model 3D, video, giọng đọc, ảnh bìa. Chúng nằm trong `Ngwyren-Lab-Agency.zip` mà chủ dự án đã nhận. Kiểm tra
+  chúng đã có đủ trên máy chưa: `app/scene/crew-office.glb` và 95 file trong `app/scene/stream/`. Thiếu thì lấy từ file zip, hỏi chủ dự
+  án nếu không thấy. Cách kiểm tra cả gói ghi trong `BAN-GIAO.md` đi kèm (file riêng tư, không đưa lên kho).
+
+### Luật chủ dự án đã đặt
+
+Thiết kế:
+- "Văn phòng 3D isometric, nền trắng; Phong cách stylized, liquid glass, xanh cobalt; Nhân vật trắng, mỗi người có kính khác màu; Animation đi
+  bộ và chạy lạch bạch; Bảng tên kính trong suốt; Grid đồng đều, nhân vật di chuyển theo line; Vạch sáng xanh và cam chạy dọc đường dẫn;
+  Không có ghế, cây, máy nước và chai nước trên bàn."
+- "Không tự thiết kế lại giao diện hoặc thay đổi art style." Không thêm nút, khung hay chữ mới vào app. Việc được giao trong chat.
+- Đã bỏ và không đưa lại: máy in, tủ sách, tủ thấp, đồ trên bàn họp, camera trên tivi phòng họp. Nửa phòng bên phải để trống.
+- Đồ nội thất giữ lưới tứ giác và giữ nguyên hình gốc. Ưu tiên mượt, không giật: "đẹp nét mà nhẹ là đc".
+- Đường cong của bong bóng chat giữ nguyên: `cubic-bezier(0.45, 0, 0.25, 1)`.
+
+Nội dung trong app:
+- Màn hình của mỗi nhân vật hiện đúng việc đang làm thật, kể cả trang web đang mở. Lời thoại là nguyên văn câu agent nói.
+- Họp dài đúng bằng lúc agent suy nghĩ, không có cuộc họp soạn sẵn.
+
+Cách làm việc:
+- Trả lời bằng tiếng Việt, ngắn. Nói thật cái gì đã kiểm và chưa kiểm.
+- Không tự chạy các bộ test của app ("không chạy test nữa"). Chỉ chụp hình kiểm tra, đo nhỏ và chạy `node app/test/structure-test.cjs`.
+- Làm xong và kiểm xong thì cập nhật luôn lên app.
+- Không tự đăng, gửi email, trả lời bình luận hay chi tiền. Hỏi trước khi xóa.
+- "Không đưa các file 3D có bản quyền lên GitHub công khai." Gồm `.blend`, `.glb`, ảnh trong `scene/`, hình Adobe Stock và ảnh chụp trang web
+  của người khác; video cũng vậy. Các file này đã nằm trong `.gitignore`, đừng dùng `git add -f`. App cũng giữ riêng tư vì có model
+  trả phí và nhân vật Among Us.
+- Nội dung mới trong `workspace/` chỉ đẩy lên khi chủ dự án đồng ý.
+
+### Cập nhật app trên Claude
+
+Lấy số phiên bản đang chạy trước, chỉ gửi các file đã sửa, xong thì so mã từng file. Không đè các file này của bản đang chạy bằng bản trong
+kho: `index.html`, `ARCHITECTURE.md`, `js/state.js`, `scene/scene.json`, `scene/stream.json`. Hai file JSON của bản đang chạy trỏ tới các
+model đã tải lên app; đè là mất cảnh 3D. Cần đổi chữ trong `index.html` (như tên app) thì sửa đúng chỗ đó trên bản đang chạy.
+
+### Việc còn lại
+
+- [ ] Xác nhận file 3D và video đã có đủ trên máy của chủ dự án.
+- [ ] Đổi tên Ngwyren Lab trên app đang chạy.
+- [ ] Máy Windows có tác vụ `update-ngwyren-studio`, 12 tiếng một lần, kéo code từ địa chỉ cũ. Địa chỉ cũ hiện tự chuyển sang tên mới, nhưng
+      nên đổi hẳn. Đừng tạo kho mới tên `Agency`, vì như vậy đường chuyển sẽ mất.
+- [ ] Bản code trên máy Windows có ba file sửa dở chưa đẩy lên (thấy lúc 30/12/2026): `app/js/stage/studio-routes.js`,
+      `app/scene/stream.json`, `blender/layout_studio.py`. Hỏi chủ dự án giữ hay bỏ.
+
+---
+
 ## Studio làm việc đứng
 
 Mã nguồn ở `app/`. Đọc `app/ARCHITECTURE.md` trước khi sửa. Bản đang dùng có `standing: true`, `look: "cobalt"`, 8 nhân vật và 56 vật dụng thuộc 28 mẫu. Sàn trắng, bàn làm việc đứng, kính nhân vật khác màu, thẻ tên trong và vạch sáng chạy theo tuyến. Đã bỏ ghế, cây, cây nước cạnh cửa sổ và chai nước trên bàn CJ.
