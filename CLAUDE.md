@@ -90,7 +90,7 @@ Các skill về sales và xuất khẩu vẫn nằm trong thư mục, chỉ dùn
 - Tóm tắt hỏi đáp cho người dùng trong chat, và ghi vào `meeting` của bảng "Tiến độ" (mỗi câu tối đa 22 từ, `to` là người được hỏi).
 
 ## Bảng "Tiến độ" trong app 3D (việc giao qua chat)
-Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Michael ghi tiến độ vào database của artifact "Agency" (công cụ `db_write`), tài liệu `data/users/<id của người dùng, lấy từ db_whoami>/chat`:
+Người dùng giao việc trong đoạn chat. Khi team làm việc thật, Michael ghi tiến độ vào database của artifact "Ngwyren Lab" (trước đây tên "Agency"; công cụ `db_write`), tài liệu `data/users/<id của người dùng, lấy từ db_whoami>/chat`:
 `{ "id": "<mã riêng của việc>", "status": "planning|meeting|working|reviewing|review|done", "title": "...", "people": { "CJ": { "st": "idle|work|done|error", "prog": 0.4, "view": {...}, "verdict": "..." } }, "meeting": [{ "who": "Tommy", "to": "CJ", "say": "...", "end": true }], "thinking": ["CJ"], "since": <lúc cuộc họp bắt đầu>, "at": <mili giây hiện tại> }`
 - Ghi khi: lập kế hoạch, họp, mỗi người bắt đầu, xong một phần, xong hẳn, rà soát, chờ duyệt (`review`), người dùng đã duyệt (`done`).
 - **Họp theo thời gian thật.** Cuộc họp dài đúng bằng lúc các agent nghĩ và trả lời, không soạn sẵn cả cuộc họp rồi ghi một lần:

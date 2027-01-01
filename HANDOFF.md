@@ -12,8 +12,8 @@ bên dưới thì theo phần này.
 - **Văn phòng 3D:** lượt tối ưu mới nhất ở commit `884aadb`, đã có trong app trên Claude. Đồ nhỏ dùng lưới nhẹ hơn khi nhìn xa: nhìn cả phòng
   giảm từ 290 xuống 170 nghìn tam giác, mức Medium nhẹ hơn khoảng 5 % mỗi khung hình, mức Low không đổi. Đo trên máy không có card đồ
   họa, chưa xem trên màn hình thật, không chạy bộ test. Không còn việc đồ họa nào dở dang.
-- **Tên app:** commit `3de490a` đã đổi tên trong code thành Ngwyren Lab. App đang chạy trong Claude (artifact tên "Agency") lúc viết phần này
-  vẫn mang tên cũ.
+- **Tên app:** Ngwyren Lab, cả trong code (commit `3de490a`) và trong app đang chạy trên Claude (artifact "Ngwyren Lab", trước đây tên
+  "Agency"). Các artifact khác còn tên "Agency" là bản cũ, không dùng.
 - **Video:** chủ dự án đã nói "k làm video nữa". S001 đã bỏ; S003 đã duyệt nhưng dừng, không đăng. Đừng tự làm tiếp. Việc S002 thuộc một
   phiên khác, bảng tiến độ trong app đang hiện việc đó.
 - **File không có trên kho:** model 3D, video, giọng đọc, ảnh bìa. Chúng nằm trong `Ngwyren-Lab-Agency.zip` mà chủ dự án đã nhận. Kiểm tra
@@ -53,8 +53,8 @@ model đã tải lên app; đè là mất cảnh 3D. Cần đổi chữ trong `i
 
 ### Việc còn lại
 
-- [ ] Xác nhận file 3D và video đã có đủ trên máy của chủ dự án.
-- [ ] Đổi tên Ngwyren Lab trên app đang chạy.
+- [x] Xác nhận file 3D và video đã có đủ trên máy của chủ dự án (105 file, xem nhật ký).
+- [x] Đổi tên Ngwyren Lab trên app đang chạy (01/01/2027).
 - [ ] Máy Windows có tác vụ `update-ngwyren-studio`, 12 tiếng một lần, kéo code từ địa chỉ cũ. Địa chỉ cũ hiện tự chuyển sang tên mới, nhưng
       nên đổi hẳn. Đừng tạo kho mới tên `Agency`, vì như vậy đường chuyển sẽ mất.
 - [ ] Bản code trên máy Windows có ba file sửa dở chưa đẩy lên (thấy lúc 30/12/2026): `app/js/stage/studio-routes.js`,
@@ -85,7 +85,7 @@ Các ghi chú bên dưới mô tả bản trước khi chuyển sang văn phòng
 
 ## Bối cảnh cần biết
 
-- App chạy dưới dạng artifact riêng tư trong Claude ("Agency"). Repo này chỉ giữ mã nguồn. Muốn bản sửa hiện trong artifact
+- App chạy dưới dạng artifact riêng tư trong Claude ("Ngwyren Lab"). Repo này chỉ giữ mã nguồn. Muốn bản sửa hiện trong artifact
   thì phải có một phiên Claude cập nhật artifact; đẩy lên repo thôi là chưa đủ.
 - Repo **công khai**. Không commit `.blend`, `.glb`, `.zip`, ảnh tài nguyên, nội dung BlenderKit hay dữ liệu kinh doanh
   (`workspace/`). `.gitignore` đã chặn phần lớn.
