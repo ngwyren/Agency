@@ -31,17 +31,32 @@ function makeEngine() {
   // Beside the motion goes how much of this frame the pixel must take (fresh.js): the picture on a screen has changed there
   const fresh = F.Fn(b => (b.material && b.material.freshNode) || F.float(0))();
   const main = F.pass(scene, camera);
-  const targets = F.mrt({
+  const pictures = {
     output: F.output,
     normal: solidOnly(F.vec4(F.packNormalToRGB(F.normalView), 1)),
     velocity: solidOnly(F.vec4(F.velocity, fresh, 1)),
-    metalrough: F.vec2(F.metalness, F.roughness),
-  });
-  targets.setBlendMode('normal', targets.getBlendMode('output'));
-  targets.setBlendMode('velocity', targets.getBlendMode('output'));
-  main.setMRT(targets);
+  };
+  // Metalness and roughness are for the reflections alone. The studio has none, so there its pass goes without that picture:
+  // one less for every object, and for every layer of glass over it, to write (writes, below)
+  const withTargets = more => {
+    const t = F.mrt({ ...pictures, ...more });
+    t.setBlendMode('normal', t.getBlendMode('output'));
+    t.setBlendMode('velocity', t.getBlendMode('output'));
+    return t;
+  };
+  const matte = withTargets({}),
+    mirrored = withTargets({ metalrough: F.vec2(F.metalness, F.roughness) });
+  main.setMRT(mirrored);
   main.getTexture('normal').type = T.UnsignedByteType;
-  main.getTexture('metalrough').type = T.UnsignedByteType;
+  const metalRough = main.getTexture('metalrough');
+  metalRough.type = T.UnsignedByteType;
+  const writes = targets => {
+    if (main.getMRT() === targets) return;
+    main.setMRT(targets);
+    main.renderTarget.dispose();
+    main.renderTarget.textures = main.renderTarget.textures.filter(t => t !== metalRough);
+    if (targets === mirrored) main.renderTarget.textures.push(metalRough);
+  };
   // every texture in the scene takes the detail the picture can show, not what one small frame could (patched TextureNode)
   const detail = F.log2(finer);
   main.contextNode = F.context({
@@ -254,6 +269,7 @@ function makeEngine() {
   };
   function build() {
     look = G.cobalt;
+    writes(look ? matte : mirrored);
     if (look) cornerLight.value.set(0.3, 0.41, 0.72);
     else cornerLight.value.setScalar(0.4);
     const ultra = level >= 2;
@@ -288,6 +304,7 @@ function makeEngine() {
     opening(done) {
       if (readyFor === G.office) return waiting;
       readyFor = G.office;
+      if (look !== G.cobalt) build(); // another office, another look: before its shaders, which depend on it
       waiting = true;
       ahead(level).then(() => {
         waiting = false;

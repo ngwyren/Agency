@@ -14,9 +14,10 @@ import { engine } from './pipeline.js';
 /* streamed office: every model at its original detail, drawn at the detail a screen pixel can show:
    The office comes as a light room shell plus a set of files per model (stream.json, made by blender/stream_lods.cjs):
    level 0 is the original mesh with every triangle, levels 1-3 stay within 1.5 / 5 / 12 mm of it. On each new view the
-   coarsest level whose error is under half a device pixel is drawn, so the picture matches the original; only the copies
-   on screen are drawn, all copies of a model in one draw per material (instancing). A finer level loads when you zoom in,
-   and levels no view needs are let go when GPU memory runs short. Shadows and the walking grid use level 3. */
+   coarsest level whose error is under half a device pixel is drawn, so the picture matches the original (a small thing of
+   many triangles takes a coarser one: see worth); only the copies on screen are drawn, all copies of a model in one draw
+   per material (instancing). A finer level loads when you zoom in, and levels no view needs are let go when GPU memory
+   runs short. Shadows and the walking grid use level 3. */
 /* A finer level costs the main thread time: its meshes are unpacked, its materials fixed, its pictures sent to the GPU.
    Done in the middle of a pinch, that is the stutter of zooming in: a zoom passes a level's threshold for every model in
    view at once (level 1 is 71 megapixels of pictures). So that work waits for the view to hold still (REST ms with the
@@ -48,6 +49,25 @@ const shut = t => {
    where they stand. */
 const SMALL = 0.6,
   LIGHT = 250e3;
+/* Small things are modelled as finely as large ones: a keyboard has up to 57 thousand triangles, and in a view of the whole
+   office it covers two thousand pixels. Where a copy has more triangles than DENSE of the pixels it covers, and the next
+   level has less than half of them and stays within CLOSE pixels of the original, that level is drawn instead. On a retina
+   screen the furniture goes from 290 to 170 thousand triangles with the whole office in view, and from 482 to 200 thousand
+   zoomed in on a desk, where six models fewer have their finest level unpacked. A level that spares less is not worth it: a
+   mouse would lose its gap and an apple its leaf. */
+const DENSE = 0.5,
+  CLOSE = 1.1;
+// the level model m is drawn at: fit (by its error alone, the same for every model) or coarser. ps: metres per device pixel
+const worth = (m, fit, ps, errors) => {
+  const [[x0, y0, z0], [x1, y1, z1]] = m.info.box,
+    [w, h, d] = [x1 - x0, y1 - y0, z1 - z0],
+    wide = m.inst.length ? m.inst[0].M.getMaxScaleOnAxis() / ps : 1 / ps, // pixels to one of its units
+    pixels = 0.6 * (w * h + h * d + w * d) * wide * wide, // its box as seen from a corner of the room
+    tris = m.info.tris;
+  let L = fit;
+  while (L < errors.length - 1 && tris[L] > DENSE * pixels && tris[L + 1] < tris[L] / 2 && errors[L + 1] <= CLOSE * ps) L++;
+  return L;
+};
 // before the effects are made it is decided once they are (engine null), and plain rendering (false) goes without
 const smallWanted = light => (engine ? engine.level >= (light ? 1 : 2) : engine === null);
 // how big a model is: its longest side, as placed (metres)
@@ -549,15 +569,15 @@ function makeStreamer(st, fetchFile, root) {
     key = k;
     dirty = false;
     const err = ps * (engine && engine.level < 1 ? 1 : 0.5); // allowed error: half a pixel (a whole one on Low)
-    let want = LV.length - 1;
-    while (want > 0 && LV[want] > err) want--;
+    let fit = LV.length - 1;
+    while (fit > 0 && LV[fit] > err) fit--;
     fr.setFromProjectionMatrix(pv);
     pass++;
     for (const m of todo) {
       const vis = m.inst.filter(i => fr.intersectsSphere(i.s));
       if (vis.length !== m.on.length || vis.some((it, i) => it !== m.on[i])) m.stamp++;
       m.on = vis;
-      m.want = want;
+      const want = (m.want = worth(m, fit, ps, LV));
       m.vis = vis.length;
       if (vis.length && !m.lv[want]) request(m, want, vis.length * (m.info.tris[want] || 1));
       let show = m.lv[want] && m.lv[want].ready ? want : -1; // until it arrives: the nearest level already here, finer first
