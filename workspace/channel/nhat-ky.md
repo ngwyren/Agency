@@ -30,3 +30,13 @@
 - **Màn hình hiện đúng trang web đang mở:** theo yêu cầu của chủ kênh. Ai lướt web thì màn hình của người đó hiện đúng ảnh chụp trang thật, cuộn và sang trang theo đúng nhịp, đúng tỉ lệ máy thật; các phần mềm khác cũng về cùng tỉ lệ. Phóng được gần hơn để đọc. Sửa thêm: trên máy chậm, màn hình phòng họp từng không kịp hiện cuộc họp. Pinterest khi chưa đăng nhập chỉ xem được trang của một người dùng. Đã cập nhật app, chưa xem trên màn hình thật.
 - **Engine nhẹ hơn, nét lại nhanh hơn:** theo yêu cầu của chủ kênh. Bớt một lần chép ảnh cỡ cả màn hình ở mỗi khung hình (mức Medium và High trên màn hình retina); dừng xoay hay phóng to thì hình nét lại sớm hơn khoảng một phần tư. Đã thử thư viện three.js bản chính thức r188: không nhanh hơn, viền màn hình bị đứt nét, nên không đổi. Đã cập nhật app, chưa xem trên màn hình thật.
 - **Franklin lướt Pinterest thật, hiện lên màn hình trong app:** theo yêu cầu của chủ kênh. 12 bước trên 4 trang công khai: Art of Tea, Rishi Tea, Two Loves Studio, Tea Forté. Chọn 3 hình tham khảo cho S002: lá trà khô nhìn từ trên (Rishi, bảng Green Tea, cảnh 8,8-17,4 giây), hai ly dưới nắng xiên (Art of Tea, ảnh đầu trang, cảnh 2-6,8 giây), rót từ trên cao với máy ngang ly (Rishi, bảng Teaware, cảnh 17,4-25,4 giây). Chưa thấy hình cho cảnh mặt nhăn, ngón tay chỉ ly và nhấc rây lá. Chỉ tham khảo, không dùng hình của họ. Xem xong, bảng việc đã trả về S002 như cũ (chờ duyệt).
+
+## 2026-12-30
+- **S003, video giới thiệu, chủ kênh đã duyệt:** 27,5 giây, tiếng Anh, không nói tên studio. Niko viết kịch bản, Franklin dựng hình 3D (bảy đĩa kính là bảy AI, đĩa trắng là sếp người), Jason làm giọng, phụ đề và âm thanh. Chưa đăng: còn thiếu ảnh chụp giấy phép ảnh bìa trên Adobe Stock. Không có thì đổi câu L9 sang câu dự phòng. Bài học: xem ảnh tĩnh sớm bắt được chữ tràn đĩa; số lần vẽ mỗi khung không được chia hết cho 5 hay 7; 12 lần là đủ đẹp và nhanh gấp đôi 24.
+
+## 2026-12-31
+- **Dừng video S003:** chủ kênh quyết định không làm video nữa. Không đổi câu L9, không dựng lại, không đăng. File đã làm giữ nguyên trên máy, chưa đưa lên GitHub.
+
+## 2027-01-01
+- **Đưa nốt S003 lên GitHub:** chủ kênh yêu cầu đẩy hết. Đã đẩy kịch bản, storyboard, phụ đề, phiếu đăng và code dựng hình. Video, giọng đọc, ảnh bìa và các file 3D có bản quyền không đưa lên kho công khai.
+- **Chuyển dự án sang Ngwyren Lab:** đã gói toàn bộ Agency. Chưa xóa gì bên Agency.
