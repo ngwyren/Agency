@@ -32,7 +32,7 @@ const SHADOW_SOFT = 2.2,
 // (in the group of values shared by every object, so furniture at rest hears of a change too: see atRest in materials.js)
 const shadowSpread = T.TSL.uniform(new T.Vector2(SHADOW_SOFT / 2048, SHADOW_SOFT / 2048)).setGroup(T.TSL.renderGroup);
 /* What a shadow keeps of the sun, by colour. Sky and probe alone left the shadows on the white desks grey, where the ones on
-   the floor beside them are a clear blue. (No red: the floor's shadow catcher reads the red as its whole answer.) */
+   the floor beside them are a clear blue. (No red: the floor and walls read the red as the whole answer, catchShadows in materials.js.) */
 const shadowTint = T.TSL.uniform(new T.Vector3()).setGroup(T.TSL.renderGroup);
 sun.shadow.filterNode = T.TSL.Fn(({ depthTexture, shadowCoord }) => {
   const F = T.TSL,
@@ -255,7 +255,7 @@ function setShadows(on) {
       });
   });
   wake();
-} // a shadow catcher has nothing to show (and does not compile) without shadows
+} // a shadow catcher (offices other than the studio) has nothing to show, and does not compile, without shadows
 
 /* The sun's shadow map size (2048, or 4096 on High). This three.js draws the map into a depth-only target that takes its
    size from its depth texture, and RenderTarget.setSize leaves that texture alone: a new mapSize alone drew a 4096 map into

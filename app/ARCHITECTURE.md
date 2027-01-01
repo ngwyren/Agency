@@ -189,6 +189,15 @@ môi trường hắt lên sàn chỉ là **một màu cho cả khung hình**. `f
 chính công thức của thư viện 3D, từng điểm ảnh chỉ cộng vào. Lệch dưới 1/255 so với tính ở từng điểm ảnh; đo bằng CPU
 thì toàn cảnh nhẹ thêm 2 % ở Medium và 5 % ở Low. Muốn sàn gồ ghề hay camera phối cảnh thì phải bỏ cách này.
 
+Sàn và tường của studio tự nhận bóng đổ ngay trong vật liệu của mình (`catchShadows` trong `materials.js`), không còn lớp
+trong suốt phủ lên trên: bớt một lần vẽ hai bề mặt lớn nhất, và bóng nằm sau kính thì nhuộm màu kính thay vì đè lên kính.
+Đo bằng CPU thì chưa thấy nhanh hơn rõ (Medium −2 %, Low +1 %, trong sai số). Khi mức Tự động tắt bóng thì đèn vẫn còn nút
+bóng rỗng, nên phải hỏi `renderer.shadowMap.enabled`; quên hỏi thì cả sàn thành màu bóng. Văn phòng khác studio vẫn dùng
+`shadowCatcher`.
+
+Bóng trong studio đều xanh, sáng bằng màu xám mà chúng thay: bóng đổ trên sàn (0x5482cf), chỗ khuất chân đồ và góc
+(`cornerLight` trong `pipeline.js`), phần tối nướng sẵn (`skyShade`, sàn nhận nhiều xanh hơn tường để tường vẫn trắng).
+
 Bóng trên đồ đạc có màu (`shadowTint` trong `lighting.js`): chỗ khuất nắng giữ lại một ít xanh, cùng tông với bóng trên sàn; không có nó thì bóng trên mặt bàn trắng bị xám. Kênh đỏ phải bằng 0, vì lớp hứng bóng của sàn chỉ đọc kênh đỏ.
 
 Bóng tiếp xúc (GTAO) được làm mịn bằng bốn điểm quanh mỗi điểm ảnh, nhưng chỉ tính điểm nằm cùng bề mặt (độ sâu gần nhau), nên bóng của sàn không lem lên mép vật đứng trên nó.

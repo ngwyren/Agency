@@ -130,7 +130,10 @@ function makeEngine() {
   // contact shadows: AO is multiplied over the lit image (the baked floor and walls are unlit, so this is how it reaches
   // them). It is not fed into the materials' lighting: there it also occludes the environment's reflection, and on the
   // satin white kitchen doors GTAO's slight slope across flat faces became dark X-shaped blotches.
-  const shaded = F.vec4(color.rgb.mul(F.mix(F.float(1), aoTerm, 0.6)), color.a),
+  // What is left of the light in the deepest corner. In the studio it is blue, as bright as the grey it replaces: its white
+  // floor and desks looked dirty round every foot.
+  const cornerLight = F.uniform(new T.Vector3(0.4, 0.4, 0.4));
+  const shaded = F.vec4(color.rgb.mul(F.mix(cornerLight, F.vec3(1), aoTerm)), color.a),
     ssr = ssrPass.rgb.mul(ssrMask);
   // the level comes from the graphics settings (gfx above); a slow machine steps down a level only after resolution
   let level =
@@ -251,6 +254,8 @@ function makeEngine() {
   };
   function build() {
     look = G.cobalt;
+    if (look) cornerLight.value.set(0.3, 0.41, 0.72);
+    else cornerLight.value.setScalar(0.4);
     const ultra = level >= 2;
     ssrPass.quality.value = ultra ? 0.8 : 0.5;
     setShadowMapSize(ultra ? 4096 : 2048);

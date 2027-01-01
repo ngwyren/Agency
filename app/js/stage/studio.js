@@ -722,9 +722,10 @@ function mirrored(F, p, panes) {
 }
 
 // What the sun does not reach is lit by the sky and the cobalt around it: the baked shade was a neutral grey, which looked
-// like dirt on white. Cooler and a little lighter the deeper it is; the lit floor and walls keep their white.
-function skyShade(F, value) {
-  return F.mix(F.vec3(0.97, 1.14, 1.5), F.vec3(1), F.smoothstep(0.2, 1, value));
+// like dirt on white. Cooler and a little lighter the deeper it is; the lit floor and walls keep their white. The floor
+// takes more of the blue: it lies beside blue rugs and under blue glass, while a wall that blue no longer reads as white.
+function skyShade(F, value, deepest) {
+  return F.mix(F.vec3(...deepest), F.vec3(1), F.smoothstep(0.2, 1, value));
 }
 
 function studioWall(map, tint, glass) {
@@ -735,7 +736,10 @@ function studioWall(map, tint, glass) {
   // the baked light, its darkest corners opened up a little: they went grey in a room that is white
   const baked = F.dot(F.materialColor.rgb, F.vec3(0.2126, 0.7152, 0.0722)),
     value = baked.add(baked.oneMinus().max(0).pow2().mul(0.6));
-  m.colorNode = bounce.mul(value.min(1.19)).mul(skyShade(F, value)).add(daylight(F.positionWorld).mul(0.13));
+  m.colorNode = bounce
+    .mul(value.min(1.19))
+    .mul(skyShade(F, value, [0.94, 1.14, 1.58]))
+    .add(daylight(F.positionWorld).mul(0.13));
   // a skirting board: satin blue like the foot of the glass walls, with a fine light along its top
   const soft = pixelOf(y).mul(0.6).max(0.0005);
   const board = F.smoothstep(soft.negate(), soft, y.sub(0.085)).oneMinus(),
@@ -887,7 +891,7 @@ function studioFloor(m, glass) {
   const stripe = daylight(F.positionWorld).mul(F.smoothstep(0.25, 0.95, value));
   const light = F.mix(F.vec3(0.796, 0.821, 0.882), F.vec3(1.135, 1.158, 1.19), stripe)
     .mul(value.min(1.19))
-    .mul(skyShade(F, value));
+    .mul(skyShade(F, value, [0.84, 1.13, 1.82]));
   const detail = F.vec3(1).sub(stipple.mul(0.195));
   // The conductors are recessed artwork, never extra coplanar meshes.
   const { art, lamp } = floorLines(m, p, footprint);
@@ -915,7 +919,6 @@ function studioFloor(m, glass) {
   m.metalness = 0;
   m.roughnessNode = F.float(FLOOR_ROUGH);
   m.emissiveNode = m.emissiveNode.add(floorGloss(F));
-  m.lights = false;
 }
 
 /* What the sun, its fill light and the light probe leave on the floor. The floor is flat and black under its own light,

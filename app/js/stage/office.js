@@ -13,7 +13,7 @@ import { boundsOf, disposeTree, mergeStatic, skinned, unquantize } from './geome
 import { gfxCalm } from './graphics.js';
 import { fitLights, lookFor } from './lighting.js';
 import { wake } from './loop.js';
-import { bakedFloor, lumFrom, mat, prepMaterials, shadowCatcher, tameMaterials } from './materials.js';
+import { bakedFloor, catchShadows, lumFrom, mat, prepMaterials, shadowCatcher, tameMaterials } from './materials.js';
 import { buildNav } from './nav.js';
 import { inbox } from './particles.js';
 import { placeZoneTags } from './pins.js';
@@ -719,8 +719,14 @@ async function loadOffice(buf, name, streamed, standing = false) {
     if (src) src.dispose();
     o.castShadow = o.receiveShadow = false;
     o.userData.keep = true;
-    // Keep the studio's white tiles neutral, with a soft contact shadow.
-    const catcher = new T.Mesh(o.geometry, cobalt ? shadowCatcher(0x7286ab, 0.355) : shadowCatcher(0x1b2a4a, 0.4));
+    if (cobalt) {
+      // The same blue as the shadows on the furniture (shadowTint in lighting.js); lit tiles stay white.
+      const ground = o.material.emissiveNode;
+      if (ground) o.material.emissiveNode = T.TSL.vec3(0);
+      catchShadows(o, 0x5482cf, 0.355, ground);
+      continue;
+    }
+    const catcher = new T.Mesh(o.geometry, shadowCatcher(0x1b2a4a, 0.4));
     // clear of the floor and of the two walls alike: lifted only upwards it lay in the walls' own plane, and shadows there
     // came and went as the view moved
     catcher.position.setScalar(0.002);

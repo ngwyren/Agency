@@ -254,6 +254,35 @@ function tameMaterials(root, skip) {
    without it a caster wheel's shadow meets the wheel on the floor instead of starting a few centimetres away. And only a
    side that faces the sun can be in a shadow: the walls are in nobody's shadow map either, so a window's frame used to
    throw its shadow through the wall onto the inside. */
+/* The studio's floor and walls take the sun's shadow in their own pixels: their light is baked, so all a shadow does is
+   pull the finished colour towards `tint`. A see-through layer over them did the same and drew the biggest surfaces of the
+   picture twice. `ground` is the finished colour; a material without one shows its colorNode. */
+function catchShadows(mesh, tint, amount, ground = null) {
+  const F = T.TSL,
+    m = mesh.material;
+  class Caught extends T.LightingModel {
+    constructor() {
+      super();
+      this.lit = F.float(1).toVar();
+    }
+    direct({ lightNode }, { renderer }) {
+      // (switched off on a machine that cannot keep up, a light still has the node of its shadow, with nothing in it)
+      if (lightNode.shadowNode && renderer.shadowMap.enabled) this.lit.mulAssign(F.vec3(lightNode.shadowNode).r);
+    }
+    finish({ context }) {
+      const faces = F.step(F.dot(F.normalWorld, F.vec3(sunFall.x, sunFall.y, sunFall.z)), -0.02);
+      const shade = this.lit.oneMinus().mul(faces).mul(amount);
+      context.outgoingLight.rgb.assign(F.mix(ground || F.diffuseColor.rgb, F.color(tint), shade));
+    }
+  }
+  m.lights = true;
+  m.setupLightingModel = () => new Caught();
+  m.setupEnvironment = () => null;
+  m.receivedShadowPositionNode = F.positionWorld.sub(
+    F.normalWorld.mul(F.reference('normalBias', 'float', sun.shadow).sub(0.004)),
+  );
+  mesh.receiveShadow = true;
+}
 function shadowCatcher(color, opacity) {
   const F = T.TSL,
     // A vertical wall shares the plane of its shadow receiver. A tiny depth
@@ -278,6 +307,7 @@ export {
   C,
   FONT,
   bakedFloor,
+  catchShadows,
   box,
   ctex,
   cyl,
