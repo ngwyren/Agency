@@ -15,8 +15,8 @@ import { setShadowMapSize } from './lighting.js';
    what moves; the baked light already carries the bounce light a screen-space GI pass would add.
    The cobalt studio goes without SSR: nothing there is a mirror but the slim frames of the glass, where the traced picture
    came out as blotches; they get a steady light off the floor instead (studio.js), and the frame seven passes less.
-   Levels: 2 High (AO and reflections at full resolution, TRAA, a soft glow, 4K shadows) > 1 Medium (the same at half
-   resolution, no glow) > 0 Low (MSAA only). */
+   Levels: 2 High (AO and reflections at half resolution, TRAA, a soft glow, 4K shadows) > 1 Medium (the same, 2K shadows,
+   no glow) > 0 Low (MSAA only). */
 function makeEngine() {
   const F = T.TSL,
     FX = T.FX;
@@ -65,8 +65,32 @@ function makeEngine() {
   const preDepth = main.getTextureNode('depth'),
     preVel = main.getTextureNode('velocity');
   const preNormal = F.sample(uv => F.unpackRGBToNormal(main.getTextureNode('normal').sample(uv)));
-  const aoPass = FX.ao(preDepth, preNormal, camera);
-  aoPass.resolutionScale = 0.5;
+  /* AO reads the depth at 32 places around every pixel, up to half a metre off: close up that is hundreds of pixels apart, and
+     on a real GPU (an M1 Pro, High, one desk filling the screen) fetching them was 13.5 ms of a 19 ms frame. So it works on a
+     quarter of the pixels at every level, and reads a depth picture of that size, which its cache can hold: 2.1 ms. The
+     picture is the same, give or take what two runs of one version differ by (six views, at rest and sliding).
+     Depth and normal come from the same one pixel of every two by two: taken apart, a slanted floor would shade itself. */
+  const oneOfFour = uv => {
+    const size = F.vec2(F.textureSize(preDepth, 0)).toVar();
+    return uv.mul(size).sub(0.5).floor().add(0.5).div(size);
+  };
+  const smallDepth = F.rtt(F.vec4(preDepth.sample(oneOfFour(F.uv())).r, 0, 0, 1), null, null, {
+    type: T.FloatType, // a half float tells depths apart by 6 cm only
+    format: T.RedFormat,
+    minFilter: T.NearestFilter,
+    magFilter: T.NearestFilter,
+    depthBuffer: false,
+  });
+  const aoPass = FX.ao(
+    smallDepth,
+    F.sample(uv => preNormal.sample(oneOfFour(uv))),
+    camera,
+  );
+  const aoSize = aoPass.setSize;
+  aoPass.setSize = function (w, h) {
+    aoSize.call(this, w, h);
+    this._resolutionScale.value = 1; // as large as the depth it reads: nothing to pick from four, that is done above
+  };
   aoPass.samples.value = 16;
   aoPass.radius.value = 0.55;
   aoPass.thickness && (aoPass.thickness.value = 1);
@@ -206,10 +230,10 @@ function makeEngine() {
   const setScale = () => {
     scale = gfx.scale;
     finer.value = level ? scale : 1;
-    const ultra = level >= 2,
-      { x, y } = renderer.getDrawingBufferSize(new T.Vector2());
+    const { x, y } = renderer.getDrawingBufferSize(new T.Vector2());
     main.setResolutionScale(scale);
-    aoPass.resolutionScale = (ultra ? 1 : 0.5) * scale;
+    aoPass.resolutionScale = 0.5 * scale;
+    smallDepth.setResolutionScale(0.5 * scale);
     // reflections at half resolution on every level: on High at full resolution they were most of the frame (measured on the
     // CPU renderer: a 3.6 s High frame took 1.3 s with them at half), and the picture did not change beyond frame-to-frame noise
     // (overview and close-up: 35-37 dB against full High, the same as two full-High frames against each other)

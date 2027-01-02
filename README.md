@@ -91,7 +91,7 @@ Bàn họp, bàn giám đốc và lưng các màn hình dùng chung lớp hoàn 
 **Nhân vật:** áo có lớp phủ bóng như đồ chơi vinyl và một dải rim light mềm dọc viền để nổi trên sàn trắng. Mỗi người có một vệt bóng mềm dưới chân, hiện ở mọi mức, kể cả khi tắt bóng.
 
 Có 3 mức đồ hoạ, chọn trong Cảnh 3D:
-- **High:** mọi hiệu ứng trên, AO đủ độ phân giải, SSR nửa độ phân giải, bóng 4K.
+- **High:** mọi hiệu ứng trên, AO và SSR nửa độ phân giải, bóng 4K.
 - **Medium:** AO và SSR nửa độ phân giải, bóng 2K, không bloom.
 - **Low:** chỉ khử răng cưa ngay lúc vẽ (MSAA 4 mẫu) và làm nét nhẹ.
 

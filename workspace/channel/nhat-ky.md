@@ -41,3 +41,6 @@
 - **Đưa nốt S003 lên GitHub:** chủ kênh yêu cầu đẩy hết. Đã đẩy kịch bản, storyboard, phụ đề, phiếu đăng và code dựng hình. Video, giọng đọc, ảnh bìa và các file 3D có bản quyền không đưa lên kho công khai.
 - **Chuyển dự án sang Ngwyren Lab:** đã gói toàn bộ Agency. Chưa xóa gì bên Agency.
 - **Nhận bàn giao:** chat Ngwyren Lab đã đọc mục đầu của `HANDOFF.md` (tình trạng, luật, việc còn lại). File 3D và video trên máy: 105 file, mã `f437f473377b`, khớp với bản trong `Ngwyren-Lab-Agency.zip`. Không thiếu file nào, không phải chép thêm. Còn lại theo `HANDOFF.md`: đổi tên trên app đang chạy trong Claude, đổi địa chỉ kho cho tác vụ trên máy Windows, hỏi chủ kênh về ba file sửa dở trên máy đó.
+
+## 2027-01-02
+- **Văn phòng 3D nhẹ hơn ở mức High:** theo yêu cầu của chủ kênh. Lần đầu đo trên GPU thật (M1 Pro): bóng tiếp xúc ở chân đồ vật chiếm hơn hai phần ba thời gian khi phóng vào một bàn. Cho nó tính trên ảnh nhỏ hơn: phóng vào bàn còn 8–9 ms mỗi khung hình, trước là 20–25; toàn cảnh 7–8 ms, trước là 10–13. So hình ở sáu góc, đứng yên và đang kéo: không đổi. Medium gần như không đổi, Low giữ nguyên. Đã cập nhật app. Chưa chạy bộ test, chưa xem trên màn hình thật.
